@@ -4,7 +4,7 @@
       <div class="sub">QUẢN LÝ HỒ SƠ NGƯỜI HỌC</div>
       <h2>DANH SÁCH SINH VIÊN NGHIÊN CỨU</h2>
     </div>
-    <button class="btn btn-crimson" (click)="showForm = !showForm">
+    <button *ngIf="authService.isAdminOrManager()" class="btn btn-crimson" (click)="showForm = !showForm">
       {{ showForm ? 'Đóng biểu mẫu' : '+ Thêm Sinh viên' }}
     </button>
   </div>
@@ -12,15 +12,32 @@
   <div class="alert-error" *ngIf="errorMsg">{{ errorMsg }}</div>
   <div class="alert-success" *ngIf="successMsg">{{ successMsg }}</div>
 
-  <div class="card" style="margin-bottom: 18px;" *ngIf="showForm">
+  <div class="card" style="margin-bottom: 18px;" *ngIf="showForm && authService.isAdminOrManager()">
     <form (ngSubmit)="onCreate()" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px;">
-      <div class="form-group"><label>Mã SV *</label><input class="form-control" [(ngModel)]="form.maSv" name="maSv" required /></div>
-      <div class="form-group"><label>Họ và tên *</label><input class="form-control" [(ngModel)]="form.hoTen" name="hoTen" required /></div>
-      <div class="form-group"><label>Lớp</label><input class="form-control" [(ngModel)]="form.lop" name="lop" /></div>
-      <div class="form-group"><label>Khoa</label><input class="form-control" [(ngModel)]="form.khoa" name="khoa" /></div>
-      <div class="form-group"><label>Chuyên ngành</label><input class="form-control" [(ngModel)]="form.chuyenNganh" name="cn" /></div>
-      <div class="form-group"><label>Email</label><input class="form-control" [(ngModel)]="form.email" name="email" /></div>
-      <div class="form-group"><label>GPA</label><input type="number" step="0.01" class="form-control" [(ngModel)]="form.gpa" name="gpa" /></div>
+      <div class="form-group"><label>Mã SV *</label><input class="form-control" [(ngModel)]="form.maSv" name="maSv" placeholder="VD: SV007" required /></div>
+      <div class="form-group"><label>Họ và tên *</label><input class="form-control" [(ngModel)]="form.hoTen" name="hoTen" placeholder="Nhập họ và tên" required /></div>
+      <div class="form-group">
+        <label>Khoa *</label>
+        <select class="form-control" [(ngModel)]="selectedMaKhoa" name="khoaSelect" (change)="onKhoaChange()" required>
+          <option value="" disabled>-- Chọn Khoa --</option>
+          <option *ngFor="let k of khoaList" [value]="k.maKhoa">{{ k.maKhoa }} — {{ k.tenKhoa }}</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Lớp *</label>
+        <select class="form-control" [(ngModel)]="form.lop" name="lopSelect" required>
+          <option value="">-- Chọn Lớp --</option>
+          <option *ngFor="let l of selectableLopList" [value]="l.maLop">{{ l.maLop }} — {{ l.tenLop }}</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Chuyên ngành *</label>
+        <select class="form-control" [(ngModel)]="form.chuyenNganh" name="chuyenNganhSelect" required>
+          <option *ngFor="let cn of selectableChuyenNganhList" [value]="cn">{{ cn }}</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Email</label><input type="email" class="form-control" [(ngModel)]="form.email" name="email" placeholder="email@qnu.edu.vn" /></div>
+      <div class="form-group"><label>GPA (0 - 4.0)</label><input type="number" step="0.01" min="0" max="4" class="form-control" [(ngModel)]="form.gpa" name="gpa" /></div>
       <div style="grid-column: 1 / -1;"><button type="submit" class="btn btn-primary">Lưu sinh viên</button></div>
     </form>
   </div>
@@ -39,7 +56,7 @@
           <th>Chuyên Ngành</th>
           <th>GPA</th>
           <th>Trạng Thái</th>
-          <th>Thao Tác</th>
+          <th *ngIf="authService.isAdminOrManager()">Thao Tác</th>
         </tr>
       </thead>
       <tbody>
@@ -53,7 +70,7 @@
           <td>{{ sv.chuyenNganh }}</td>
           <td>{{ sv.gpa }}</td>
           <td><span class="badge badge-DA_NGHIEM_THU">{{ sv.trangThai }}</span></td>
-          <td>
+          <td *ngIf="authService.isAdminOrManager()">
             <button class="btn btn-crimson" style="padding: 4px 10px; font-size: 12px;" (click)="onDelete(sv.maSv)">Xóa</button>
           </td>
         </tr>

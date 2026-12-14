@@ -34,11 +34,16 @@ services:
       - AUTH_SERVICE_URL=http://auth-service:8084
       - USER_SERVICE_URL=http://user-service:8081
       - DETAI_SERVICE_URL=http://detai-service:8082
+      - STORAGE_SERVICE_URL=http://storage-service:8088
       - COUNCIL_SERVICE_URL=http://council-service:8083
       - GRADING_SERVICE_URL=http://grading-service:8085
       - ANALYTICS_SERVICE_URL=http://analytics-service:8086
       - NOTIFICATION_SERVICE_URL=http://notification-service:8087
       - STORAGE_SERVICE_URL=http://storage-service:8088
+      - TASK_SERVICE_URL=http://task-service:8089
+      - CHAT_SERVICE_URL=http://chat-service:8090
+      - CHAT_WS_URL=ws://chat-service:8090
+      - AI_SERVICE_URL=http://ai-service:8091
     depends_on:
       mysql:
         condition: service_healthy
@@ -96,6 +101,9 @@ services:
       - SPRING_DATASOURCE_USERNAME=root
       - SPRING_DATASOURCE_PASSWORD=root
       - USER_SERVICE_URL=http://user-service:8081
+      - GRADING_SERVICE_URL=http://grading-service:8085
+      - COUNCIL_SERVICE_URL=http://council-service:8083
+      - STORAGE_SERVICE_URL=http://storage-service:8088
     depends_on:
       mysql:
         condition: service_healthy
@@ -114,6 +122,7 @@ services:
       - SPRING_DATASOURCE_PASSWORD=root
       - USER_SERVICE_URL=http://user-service:8081
       - DETAI_SERVICE_URL=http://detai-service:8082
+      - STORAGE_SERVICE_URL=http://storage-service:8088
     depends_on:
       mysql:
         condition: service_healthy
@@ -130,7 +139,9 @@ services:
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/grading_db?useSSL=false&allowPublicKeyRetrieval=true&useUnicode=true&characterEncoding=UTF-8
       - SPRING_DATASOURCE_USERNAME=root
       - SPRING_DATASOURCE_PASSWORD=root
+      - COUNCIL_SERVICE_URL=http://council-service:8083
       - DETAI_SERVICE_URL=http://detai-service:8082
+      - STORAGE_SERVICE_URL=http://storage-service:8088
     depends_on:
       mysql:
         condition: service_healthy
@@ -181,8 +192,65 @@ services:
       - SPRING_DATASOURCE_USERNAME=root
       - SPRING_DATASOURCE_PASSWORD=root
       - UPLOAD_DIR=/app/uploads
+      - DETAI_SERVICE_URL=http://detai-service:8082
+      - COUNCIL_SERVICE_URL=http://council-service:8083
+      - AI_SERVICE_URL=http://ai-service:8091
     volumes:
       - storage-uploads:/app/uploads
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - soa-network
+
+  task-service:
+    build:
+      context: ./backend/task-service
+    container_name: soa-task-service
+    restart: unless-stopped
+    environment:
+      - SERVER_PORT=8089
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/task_db?useSSL=false&allowPublicKeyRetrieval=true&useUnicode=true&characterEncoding=UTF-8
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=root
+      - DETAI_SERVICE_URL=http://detai-service:8082
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - soa-network
+
+  chat-service:
+    build:
+      context: ./backend/chat-service
+    container_name: soa-chat-service
+    restart: unless-stopped
+    environment:
+      - SERVER_PORT=8090
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/chat_db?useSSL=false&allowPublicKeyRetrieval=true&useUnicode=true&characterEncoding=UTF-8
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=root
+      - DETAI_SERVICE_URL=http://detai-service:8082
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - soa-network
+
+  ai-service:
+    build:
+      context: ./backend/ai-service
+    container_name: soa-ai-service
+    restart: unless-stopped
+    environment:
+      - SERVER_PORT=8091
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/ai_db?useSSL=false&allowPublicKeyRetrieval=true&useUnicode=true&characterEncoding=UTF-8
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=root
+      - DETAI_SERVICE_URL=http://detai-service:8082
+      - STORAGE_SERVICE_URL=http://storage-service:8088
+      - CHAT_SERVICE_URL=http://chat-service:8090
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
     depends_on:
       mysql:
         condition: service_healthy

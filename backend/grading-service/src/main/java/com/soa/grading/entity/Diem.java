@@ -4,7 +4,12 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "diem")
+@Table(
+        name = "diem",
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uq_diem_detai_gv_loai", columnNames = {"ma_detai", "ma_gv", "loai_diem"})
+        }
+)
 public class Diem {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

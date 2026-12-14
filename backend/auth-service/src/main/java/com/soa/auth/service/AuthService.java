@@ -46,7 +46,7 @@ public class AuthService implements IAuthService {
         }
 
         String token = jwtService.generateToken(tk.getTenDangNhap(), tk.getVaiTro(), tk.getHoTen(), tk.getMaDinhDanh());
-        return new AuthResponse(token, "Bearer", tk.getTenDangNhap(), tk.getHoTen(), tk.getVaiTro(), tk.getMaDinhDanh(), 3600);
+        return new AuthResponse(token, "Bearer", tk.getTenDangNhap(), tk.getHoTen(), tk.getVaiTro(), tk.getMaDinhDanh(), 86400);
     }
 
     @Override
@@ -81,7 +81,7 @@ public class AuthService implements IAuthService {
         taiKhoanRepository.save(tk);
 
         String token = jwtService.generateToken(tk.getTenDangNhap(), tk.getVaiTro(), tk.getHoTen(), tk.getMaDinhDanh());
-        return new AuthResponse(token, "Bearer", tk.getTenDangNhap(), tk.getHoTen(), tk.getVaiTro(), tk.getMaDinhDanh(), 3600);
+        return new AuthResponse(token, "Bearer", tk.getTenDangNhap(), tk.getHoTen(), tk.getVaiTro(), tk.getMaDinhDanh(), 86400);
     }
 
     private void validateRegisterRequest(RegisterRequest req) {

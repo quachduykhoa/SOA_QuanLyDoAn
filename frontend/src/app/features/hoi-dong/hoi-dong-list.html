@@ -4,7 +4,7 @@
       <div class="sub">TỔ CHỨC THẨM ĐỊNH &amp; BẢO VỆ</div>
       <h2>HỘI ĐỒNG KHOA HỌC</h2>
     </div>
-    <button class="btn btn-crimson" (click)="showCreate = !showCreate">
+    <button *ngIf="authService.isAdminOrManager()" class="btn btn-crimson" (click)="showCreate = !showCreate">
       {{ showCreate ? 'Đóng biểu mẫu' : '+ Thành lập Hội đồng' }}
     </button>
   </div>
@@ -12,15 +12,25 @@
   <div class="alert-error" *ngIf="errorMsg">{{ errorMsg }}</div>
   <div class="alert-success" *ngIf="successMsg">{{ successMsg }}</div>
 
-  <div class="card" style="margin-bottom: 18px;" *ngIf="showCreate">
+  <div class="card" style="margin-bottom: 18px;" *ngIf="showCreate && authService.isAdminOrManager()">
     <form (ngSubmit)="onCreate()" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
-      <div class="form-group"><label>Mã Hội đồng *</label><input class="form-control" [(ngModel)]="createForm.maHoiDong" name="maHd" required /></div>
+      <div class="form-group">
+        <label>Mã Hội đồng</label>
+        <input class="form-control" style="background: #f1f5f9; color: #64748b; pointer-events: none;" value="Hệ thống tự động tạo (VD: HD04...)" readonly tabindex="-1" />
+      </div>
       <div class="form-group"><label>Tên Hội đồng *</label><input class="form-control" [(ngModel)]="createForm.tenHoiDong" name="tenHd" required /></div>
       <div class="form-group">
-        <label>Loại Hội đồng</label>
+        <label>Hình thức / Loại Hội đồng</label>
         <select class="form-control" [(ngModel)]="createForm.loaiHoiDong" name="loaiHd">
-          <option value="DE_CUONG">Xét duyệt Đề cương</option>
-          <option value="BAO_VE_CHINH_THUC">Bảo vệ chính thức</option>
+          <option value="DE_CUONG">Hội đồng Thu bản thuyết minh &amp; Duyệt đề tài</option>
+          <option value="BAO_VE_CHINH_THUC">Hội đồng Thu bản hoàn thành &amp; Nghiệm thu</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Đợt NCKH áp dụng</label>
+        <select class="form-control" [(ngModel)]="createForm.maDot" name="maDot">
+          <option value="">-- Tự động theo Đợt đang mở --</option>
+          <option *ngFor="let d of dotList" [value]="d.maDot">{{ d.maDot }} — {{ d.tenDot }} ({{ d.trangThai }})</option>
         </select>
       </div>
       <div class="form-group"><label>Ngày họp</label><input type="date" class="form-control" [(ngModel)]="createForm.ngayHop" name="ngayHop" /></div>
@@ -29,21 +39,67 @@
     </form>
   </div>
 
-  <!-- Quick Assign Forms -->
-  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px;">
+  <!-- Quick Assign Forms (Select Options — lọc hợp lệ theo hội đồng) -->
+  <div *ngIf="authService.isAdminOrManager()" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 20px;">
     <div class="card">
       <h3 style="color: #2a579a; font-size: 15px; margin-bottom: 12px;">Phân công Giảng viên vào Hội đồng</h3>
       <form (ngSubmit)="onAssignGv()">
-        <div class="form-group"><label>Mã Hội đồng</label><input class="form-control" [(ngModel)]="gvForm.maHoiDong" name="gvHd" required /></div>
-        <div class="form-group"><label>Mã GV</label><input class="form-control" [(ngModel)]="gvForm.maGv" name="maGv" required /></div>
-        <div class="form-group"><label>Tên GV</label><input class="form-control" [(ngModel)]="gvForm.tenGv" name="tenGv" required /></div>
         <div class="form-group">
-          <label>Vai trò</label>
+          <label>Hình thức loại hình Hội đồng *</label>
+          <select class="form-control" [(ngModel)]="gvForm.loaiHoiDong" name="gvLoaiHd" (change)="onGvCouncilTypeChange()" required>
+            <option value="">-- Chọn hình thức loại hình Hội đồng --</option>
+            <option value="DE_CUONG">Hội đồng Thu bản thuyết minh &amp; Duyệt đề tài</option>
+            <option value="BAO_VE_CHINH_THUC">Hội đồng Thu bản hoàn thành &amp; Nghiệm thu</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Hội đồng *</label>
+          <select class="form-control" [(ngModel)]="gvForm.maHoiDong" name="gvHd" (change)="onGvCouncilChange()" [disabled]="!gvForm.loaiHoiDong" required>
+            <option value="">{{ gvForm.loaiHoiDong ? '-- Chọn Hội đồng --' : '-- Vui lòng chọn hình thức Hội đồng trước --' }}</option>
+            <option *ngFor="let hd of selectableGvCouncils" [value]="hd.maHoiDong">
+              {{ hd.maHoiDong }} — {{ hd.tenHoiDong }}
+            </option>
+          </select>
+          <div *ngIf="gvForm.loaiHoiDong && selectableGvCouncils.length === 0" style="font-size: 11px; color: #b45309; margin-top: 4px;">
+            Chưa có Hội đồng nào thuộc hình thức này. Hãy bấm "+ Thành lập Hội đồng" ở trên.
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Giảng viên *</label>
+          <select class="form-control" [(ngModel)]="gvForm.maGv" name="maGv" (change)="onGvSelectChange()" [disabled]="!gvForm.maHoiDong" required>
+            <option value="">{{ gvForm.maHoiDong ? '-- Chọn Giảng viên --' : '-- Vui lòng chọn Hội đồng trước --' }}</option>
+            <option *ngFor="let gv of selectableGiangVienOptions" [value]="gv.maGv">
+              {{ gv.maGv }} — {{ gv.hoTen }}{{ gv.hocVi ? ' (' + gv.hocVi + ')' : '' }}
+            </option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Tên Giảng viên (tự động điền)</label>
+          <input
+            class="form-control"
+            style="background: #f1f5f9; color: #64748b; pointer-events: none;"
+            [(ngModel)]="gvForm.tenGv"
+            name="tenGv"
+            readonly
+            tabindex="-1"
+            placeholder="Tự cập nhật khi chọn Giảng viên"
+          />
+        </div>
+        <div class="form-group">
+          <label>Vai trò * <span style="font-size: 11px; color: #64748b;">(mỗi HĐ tối đa 1 Chủ tịch, 1 Thư ký, 1 PB1, 1 PB2)</span></label>
           <select class="form-control" [(ngModel)]="gvForm.vaiTro" name="vaiTro">
-            <option value="CHU_TICH">Chủ tịch</option>
-            <option value="THU_KY">Thư ký</option>
-            <option value="PHAN_BIEN_1">Phản biện 1</option>
-            <option value="PHAN_BIEN_2">Phản biện 2</option>
+            <option value="CHU_TICH" [disabled]="isRoleTakenInSelectedCouncil('CHU_TICH')">
+              Chủ tịch{{ isRoleTakenInSelectedCouncil('CHU_TICH') ? ' (Đã có)' : '' }}
+            </option>
+            <option value="THU_KY" [disabled]="isRoleTakenInSelectedCouncil('THU_KY')">
+              Thư ký{{ isRoleTakenInSelectedCouncil('THU_KY') ? ' (Đã có)' : '' }}
+            </option>
+            <option value="PHAN_BIEN_1" [disabled]="isRoleTakenInSelectedCouncil('PHAN_BIEN_1')">
+              Phản biện 1{{ isRoleTakenInSelectedCouncil('PHAN_BIEN_1') ? ' (Đã có)' : '' }}
+            </option>
+            <option value="PHAN_BIEN_2" [disabled]="isRoleTakenInSelectedCouncil('PHAN_BIEN_2')">
+              Phản biện 2{{ isRoleTakenInSelectedCouncil('PHAN_BIEN_2') ? ' (Đã có)' : '' }}
+            </option>
             <option value="UY_VIEN">Ủy viên</option>
           </select>
         </div>
@@ -54,37 +110,287 @@
     <div class="card">
       <h3 style="color: #2a579a; font-size: 15px; margin-bottom: 12px;">Gán Đề tài vào Hội đồng</h3>
       <form (ngSubmit)="onAssignDeTai()">
-        <div class="form-group"><label>Mã Hội đồng</label><input class="form-control" [(ngModel)]="dtForm.maHoiDong" name="dtHd" required /></div>
-        <div class="form-group"><label>Mã Đề tài</label><input class="form-control" [(ngModel)]="dtForm.maDeTai" name="maDeTai" required /></div>
-        <div class="form-group"><label>Tên Đề tài</label><input class="form-control" [(ngModel)]="dtForm.tenDeTai" name="tenDeTai" required /></div>
+        <div class="form-group">
+          <label>Hình thức loại hình Hội đồng *</label>
+          <select class="form-control" [(ngModel)]="dtForm.loaiHoiDong" name="dtLoaiHd" (change)="onDtCouncilTypeChange()" required>
+            <option value="">-- Chọn hình thức loại hình Hội đồng --</option>
+            <option value="DE_CUONG">Hội đồng Thu bản thuyết minh &amp; Duyệt đề tài</option>
+            <option value="BAO_VE_CHINH_THUC">Hội đồng Thu bản hoàn thành &amp; Nghiệm thu</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Hội đồng *</label>
+          <select class="form-control" [(ngModel)]="dtForm.maHoiDong" name="dtHd" (change)="onDtCouncilChange()" [disabled]="!dtForm.loaiHoiDong" required>
+            <option value="">{{ dtForm.loaiHoiDong ? '-- Chọn Hội đồng --' : '-- Vui lòng chọn hình thức Hội đồng trước --' }}</option>
+            <option *ngFor="let hd of selectableDtCouncils" [value]="hd.maHoiDong">
+              {{ hd.maHoiDong }} — {{ hd.tenHoiDong }}
+            </option>
+          </select>
+          <div *ngIf="dtForm.loaiHoiDong && selectableDtCouncils.length === 0" style="font-size: 11px; color: #b45309; margin-top: 4px;">
+            Chưa có Hội đồng nào thuộc hình thức này. Hãy bấm "+ Thành lập Hội đồng" ở trên.
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Đề tài đủ điều kiện *</label>
+          <select class="form-control" [(ngModel)]="dtForm.maDeTai" name="maDeTai" (change)="onDeTaiSelectChange()" [disabled]="!dtForm.maHoiDong" required>
+            <option value="">{{ dtForm.maHoiDong ? '-- Chọn Đề tài đã nộp hồ sơ --' : '-- Vui lòng chọn Hội đồng trước --' }}</option>
+            <option *ngFor="let dt of selectableDeTaiOptions" [value]="dt.maDeTai">
+              {{ dt.maDeTai }} — {{ dt.tenDeTai }} ({{ dt.trangThai }}) [✓ Đã nộp {{ selectedDtCouncil?.loaiHoiDong === 'DE_CUONG' ? 'Thuyết minh' : 'Báo cáo hoàn thành' }}]
+            </option>
+          </select>
+          <div *ngIf="selectedDtCouncil" style="font-size: 11px; color: #64748b; margin-top: 4px;">
+            {{ selectedDtCouncil.loaiHoiDong === 'DE_CUONG'
+              ? 'Chỉ hiển thị đề tài đang CHO_DUYET, đã nộp Bản thuyết minh (THUYET_MINH) và chưa gán HĐ thuyết minh nào.'
+              : 'Chỉ hiển thị đề tài đã duyệt triển khai (DA_DUYET / DANG_THUC_HIEN / CHO_NGHIEM_THU), đã nộp Báo cáo hoàn thành (BAO_CAO_NGHIEM_THU) và chưa gán HĐ nghiệm thu nào.' }}
+          </div>
+          <div *ngIf="selectedDtCouncil && selectableDeTaiOptions.length === 0" style="font-size: 11px; color: #b45309; background: #fef3c7; padding: 6px 8px; border-radius: 4px; margin-top: 6px;">
+            ⚠ Chưa có đề tài nào đáp ứng đủ điều kiện nộp {{ selectedDtCouncil.loaiHoiDong === 'DE_CUONG' ? 'Bản thuyết minh' : 'Báo cáo hoàn thành' }}. Hãy upload tài liệu tương ứng tại mục Tài liệu trước.
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Tên Đề tài (tự động điền)</label>
+          <input
+            class="form-control"
+            style="background: #f1f5f9; color: #64748b; pointer-events: none;"
+            [(ngModel)]="dtForm.tenDeTai"
+            name="tenDeTai"
+            readonly
+            tabindex="-1"
+            placeholder="Tự cập nhật khi chọn Đề tài"
+          />
+        </div>
         <button type="submit" class="btn btn-primary">Gán đề tài</button>
       </form>
     </div>
   </div>
 
-  <!-- List -->
-  <div class="card" style="margin-bottom: 14px;" *ngFor="let hd of list">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-      <div>
-        <h3 style="color: #2a579a;">{{ hd.maHoiDong }} — {{ hd.tenHoiDong }}</h3>
-        <div style="font-size: 13px; color: #64748b;">
-          Loại: {{ hd.loaiHoiDong }} | Ngày họp: {{ hd.ngayHop || 'Chưa ấn định' }} | Phòng: {{ hd.diaDiem }}
+  <div *ngIf="activeDot" style="background: #f8fbff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 9px 14px; margin-bottom: 14px; font-size: 12px; color: #1e3a8a; display: flex; gap: 16px; flex-wrap: wrap;">
+    <span>📅 <strong>{{ activeDot.maDot }}</strong>:</span>
+    <span>• Thời gian chấm &amp; duyệt Đề cương: <strong>{{ activeDot.tuNgayChamDeCuong }} → {{ activeDot.hanChamDeCuong }}</strong> ({{ activeDot.choPhepChamDeCuong ? 'Đang mở' : 'Ngoài lịch' }})</span>
+    <span>• Thời gian chấm &amp; Nghiệm thu: <strong>{{ activeDot.tuNgayChamNghiemThu }} → {{ activeDot.hanChamNghiemThu }}</strong> ({{ activeDot.choPhepChamNghiemThu ? 'Đang mở' : 'Ngoài lịch' }})</span>
+  </div>
+
+  <!-- Filter bar by council form -->
+  <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px;">
+    <button type="button" class="btn btn-sm" [ngClass]="filterLoaiHoiDong === '' ? 'btn-primary' : 'btn-outline'" (click)="filterLoaiHoiDong = ''">
+      Tất cả Hội đồng ({{ list.length }})
+    </button>
+    <button type="button" class="btn btn-sm" [ngClass]="filterLoaiHoiDong === 'DE_CUONG' ? 'btn-primary' : 'btn-outline'" (click)="filterLoaiHoiDong = 'DE_CUONG'">
+      📄 HĐ Thu bản thuyết minh &amp; Duyệt đề tài
+    </button>
+    <button type="button" class="btn btn-sm" [ngClass]="filterLoaiHoiDong === 'BAO_VE_CHINH_THUC' ? 'btn-primary' : 'btn-outline'" (click)="filterLoaiHoiDong = 'BAO_VE_CHINH_THUC'">
+      🎓 HĐ Thu bản hoàn thành &amp; Nghiệm thu
+    </button>
+  </div>
+
+  <!-- Danh sách Hội đồng (Basic + ô nổi bật theo từng thành phần) -->
+  <div class="council-card" [class.council-defense]="hd.loaiHoiDong === 'BAO_VE_CHINH_THUC'" *ngFor="let hd of filteredList">
+    <!-- Ô tiêu đề Hội đồng -->
+    <div class="council-header-box">
+      <div style="flex: 1; min-width: 260px;">
+        <div class="council-badges">
+          <span class="council-code-badge">{{ hd.maHoiDong }}</span>
+          <span *ngIf="hd.maDot" class="council-type-badge" style="background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1;">Đợt {{ hd.maDot }}</span>
+          <span class="council-type-badge" [ngClass]="hd.loaiHoiDong === 'DE_CUONG' ? 'type-outline' : 'type-defense'">
+            {{ hd.loaiHoiDong === 'DE_CUONG' ? '📄 Thu bản thuyết minh & Duyệt đề tài' : '🎓 Thu bản hoàn thành & Nghiệm thu' }}
+          </span>
+          <span class="badge badge-DA_NGHIEM_THU" style="font-size: 11px;">{{ hd.trangThai === 'DANG_HOAT_DONG' ? 'Đang hoạt động' : hd.trangThai }}</span>
+        </div>
+
+        <h3 class="council-title">{{ hd.tenHoiDong }}</h3>
+
+        <div class="council-meta-chips">
+          <span class="meta-chip">📅 Ngày họp: <strong>{{ hd.ngayHop || 'Chưa ấn định' }}</strong></span>
+          <span class="meta-chip">📍 Phòng: <strong>{{ hd.diaDiem || 'Chưa cập nhật' }}</strong></span>
         </div>
       </div>
-      <span class="badge badge-DA_DUYET">{{ hd.trangThai }}</span>
+
+      <button
+        *ngIf="authService.isAdminOrManager()"
+        type="button"
+        class="btn btn-crimson btn-sm"
+        (click)="onXoaHoiDong(hd)"
+        title="Xóa hội đồng và toàn bộ phân công">
+        Xóa HĐ
+      </button>
     </div>
-    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; font-size: 13px;">
-      <div>
-        <strong>Thành viên Hội đồng ({{ hd.thanhVienList.length || 0 }}):</strong>
-        <ul style="margin-top: 6px; padding-left: 18px;">
-          <li *ngFor="let tv of hd.thanhVienList">{{ tv.tenGv }} ({{ tv.maGv }}) — <strong>{{ tv.vaiTro }}</strong></li>
-        </ul>
+
+    <!-- Thân chứa 2 ô thành phần tách biệt -->
+    <div class="council-body-boxes">
+      <!-- Ô 1: Thành viên Hội đồng -->
+      <div class="section-box">
+        <div class="section-box-header">
+          <span class="section-box-title">Thành viên Hội đồng ({{ getMembers(hd).length }})</span>
+          <span *ngIf="getMembers(hd).length < 2" class="section-warn-pill">
+            ⚠ Nên phân công thêm Thư ký / Phản biện
+          </span>
+        </div>
+
+        <div *ngIf="getMembers(hd).length === 0" class="section-empty">
+          Chưa có giảng viên nào được phân công vào hội đồng này.
+        </div>
+
+        <div *ngIf="getMembers(hd).length > 0" class="member-list">
+          <div class="member-box" *ngFor="let tv of getMembers(hd)">
+            <strong style="color: #0f172a;">{{ tv.tenGv }}</strong>
+            <span style="color: #64748b;">({{ tv.maGv }})</span>
+            <span class="member-role-badge">{{ roleDisplayLabel(tv.vaiTro) }}</span>
+            <button
+              *ngIf="authService.isAdminOrManager()"
+              type="button"
+              class="member-remove-x"
+              (click)="onGoThanhVien(hd.maHoiDong, tv)"
+              title="Gỡ thành viên">
+              ✕
+            </button>
+          </div>
+        </div>
       </div>
-      <div>
-        <strong>Đề tài bảo vệ ({{ hd.deTaiList.length || 0 }}):</strong>
-        <ul style="margin-top: 6px; padding-left: 18px;">
-          <li *ngFor="let dt of hd.deTaiList"><strong>{{ dt.maDeTai }}</strong>: {{ dt.tenDeTai }}</li>
-        </ul>
+
+      <!-- Ô 2: Đề tài thuộc Hội đồng -->
+      <div class="section-box section-box-topics">
+        <div class="section-box-header">
+          <span class="section-box-title">
+            {{ hd.loaiHoiDong === 'DE_CUONG' ? 'Đề tài thu bản thuyết minh & duyệt đề cương' : 'Đề tài thu bản hoàn thành & nghiệm thu' }} ({{ getTopics(hd).length }})
+          </span>
+        </div>
+
+        <div *ngIf="getTopics(hd).length === 0" class="section-empty">
+          Chưa có đề tài nào được gán vào hội đồng này.
+        </div>
+
+        <div class="table-responsive" *ngIf="getTopics(hd).length > 0">
+          <table class="data-table council-topic-table">
+            <thead>
+              <tr>
+                <th style="width: 34%;">Đề tài</th>
+                <th style="width: 22%;">Hồ sơ nộp</th>
+                <th style="width: 18%;">{{ hd.loaiHoiDong === 'DE_CUONG' ? 'ĐTB Đề cương' : 'ĐTB Bảo vệ' }}</th>
+                <th style="width: 26%;">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let dt of getTopics(hd)">
+                <td>
+                  <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 3px;">
+                    <strong style="color: #2a579a;">{{ dt.maDeTai }}</strong>
+                    <span *ngIf="getTopicInfo(dt.maDeTai) as info" [class]="'badge badge-' + info.trangThai" style="font-size: 10px; padding: 1px 7px;">{{ info.trangThai }}</span>
+                  </div>
+                  <div style="color: #334155;">{{ dt.tenDeTai }}</div>
+                </td>
+
+                <td>
+                  <div *ngIf="hasRequiredDocument(dt.maDeTai, hd.loaiHoiDong)" style="display: flex; flex-direction: column; gap: 4px; align-items: flex-start;">
+                    <span style="color: #15803d; font-weight: 600;">✓ Đã nộp {{ hd.loaiHoiDong === 'DE_CUONG' ? 'Thuyết minh' : 'Báo cáo HT' }}</span>
+                    <button
+                      *ngFor="let doc of getDocumentsForCouncilTopic(dt.maDeTai, hd.loaiHoiDong)"
+                      type="button"
+                      (click)="onDownloadDoc(doc)"
+                      style="border: 1px solid #bfdbfe; background: #eff6ff; color: #1d4ed8; border-radius: 4px; padding: 2px 8px; font-size: 11px; cursor: pointer; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                      ⬇ {{ doc.tenFile }}
+                    </button>
+                  </div>
+                  <div *ngIf="!hasRequiredDocument(dt.maDeTai, hd.loaiHoiDong)" style="display: flex; flex-direction: column; gap: 4px; align-items: flex-start;">
+                    <span style="color: #b45309; font-weight: 600;">⚠ Chưa nộp {{ hd.loaiHoiDong === 'DE_CUONG' ? 'Thuyết minh' : 'Báo cáo HT' }}</span>
+                    <a
+                      [routerLink]="['/tai-lieu']"
+                      [queryParams]="{ maDeTai: dt.maDeTai, loai: getRequiredDocType(hd.loaiHoiDong) }"
+                      style="font-size: 11px; color: #2a579a; text-decoration: underline;">
+                      + Nộp ngay
+                    </a>
+                  </div>
+                </td>
+
+                <td>
+                  <ng-container *ngIf="hd.loaiHoiDong === 'DE_CUONG'">
+                    <ng-container *ngIf="getOutlineAvg(dt.maDeTai) as oAvg; else noOutlineScore">
+                      <div>
+                        <span class="score-pill" [ngClass]="oAvg.diemTrungBinh >= 5 ? 'score-pill-pass' : 'score-pill-fail'">
+                          {{ oAvg.diemTrungBinh }}/10
+                        </span>
+                        <span style="margin-left: 4px; font-size: 11px; color: #64748b;">({{ oAvg.xepLoai }})</span>
+                      </div>
+                      <div style="font-size: 11px; margin-top: 3px;" [style.color]="oAvg.diemTrungBinh >= 5 ? '#15803d' : '#dc2626'">
+                        {{ oAvg.diemTrungBinh >= 5 ? 'Đủ ĐK duyệt (≥ 5.0)' : 'Không đạt (< 5.0)' }}
+                      </div>
+                    </ng-container>
+                    <ng-template #noOutlineScore>
+                      <span style="color: #94a3b8;">Chưa chấm</span>
+                    </ng-template>
+                  </ng-container>
+
+                  <ng-container *ngIf="hd.loaiHoiDong === 'BAO_VE_CHINH_THUC'">
+                    <ng-container *ngIf="getDefenseAvg(dt.maDeTai) as dAvg; else noDefenseScore">
+                      <div>
+                        <span class="score-pill" [ngClass]="dAvg.diemTrungBinh >= 5 ? 'score-pill-pass' : 'score-pill-fail'">
+                          {{ dAvg.diemTrungBinh }}/10
+                        </span>
+                        <span style="margin-left: 4px; font-size: 11px; color: #64748b;">({{ dAvg.xepLoai }})</span>
+                      </div>
+                    </ng-container>
+                    <ng-template #noDefenseScore>
+                      <span style="color: #94a3b8;">Chưa chấm</span>
+                    </ng-template>
+                  </ng-container>
+                </td>
+
+                <td>
+                  <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+                    <ng-container *ngIf="canActOnCouncilTopic(hd, dt.maDeTai)">
+                      <a
+                        *ngIf="canGradeTopicInCouncil(hd, dt.maDeTai)"
+                        [routerLink]="['/cham-diem']"
+                        [queryParams]="{ maDeTai: dt.maDeTai }"
+                        class="btn btn-primary btn-sm"
+                        style="padding: 3px 9px; font-size: 11px;">
+                        {{ hd.loaiHoiDong === 'DE_CUONG' ? 'Chấm Đề cương' : 'Chấm Bảo vệ' }}
+                      </a>
+
+                      <ng-container *ngIf="hd.loaiHoiDong === 'DE_CUONG' && getTopicInfo(dt.maDeTai)?.trangThai === 'CHO_DUYET'">
+                        <ng-container *ngIf="getOutlineAvg(dt.maDeTai) as oAvg">
+                          <button
+                            *ngIf="oAvg.diemTrungBinh >= 5"
+                            type="button"
+                            (click)="onXetDuyetThuyetMinh(dt.maDeTai, true)"
+                            style="border: none; background: #16a34a; color: #fff; border-radius: 4px; padding: 3px 9px; font-size: 11px; cursor: pointer; font-weight: 600;">
+                            ✓ Chấp nhận
+                          </button>
+                          <button
+                            *ngIf="oAvg.diemTrungBinh < 5"
+                            type="button"
+                            (click)="onXetDuyetThuyetMinh(dt.maDeTai, false)"
+                            style="border: none; background: #dc2626; color: #fff; border-radius: 4px; padding: 3px 9px; font-size: 11px; cursor: pointer; font-weight: 600;">
+                            ✕ Không chấp nhận
+                          </button>
+                        </ng-container>
+                      </ng-container>
+
+                      <button
+                        *ngIf="canAcceptDefenseInCouncil(hd, dt.maDeTai)"
+                        type="button"
+                        (click)="onNghiemThuFromCouncil(dt.maDeTai)"
+                        style="border: none; background: #7e22ce; color: #fff; border-radius: 4px; padding: 3px 9px; font-size: 11px; cursor: pointer; font-weight: 600;">
+                        ★ Nghiệm thu
+                      </button>
+                    </ng-container>
+
+                    <span *ngIf="hd.loaiHoiDong === 'DE_CUONG' && getTopicInfo(dt.maDeTai)?.trangThai !== 'CHO_DUYET'" style="font-size: 11px; color: #64748b;">
+                      Đã qua bước xét duyệt
+                    </span>
+
+                    <button
+                      *ngIf="authService.isAdminOrManager()"
+                      type="button"
+                      (click)="onGoDeTai(hd.maHoiDong, dt)"
+                      style="border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; border-radius: 4px; padding: 2px 7px; font-size: 11px; cursor: pointer;">
+                      Gỡ
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   </div>

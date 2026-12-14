@@ -31,4 +31,16 @@ export class HoiDongService {
   ganDeTai(maHoiDong: string, req: { maDeTai: string; tenDeTai: string }): Observable<ApiResponse<any>> {
     return this.http.post<ApiResponse<any>>(`${this.baseUrl}/${maHoiDong}/gan-de-tai`, req);
   }
+
+  xoaHoiDong(maHoiDong: string): Observable<ApiResponse<void>> {
+    return this.http.delete<ApiResponse<void>>(`${this.baseUrl}/${maHoiDong}`);
+  }
+
+  xoaThanhVien(maHoiDong: string, thanhVienId: number): Observable<ApiResponse<void>> {
+    return this.http.delete<ApiResponse<void>>(`${this.baseUrl}/${maHoiDong}/thanh-vien/${thanhVienId}`);
+  }
+
+  goDeTai(maHoiDong: string, phanCongId: number): Observable<ApiResponse<void>> {
+    return this.http.delete<ApiResponse<void>>(`${this.baseUrl}/${maHoiDong}/de-tai/${phanCongId}`);
+  }
 }

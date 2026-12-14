@@ -1,6 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterOutlet, RouterLink, RouterLinkActive, Router } from '@angular/router';
+import { RouterOutlet, RouterLink, RouterLinkActive, Router, NavigationEnd } from '@angular/router';
+import { filter } from 'rxjs';
 import { AuthService } from './core/services/auth.service';
 import { NotificationApiService } from './core/services/notification-api.service';
 import { ThongBao } from './shared/models/api.model';
@@ -26,6 +27,13 @@ export class AppComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadNotifications();
+    this.router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(() => {
+      if (this.authService.isLoggedIn() && this.notifications.length === 0) {
+        this.loadNotifications();
+      } else if (!this.authService.isLoggedIn() && this.notifications.length > 0) {
+        this.notifications = [];
+      }
+    });
   }
 
   loadNotifications(): void {

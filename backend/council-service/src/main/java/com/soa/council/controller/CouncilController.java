@@ -46,4 +46,22 @@ public class CouncilController {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok("Gán đề tài cho hội đồng thành công", councilService.ganDeTai(ma, req)));
     }
+
+    @DeleteMapping("/{ma}")
+    public ResponseEntity<ApiResponse<Void>> xoaHoiDong(@PathVariable String ma) {
+        councilService.xoaHoiDong(ma);
+        return ResponseEntity.ok(ApiResponse.ok("Đã xóa hội đồng " + ma + " khỏi hệ thống", null));
+    }
+
+    @DeleteMapping("/{ma}/thanh-vien/{id}")
+    public ResponseEntity<ApiResponse<Void>> xoaThanhVien(@PathVariable String ma, @PathVariable Long id) {
+        councilService.xoaThanhVien(ma, id);
+        return ResponseEntity.ok(ApiResponse.ok("Đã gỡ giảng viên khỏi hội đồng " + ma, null));
+    }
+
+    @DeleteMapping("/{ma}/de-tai/{id}")
+    public ResponseEntity<ApiResponse<Void>> goDeTai(@PathVariable String ma, @PathVariable Long id) {
+        councilService.goDeTai(ma, id);
+        return ResponseEntity.ok(ApiResponse.ok("Đã gỡ đề tài khỏi hội đồng " + ma, null));
+    }
 }

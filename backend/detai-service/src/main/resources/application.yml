@@ -20,3 +20,6 @@ spring:
 app:
   services:
     user-url: ${USER_SERVICE_URL:http://localhost:8081}
+    grading-url: ${GRADING_SERVICE_URL:http://localhost:8085}
+    council-url: ${COUNCIL_SERVICE_URL:http://localhost:8083}
+    storage-url: ${STORAGE_SERVICE_URL:http://localhost:8088}

@@ -19,6 +19,9 @@ public class HoiDong {
     @Column(name = "loai_hoi_dong", nullable = false, length = 50)
     private String loaiHoiDong;
 
+    @Column(name = "ma_dot", length = 30)
+    private String maDot;
+
     @Column(name = "ngay_hop")
     private LocalDate ngayHop;
 
@@ -38,6 +41,8 @@ public class HoiDong {
     public void setTenHoiDong(String tenHoiDong) { this.tenHoiDong = tenHoiDong; }
     public String getLoaiHoiDong() { return loaiHoiDong; }
     public void setLoaiHoiDong(String loaiHoiDong) { this.loaiHoiDong = loaiHoiDong; }
+    public String getMaDot() { return maDot; }
+    public void setMaDot(String maDot) { this.maDot = maDot; }
     public LocalDate getNgayHop() { return ngayHop; }
     public void setNgayHop(LocalDate ngayHop) { this.ngayHop = ngayHop; }
     public String getDiaDiem() { return diaDiem; }

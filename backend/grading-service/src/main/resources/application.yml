@@ -16,3 +16,9 @@ spring:
     properties:
       hibernate:
         dialect: org.hibernate.dialect.MySQLDialect
+
+app:
+  services:
+    council-url: ${COUNCIL_SERVICE_URL:http://localhost:8083}
+    detai-url: ${DETAI_SERVICE_URL:http://localhost:8082}
+    storage-url: ${STORAGE_SERVICE_URL:http://localhost:8088}

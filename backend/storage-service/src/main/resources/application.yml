@@ -24,3 +24,6 @@ spring:
 app:
   storage:
     upload-dir: ${UPLOAD_DIR:/tmp/soa_uploads}
+  services:
+    detai-url: ${DETAI_SERVICE_URL:http://localhost:8082}
+    council-url: ${COUNCIL_SERVICE_URL:http://localhost:8083}

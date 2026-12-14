@@ -9,6 +9,7 @@ public class CouncilDTOs {
         private String maHoiDong;
         private String tenHoiDong;
         private String loaiHoiDong;
+        private String maDot;
         private LocalDate ngayHop;
         private String diaDiem;
         private String trangThai;
@@ -34,6 +35,8 @@ public class CouncilDTOs {
         public void setTenHoiDong(String tenHoiDong) { this.tenHoiDong = tenHoiDong; }
         public String getLoaiHoiDong() { return loaiHoiDong; }
         public void setLoaiHoiDong(String loaiHoiDong) { this.loaiHoiDong = loaiHoiDong; }
+        public String getMaDot() { return maDot; }
+        public void setMaDot(String maDot) { this.maDot = maDot; }
         public LocalDate getNgayHop() { return ngayHop; }
         public void setNgayHop(LocalDate ngayHop) { this.ngayHop = ngayHop; }
         public String getDiaDiem() { return diaDiem; }
@@ -41,8 +44,10 @@ public class CouncilDTOs {
         public String getTrangThai() { return trangThai; }
         public void setTrangThai(String trangThai) { this.trangThai = trangThai; }
         public List<ThanhVienHoiDongDTO> getThanhVien() { return thanhVien; }
+        public List<ThanhVienHoiDongDTO> getThanhVienList() { return thanhVien; }
         public void setThanhVien(List<ThanhVienHoiDongDTO> thanhVien) { this.thanhVien = thanhVien; }
         public List<PhanCongDeTaiDTO> getDeTaiPhanCong() { return deTaiPhanCong; }
+        public List<PhanCongDeTaiDTO> getDeTaiList() { return deTaiPhanCong; }
         public void setDeTaiPhanCong(List<PhanCongDeTaiDTO> deTaiPhanCong) { this.deTaiPhanCong = deTaiPhanCong; }
     }
 
@@ -104,6 +109,7 @@ public class CouncilDTOs {
         private String maHoiDong;
         private String tenHoiDong;
         private String loaiHoiDong;
+        private String maDot;
         private LocalDate ngayHop;
         private String diaDiem;
 
@@ -115,6 +121,8 @@ public class CouncilDTOs {
         public void setTenHoiDong(String tenHoiDong) { this.tenHoiDong = tenHoiDong; }
         public String getLoaiHoiDong() { return loaiHoiDong; }
         public void setLoaiHoiDong(String loaiHoiDong) { this.loaiHoiDong = loaiHoiDong; }
+        public String getMaDot() { return maDot; }
+        public void setMaDot(String maDot) { this.maDot = maDot; }
         public LocalDate getNgayHop() { return ngayHop; }
         public void setNgayHop(LocalDate ngayHop) { this.ngayHop = ngayHop; }
         public String getDiaDiem() { return diaDiem; }

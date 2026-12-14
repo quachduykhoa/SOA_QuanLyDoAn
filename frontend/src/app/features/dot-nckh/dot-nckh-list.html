@@ -1,0 +1,193 @@
+<div class="container dot-page">
+  <div class="dot-header">
+    <div class="section-header" style="margin-bottom: 0;">
+      <div class="sub">KẾ HOẠCH &amp; MỐC THỜI GIAN ĐỒNG BỘ</div>
+      <h2>QUẢN LÝ ĐỢT NCKH &amp; LỊCH TRÌNH</h2>
+    </div>
+    <button *ngIf="authService.isAdminOrManager()" class="btn btn-crimson" (click)="showForm ? (showForm = false) : openCreate()">
+      {{ showForm ? 'Đóng biểu mẫu' : '+ Mở Đợt NCKH mới' }}
+    </button>
+  </div>
+
+  <div class="alert-error" *ngIf="errorMsg">{{ errorMsg }}</div>
+  <div class="alert-success" *ngIf="successMsg">{{ successMsg }}</div>
+
+  <!-- Form Create / Edit Cycle (Admin only) -->
+  <div class="card dot-form-card" *ngIf="showForm && authService.isAdminOrManager()">
+    <h3 style="color: var(--qnu-blue); font-size: 16px; margin-bottom: 12px;">
+      {{ editingMaDot ? 'Chỉnh sửa / Gia hạn mốc thời gian Đợt ' + editingMaDot : 'Thiết lập Đợt NCKH & Mốc thời gian quy định' }}
+    </h3>
+
+    <form (ngSubmit)="onSubmit()">
+      <div class="milestone-grid" style="margin-bottom: 12px;">
+        <div class="form-group">
+          <label>Mã Đợt</label>
+          <input class="form-control" style="background: #f1f5f9; color: #64748b;" [value]="editingMaDot || 'Tự động tạo (DOT02...)'" readonly tabindex="-1" />
+        </div>
+        <div class="form-group" style="grid-column: span 2;">
+          <label>Tên Đợt NCKH *</label>
+          <input class="form-control" [(ngModel)]="form.tenDot" name="tenDot" placeholder="VD: Đợt Nghiên cứu khoa học Sinh viên 2026 - 2027 (Đợt 2)" required />
+        </div>
+        <div class="form-group">
+          <label>Trạng thái</label>
+          <select class="form-control" [(ngModel)]="form.trangThai" name="trangThai">
+            <option value="DANG_MO">Đang mở (kích hoạt áp dụng ngay)</option>
+            <option value="CHUAN_BI">Chuẩn bị (lên lịch trước)</option>
+            <option value="DONG">Đã đóng</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Ghi chú / Quy định chung của Đợt</label>
+        <input class="form-control" [(ngModel)]="form.moTa" name="moTa" placeholder="Quy định đối tượng tham gia, biểu mẫu thuyết minh, ngưỡng điểm..." />
+      </div>
+
+      <!-- Quick duration calculator -->
+      <div class="duration-box" *ngIf="!editingMaDot">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+          <strong style="font-size: 13px; color: #1d4ed8;">⏱ Tính nhanh các mốc hạn nộp theo số ngày từng giai đoạn</strong>
+          <button type="button" class="btn btn-primary" style="padding: 4px 12px; font-size: 12px;" (click)="applyDurations()">
+            Tính tự động các ngày
+          </button>
+        </div>
+        <div class="duration-grid">
+          <div class="form-group" style="margin-bottom: 0;">
+            <label>Số ngày mở đăng ký</label>
+            <input type="number" min="1" class="form-control" [(ngModel)]="durations.soNgayDangKy" name="d1" />
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label>Số ngày làm Thuyết minh</label>
+            <input type="number" min="1" class="form-control" [(ngModel)]="durations.soNgayLamThuyetMinh" name="d2" />
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label>Số ngày HĐ chấm Đề cương</label>
+            <input type="number" min="1" class="form-control" [(ngModel)]="durations.soNgayChamDeCuong" name="d3" />
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label>Số ngày làm &amp; nộp Báo cáo</label>
+            <input type="number" min="1" class="form-control" [(ngModel)]="durations.soNgayThucHienBaoCao" name="d4" />
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label>Số ngày HĐ chấm Nghiệm thu</label>
+            <input type="number" min="1" class="form-control" [(ngModel)]="durations.soNgayChamNghiemThu" name="d5" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 8 explicit dates -->
+      <div class="milestone-grid">
+        <div class="form-group">
+          <label>1. Mở đăng ký &amp; lập nhóm *</label>
+          <input type="date" class="form-control" [(ngModel)]="form.ngayMoDangKy" name="ngayMoDangKy" required />
+        </div>
+        <div class="form-group">
+          <label>1b. Hạn chốt đăng ký nhóm *</label>
+          <input type="date" class="form-control" [(ngModel)]="form.hanDangKy" name="hanDangKy" required />
+        </div>
+        <div class="form-group">
+          <label>2. Hạn nộp Bản thuyết minh *</label>
+          <input type="date" class="form-control" [(ngModel)]="form.hanNopThuyetMinh" name="hanNopThuyetMinh" required />
+        </div>
+        <div class="form-group">
+          <label>3a. Mở chấm Đề cương *</label>
+          <input type="date" class="form-control" [(ngModel)]="form.tuNgayChamDeCuong" name="tuNgayChamDeCuong" required />
+        </div>
+        <div class="form-group">
+          <label>3b. Hạn chấm &amp; duyệt Đề cương *</label>
+          <input type="date" class="form-control" [(ngModel)]="form.hanChamDeCuong" name="hanChamDeCuong" required />
+        </div>
+        <div class="form-group">
+          <label>4. Hạn nộp Báo cáo hoàn thành *</label>
+          <input type="date" class="form-control" [(ngModel)]="form.hanNopBaoCao" name="hanNopBaoCao" required />
+        </div>
+        <div class="form-group">
+          <label>5a. Mở chấm Bảo vệ / Nghiệm thu *</label>
+          <input type="date" class="form-control" [(ngModel)]="form.tuNgayChamNghiemThu" name="tuNgayChamNghiemThu" required />
+        </div>
+        <div class="form-group">
+          <label>5b. Hạn chấm &amp; Nghiệm thu *</label>
+          <input type="date" class="form-control" [(ngModel)]="form.hanChamNghiemThu" name="hanChamNghiemThu" required />
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 10px; margin-top: 8px;">
+        <button type="submit" class="btn btn-primary">{{ editingMaDot ? 'Lưu cập nhật mốc' : 'Lưu & Tạo Đợt NCKH' }}</button>
+        <button type="button" class="btn btn-outline" (click)="showForm = false">Hủy</button>
+      </div>
+    </form>
+  </div>
+
+  <div *ngIf="list.length === 0" class="card" style="text-align: center; color: #64748b;">
+    Chưa có Đợt NCKH nào được thiết lập.
+  </div>
+
+  <!-- Cycle Cards -->
+  <div class="dot-card" [class.dot-open]="d.trangThai === 'DANG_MO'" *ngFor="let d of list">
+    <div class="dot-card-head">
+      <div style="flex: 1; min-width: 260px;">
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px;">
+          <span class="dot-code-badge">{{ d.maDot }}</span>
+          <span class="dot-status-pill" [ngClass]="'status-' + d.trangThai">{{ statusLabel(d.trangThai) }}</span>
+        </div>
+        <h3 style="color: #1e3a8a; font-size: 17px; margin: 0 0 4px 0;">{{ d.tenDot }}</h3>
+        <div *ngIf="d.moTa" style="font-size: 13px; color: #475569;">{{ d.moTa }}</div>
+        <div class="dot-phase-banner">📌 {{ d.tenGiaiDoanHienTai }}</div>
+      </div>
+
+      <div *ngIf="authService.isAdminOrManager()" style="display: flex; gap: 6px; flex-wrap: wrap;">
+        <button type="button" class="btn btn-outline" style="padding: 5px 10px; font-size: 12px;" (click)="openEdit(d)">Sửa / Gia hạn</button>
+        <button *ngIf="d.trangThai !== 'DANG_MO'" type="button" class="btn btn-primary" style="padding: 5px 10px; font-size: 12px;" (click)="onMoDot(d)">Mở đợt</button>
+        <button *ngIf="d.trangThai === 'DANG_MO'" type="button" class="btn btn-outline" style="padding: 5px 10px; font-size: 12px; color: #b45309; border-color: #fde68a;" (click)="onDongDot(d)">Đóng đợt</button>
+        <button type="button" class="btn btn-crimson" style="padding: 5px 10px; font-size: 12px;" (click)="onDelete(d)">Xóa</button>
+      </div>
+    </div>
+
+    <div class="timeline-steps">
+      <div class="step-box" [class.step-active]="d.choPhepDangKy" [class.step-closed]="!d.choPhepDangKy">
+        <div class="step-num">Mốc 1 • Đăng ký &amp; Nhóm</div>
+        <div class="step-name">Đề xuất &amp; Duyệt thành viên</div>
+        <div class="step-dates">{{ d.ngayMoDangKy }} → {{ d.hanDangKy }}</div>
+        <span class="step-badge" [ngClass]="d.choPhepDangKy ? 'step-badge-open' : 'step-badge-locked'">
+          {{ d.choPhepDangKy ? 'Đang mở' : 'Đang khóa' }}
+        </span>
+      </div>
+
+      <div class="step-box" [class.step-active]="d.choPhepNopThuyetMinh" [class.step-closed]="!d.choPhepNopThuyetMinh">
+        <div class="step-num">Mốc 2 • Hồ sơ đầu kỳ</div>
+        <div class="step-name">Nộp Bản thuyết minh</div>
+        <div class="step-dates">Hạn chót: <strong>{{ d.hanNopThuyetMinh }}</strong></div>
+        <span class="step-badge" [ngClass]="d.choPhepNopThuyetMinh ? 'step-badge-open' : 'step-badge-locked'">
+          {{ d.choPhepNopThuyetMinh ? 'Đang nhận file' : 'Đã đóng / Hết hạn' }}
+        </span>
+      </div>
+
+      <div class="step-box" [class.step-active]="d.choPhepChamDeCuong" [class.step-closed]="!d.choPhepChamDeCuong">
+        <div class="step-num">Mốc 3 • Hội đồng Thuyết minh</div>
+        <div class="step-name">Chấm điểm &amp; Duyệt đề tài</div>
+        <div class="step-dates">{{ d.tuNgayChamDeCuong }} → {{ d.hanChamDeCuong }}</div>
+        <span class="step-badge" [ngClass]="d.choPhepChamDeCuong ? 'step-badge-open' : 'step-badge-wait'">
+          {{ d.choPhepChamDeCuong ? 'Đang mở chấm' : 'Ngoài lịch chấm' }}
+        </span>
+      </div>
+
+      <div class="step-box" [class.step-active]="d.choPhepNopBaoCao" [class.step-closed]="!d.choPhepNopBaoCao">
+        <div class="step-num">Mốc 4 • Thực hiện &amp; Báo cáo</div>
+        <div class="step-name">Nộp Báo cáo hoàn thành</div>
+        <div class="step-dates">Hạn chót: <strong>{{ d.hanNopBaoCao }}</strong></div>
+        <span class="step-badge" [ngClass]="d.choPhepNopBaoCao ? 'step-badge-open' : 'step-badge-locked'">
+          {{ d.choPhepNopBaoCao ? 'Đang nhận file' : 'Đã đóng / Hết hạn' }}
+        </span>
+      </div>
+
+      <div class="step-box" [class.step-active]="d.choPhepChamNghiemThu" [class.step-closed]="!d.choPhepChamNghiemThu">
+        <div class="step-num">Mốc 5 • Hội đồng Nghiệm thu</div>
+        <div class="step-name">Chấm Bảo vệ &amp; Nghiệm thu</div>
+        <div class="step-dates">{{ d.tuNgayChamNghiemThu }} → {{ d.hanChamNghiemThu }}</div>
+        <span class="step-badge" [ngClass]="d.choPhepChamNghiemThu ? 'step-badge-open' : 'step-badge-wait'">
+          {{ d.choPhepChamNghiemThu ? 'Đang mở chấm' : 'Ngoài lịch chấm' }}
+        </span>
+      </div>
+    </div>
+  </div>
+</div>

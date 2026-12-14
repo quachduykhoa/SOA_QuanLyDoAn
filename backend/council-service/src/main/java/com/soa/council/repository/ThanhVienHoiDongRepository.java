@@ -10,4 +10,6 @@ public interface ThanhVienHoiDongRepository extends JpaRepository<ThanhVienHoiDo
     List<ThanhVienHoiDong> findByMaHoiDong(String maHoiDong);
     List<ThanhVienHoiDong> findByMaHoiDongIn(List<String> maHoiDongs);
     boolean existsByMaHoiDongAndMaGv(String maHoiDong, String maGv);
+    boolean existsByMaHoiDongAndVaiTro(String maHoiDong, String vaiTro);
+    void deleteByMaHoiDong(String maHoiDong);
 }

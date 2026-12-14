@@ -27,6 +27,9 @@ public class DangKy {
     @Column(name = "ngay_dang_ky")
     private LocalDateTime ngayDangKy;
 
+    @Column(name = "rut_hen_luc")
+    private LocalDateTime rutHenLuc;
+
     public DangKy() {}
 
     @PrePersist
@@ -46,4 +49,6 @@ public class DangKy {
     public void setTrangThai(String trangThai) { this.trangThai = trangThai; }
     public LocalDateTime getNgayDangKy() { return ngayDangKy; }
     public void setNgayDangKy(LocalDateTime ngayDangKy) { this.ngayDangKy = ngayDangKy; }
+    public LocalDateTime getRutHenLuc() { return rutHenLuc; }
+    public void setRutHenLuc(LocalDateTime rutHenLuc) { this.rutHenLuc = rutHenLuc; }
 }

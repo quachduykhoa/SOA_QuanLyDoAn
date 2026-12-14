@@ -28,23 +28,28 @@ public class TaiLieu {
     @Column(name = "nguoi_upload", length = 50)
     private String nguoiUpload;
 
+    @Column(name = "che_do_xem", length = 30)
+    private String cheDoXem = "CHI_MINH_TOI"; // CHI_MINH_TOI, CHI_DINH, CONG_KHAI
+
     @Column(name = "ngay_upload")
     private LocalDateTime ngayUpload;
 
     @PrePersist
     protected void onCreate() {
         if (ngayUpload == null) ngayUpload = LocalDateTime.now();
+        if (cheDoXem == null || cheDoXem.isBlank()) cheDoXem = "CHI_MINH_TOI";
     }
 
     public TaiLieu() {}
 
-    public TaiLieu(String maDeTai, String tenFile, String duongDan, String loaiTaiLieu, Long kichThuoc, String nguoiUpload) {
+    public TaiLieu(String maDeTai, String tenFile, String duongDan, String loaiTaiLieu, Long kichThuoc, String nguoiUpload, String cheDoXem) {
         this.maDeTai = maDeTai;
         this.tenFile = tenFile;
         this.duongDan = duongDan;
         this.loaiTaiLieu = loaiTaiLieu != null ? loaiTaiLieu : "THUYET_MINH";
         this.kichThuoc = kichThuoc;
         this.nguoiUpload = nguoiUpload;
+        this.cheDoXem = (cheDoXem != null && !cheDoXem.isBlank()) ? cheDoXem : "CHI_MINH_TOI";
     }
 
     public Long getId() { return id; }
@@ -61,6 +66,8 @@ public class TaiLieu {
     public void setKichThuoc(Long kichThuoc) { this.kichThuoc = kichThuoc; }
     public String getNguoiUpload() { return nguoiUpload; }
     public void setNguoiUpload(String nguoiUpload) { this.nguoiUpload = nguoiUpload; }
+    public String getCheDoXem() { return cheDoXem; }
+    public void setCheDoXem(String cheDoXem) { this.cheDoXem = cheDoXem; }
     public LocalDateTime getNgayUpload() { return ngayUpload; }
     public void setNgayUpload(LocalDateTime ngayUpload) { this.ngayUpload = ngayUpload; }
 }

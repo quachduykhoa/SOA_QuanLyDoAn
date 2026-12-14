@@ -7,66 +7,287 @@
   <div class="alert-error" *ngIf="errorMsg">{{ errorMsg }}</div>
   <div class="alert-success" *ngIf="successMsg">{{ successMsg }}</div>
 
-  <div class="card" style="margin-bottom: 18px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
-    <label style="font-weight: 700; color: #2a579a;">Chọn Đề tài:</label>
-    <select class="form-control" style="max-width: 480px;" [(ngModel)]="selectedMaDeTai" (change)="loadDiem()">
-      <option *ngFor="let dt of deTaiList" [value]="dt.maDeTai">{{ dt.maDeTai }} — {{ dt.tenDeTai }}</option>
-    </select>
-  </div>
-
-  <div style="display: grid; grid-template-columns: 1fr 1.6fr; gap: 18px;">
-    <div class="card">
-      <h3 style="color: #2a579a; font-size: 16px; margin-bottom: 14px;">Nhập Phiếu Điểm Mới</h3>
-      <form (ngSubmit)="onSubmit()">
-        <div class="form-group"><label>Mã Giảng viên *</label><input class="form-control" [(ngModel)]="form.maGv" name="maGv" required /></div>
-        <div class="form-group"><label>Tên Giảng viên *</label><input class="form-control" [(ngModel)]="form.tenGv" name="tenGv" required /></div>
-        <div class="form-group">
-          <label>Loại điểm</label>
-          <select class="form-control" [(ngModel)]="form.loaiDiem" name="loaiDiem">
-            <option value="DE_CUONG">Đề cương</option>
-            <option value="BAO_VE">Bảo vệ</option>
-          </select>
-        </div>
-        <div class="form-group"><label>Điểm số (0 - 10) *</label><input type="number" step="0.1" min="0" max="10" class="form-control" [(ngModel)]="form.diemSo" name="diemSo" required /></div>
-        <div class="form-group"><label>Nhận xét</label><textarea class="form-control" [(ngModel)]="form.nhanXet" name="nhanXet" rows="2"></textarea></div>
-        <button type="submit" class="btn btn-primary">Lưu phiếu điểm</button>
-      </form>
+  <div class="card" style="margin-bottom: 18px;">
+    <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+      <label style="font-weight: 700; color: #2a579a;">Chọn Đề tài:</label>
+      <select class="form-control" style="max-width: 480px;" [(ngModel)]="selectedMaDeTai" (change)="onTopicChange()">
+        <option *ngFor="let dt of deTaiList" [value]="dt.maDeTai">{{ dt.maDeTai }} — {{ dt.tenDeTai }}</option>
+      </select>
     </div>
+    <div *ngIf="selectedTopic as st" style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed #e2e8f0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; font-size: 13px;">
+      <div style="background: #f8fafc; padding: 8px 12px; border-radius: 6px; border: 1px solid #e2e8f0;">
+        <div style="font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: 700;">Giảng viên hướng dẫn</div>
+        <div style="margin-top: 2px; color: #1e293b;"><strong>{{ st.tenGvhd || 'Chưa gán' }}</strong> <span style="color: #64748b;">({{ st.maGvhd || '—' }})</span></div>
+      </div>
 
-    <div>
-      <div class="card" style="margin-bottom: 16px; background: #eff6ff;" *ngIf="trungBinh">
-        <div style="display: flex; justify-content: space-between; align-items: center;">
-          <div>
-            <div style="font-size: 12px; color: #64748b; font-weight: 700;">TỔNG HỢP KẾT QUẢ ({{ trungBinh.maDeTai }})</div>
-            <div style="font-size: 26px; font-weight: 700; color: #2a579a;">ĐTB: {{ trungBinh.diemTrungBinh }}</div>
-            <div style="font-size: 13px; color: #475569;">Số phiếu chấm: {{ trungBinh.soLuongPhieuCham }}</div>
-          </div>
-          <span class="badge badge-DA_NGHIEM_THU" style="font-size: 14px; padding: 6px 14px;">{{ trungBinh.xepLoai }}</span>
+      <div style="background: #f8fafc; padding: 8px 12px; border-radius: 6px; border: 1px solid #e2e8f0;">
+        <div style="font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: 700;">Trạng thái &amp; Hội đồng</div>
+        <div style="margin-top: 4px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+          <span [class]="'badge badge-' + st.trangThai" style="font-size: 11px;">{{ st.trangThai }}</span>
+          <span
+            *ngFor="let c of selectedTopicCouncilChips"
+            style="font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 12px;"
+            [style.background]="c.isOutline ? '#eff6ff' : '#f0fdf4'"
+            [style.color]="c.isOutline ? '#1d4ed8' : '#15803d'"
+            [style.border]="c.isOutline ? '1px solid #bfdbfe' : '1px solid #bbf7d0'">
+            {{ c.maHoiDong }} · {{ c.typeLabel }}
+          </span>
+          <span *ngIf="selectedTopicCouncilChips.length === 0" style="font-size: 12px; color: #94a3b8;">Chưa gán hội đồng</span>
         </div>
       </div>
 
-      <div class="card table-responsive">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Giảng viên</th>
-              <th>Loại</th>
-              <th>Điểm</th>
-              <th>Nhận xét</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr *ngIf="diemList.length === 0">
-              <td colspan="4" style="text-align: center; color: #64748b;">Chưa có phiếu điểm nào.</td>
-            </tr>
-            <tr *ngFor="let d of diemList">
-              <td><strong>{{ d.tenGv }}</strong> ({{ d.maGv }})</td>
-              <td>{{ d.loaiDiem }}</td>
-              <td><strong style="color: #f2184f;">{{ d.diemSo }}</strong></td>
-              <td>{{ d.nhanXet }}</td>
-            </tr>
-          </tbody>
-        </table>
+      <div *ngIf="hoSoStatus as hs" style="background: #f8fafc; padding: 8px 12px; border-radius: 6px; border: 1px solid #e2e8f0;">
+        <div style="font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: 700;">Hồ sơ tài liệu</div>
+        <div style="margin-top: 4px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+          <span
+            style="font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 12px;"
+            [style.background]="hs.hasThuyetMinh ? '#dcfce7' : '#fef3c7'"
+            [style.color]="hs.hasThuyetMinh ? '#15803d' : '#b45309'">
+            {{ hs.hasThuyetMinh ? '✓ Thuyết minh (' + hs.thuyetMinhCount + ')' : '⚠ Thiếu Thuyết minh' }}
+          </span>
+          <span
+            style="font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 12px;"
+            [style.background]="hs.hasBaoCaoNghiemThu ? '#dcfce7' : '#fef3c7'"
+            [style.color]="hs.hasBaoCaoNghiemThu ? '#15803d' : '#b45309'">
+            {{ hs.hasBaoCaoNghiemThu ? '✓ Báo cáo HT (' + hs.baoCaoNghiemThuCount + ')' : '⚠ Chưa có Báo cáo' }}
+          </span>
+          <button
+            *ngFor="let doc of topicDocs"
+            type="button"
+            (click)="onDownloadTopicDoc(doc)"
+            style="border: 1px solid #bfdbfe; background: #fff; color: #1d4ed8; border-radius: 4px; padding: 1px 7px; font-size: 11px; cursor: pointer;">
+            ⬇ {{ doc.tenFile }}
+          </button>
+        </div>
+      </div>
+
+      <div *ngIf="selectedTopicCycle as cy" style="background: #f8fbff; padding: 8px 12px; border-radius: 6px; border: 1px solid #bfdbfe;">
+        <div style="font-size: 11px; color: #1d4ed8; text-transform: uppercase; font-weight: 700;">Lịch chấm điểm ({{ cy.maDot }})</div>
+        <div style="margin-top: 4px; font-size: 12px; color: #1e293b; display: flex; flex-direction: column; gap: 3px;">
+          <span>• Đề cương: <strong>{{ cy.tuNgayChamDeCuong }} → {{ cy.hanChamDeCuong }}</strong>
+            <span [style.color]="cy.choPhepChamDeCuong ? '#15803d' : '#dc2626'" style="font-weight: 700;">({{ cy.choPhepChamDeCuong ? 'Đang mở' : 'Ngoài lịch' }})</span>
+          </span>
+          <span>• Bảo vệ: <strong>{{ cy.tuNgayChamNghiemThu }} → {{ cy.hanChamNghiemThu }}</strong>
+            <span [style.color]="cy.choPhepChamNghiemThu ? '#15803d' : '#dc2626'" style="font-weight: 700;">({{ cy.choPhepChamNghiemThu ? 'Đang mở' : 'Ngoài lịch' }})</span>
+          </span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="display: grid; gap: 18px;" [style.grid-template-columns]="authService.isStaff() ? '1fr 1.6fr' : '1fr'">
+    <div class="card" *ngIf="authService.isStaff()">
+      <h3 style="color: #2a579a; font-size: 16px; margin-bottom: 14px;">{{ editingId !== null ? 'Cập Nhật Phiếu Điểm' : 'Nhập Phiếu Điểm Mới' }}</h3>
+      <div *ngIf="!canGradeSelectedTopic" style="font-size: 13px; color: #64748b; background: #f8fafc; padding: 12px; border-radius: 6px; border: 1px dashed #cbd5e1;">
+        🔒 Bạn không thuộc Hội đồng thẩm định và không phải GVHD của đề tài <strong>{{ selectedMaDeTai }}</strong> nên không có quyền nhập điểm.
+      </div>
+      <div *ngIf="canGradeSelectedTopic && isSelectedTopicClosedForGrading" style="font-size: 13px; color: #b91c1c; background: #fef2f2; padding: 12px; border-radius: 6px; border: 1px solid #fecaca;">
+        🔒 Đề tài <strong>{{ selectedMaDeTai }}</strong> đang ở trạng thái <strong>{{ selectedTopic?.trangThai }}</strong> nên đã khóa nhập điểm mới.
+      </div>
+      <div *ngIf="canGradeSelectedTopic && !isSelectedTopicClosedForGrading && gradingPrerequisiteError" style="font-size: 13px; color: #92400e; background: #fef3c7; padding: 12px; border-radius: 6px; border: 1px solid #fcd34d;">
+        <div>⚠ {{ gradingPrerequisiteError }}</div>
+        <div style="margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap;">
+          <a
+            *ngIf="hoSoStatus && !hasRequiredDocumentForCurrentTopic"
+            [routerLink]="['/tai-lieu']"
+            [queryParams]="{ maDeTai: selectedMaDeTai, loai: isSelectedTopicPendingApproval ? 'THUYET_MINH' : 'BAO_CAO_NGHIEM_THU' }"
+            class="btn btn-outline btn-sm">
+            + Nộp tài liệu
+          </a>
+          <a
+            *ngIf="hasRequiredDocumentForCurrentTopic && !hasMatchingCouncilForCurrentTopic"
+            [routerLink]="['/hoi-dong']"
+            [queryParams]="{ loai: expectedCouncilTypeForCurrentTopic, maDeTai: selectedMaDeTai }"
+            class="btn btn-primary btn-sm">
+            Đưa vào Hội đồng ngay
+          </a>
+        </div>
+      </div>
+      <form *ngIf="canGradeSelectedTopic && !isSelectedTopicClosedForGrading && !gradingPrerequisiteError" (ngSubmit)="onSubmit()">
+        <div *ngIf="isSelectedTopicPendingApproval" style="font-size: 12px; color: #1d4ed8; background: #eff6ff; padding: 8px 10px; border-radius: 6px; border: 1px solid #bfdbfe; margin-bottom: 12px;">
+          ℹ Đề tài đang <strong>CHO_DUYET</strong>: chỉ chấm điểm <strong>Đề cương</strong>. Quy tắc duyệt: <strong>ĐTB Đề cương &ge; 5.0</strong> mới được duyệt, <strong>&lt; 5.0</strong> sẽ không duyệt.
+        </div>
+        <div *ngIf="!isSelectedTopicPendingApproval" style="font-size: 12px; color: #15803d; background: #f0fdf4; padding: 8px 10px; border-radius: 6px; border: 1px solid #bbf7d0; margin-bottom: 12px;">
+          ✓ Đề tài đã qua bước duyệt đề cương (<strong>{{ selectedTopic?.trangThai }}</strong>): chỉ chấm điểm <strong>Bảo vệ</strong> (tính tách riêng hoàn toàn khỏi điểm Đề cương).
+        </div>
+        <ng-container *ngIf="authService.isAdminOrManager(); else lecturerReadonlyFields">
+          <div *ngIf="selectableTopicGraders.length === 0" style="font-size: 13px; color: #92400e; background: #fef3c7; padding: 10px 12px; border-radius: 6px; border: 1px solid #fcd34d; margin-bottom: 12px;">
+            ⚠ Đề tài <strong>{{ selectedMaDeTai }}</strong> chưa có GVHD hoặc giảng viên nào thuộc Hội đồng được phân công. Vui lòng gán ở mục <strong>Hội đồng</strong> trước khi chấm điểm.
+          </div>
+          <ng-container *ngIf="selectableTopicGraders.length > 0">
+            <div class="form-group">
+              <label>Giảng viên được phân công chấm *</label>
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                <button
+                  *ngFor="let gv of selectableTopicGraders"
+                  type="button"
+                  (click)="selectGrader(gv)"
+                  [disabled]="editingId !== null && form.maGv !== gv.maGv"
+                  style="text-align: left; width: 100%; border-radius: 8px; padding: 10px 12px; cursor: pointer; transition: all 0.15s ease; background: #fff;"
+                  [style.border]="form.maGv === gv.maGv ? '2px solid #2a579a' : '1px solid #dce4ee'"
+                  [style.background]="form.maGv === gv.maGv ? '#eff6ff' : '#ffffff'"
+                  [style.opacity]="editingId !== null && form.maGv !== gv.maGv ? '0.55' : '1'">
+                  <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                    <div style="font-size: 13px; color: #1e293b;">
+                      <strong>{{ gv.hoTen }}</strong>
+                      <span style="color: #64748b; font-size: 12px; margin-left: 4px;">({{ gv.maGv }})</span>
+                    </div>
+                    <ng-container *ngIf="getExistingGradeForGrader(gv.maGv) as ex; else notGradedBadge">
+                      <span style="font-size: 11px; font-weight: 600; background: #dcfce7; color: #15803d; padding: 2px 8px; border-radius: 12px; white-space: nowrap;">
+                        ✓ Đã chấm: {{ ex.diemSo }}
+                      </span>
+                    </ng-container>
+                    <ng-template #notGradedBadge>
+                      <span style="font-size: 11px; font-weight: 600; background: #f1f5f9; color: #64748b; padding: 2px 8px; border-radius: 12px; white-space: nowrap;">
+                        Chưa chấm
+                      </span>
+                    </ng-template>
+                  </div>
+                  <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px;">
+                    <span
+                      *ngFor="let tag of getGraderRoleTags(gv.maGv)"
+                      style="font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px;"
+                      [style.background]="tag.kind === 'advisor' ? '#fef3c7' : (tag.kind === 'outline' ? '#dbeafe' : '#e0e7ff')"
+                      [style.color]="tag.kind === 'advisor' ? '#b45309' : (tag.kind === 'outline' ? '#1d4ed8' : '#4338ca')">
+                      {{ tag.label }}
+                    </span>
+                  </div>
+                </button>
+              </div>
+            </div>
+          </ng-container>
+        </ng-container>
+        <ng-template #lecturerReadonlyFields>
+          <div class="form-group">
+            <label>Mã Giảng viên</label>
+            <input class="form-control" style="background: #f1f5f9; color: #64748b; pointer-events: none;" [(ngModel)]="form.maGv" name="maGv" readonly tabindex="-1" />
+          </div>
+          <div class="form-group">
+            <label>Tên Giảng viên</label>
+            <input class="form-control" style="background: #f1f5f9; color: #64748b; pointer-events: none;" [(ngModel)]="form.tenGv" name="tenGv" readonly tabindex="-1" />
+          </div>
+        </ng-template>
+        <ng-container *ngIf="!authService.isAdminOrManager() || selectableTopicGraders.length > 0">
+          <div class="form-group">
+            <label>Loại điểm</label>
+            <select class="form-control" [(ngModel)]="form.loaiDiem" name="loaiDiem">
+              <option *ngFor="let opt of allowedGradeTypes" [value]="opt.value">{{ opt.label }}</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Điểm số (0 - 10) *</label><input type="number" step="0.1" min="0" max="10" class="form-control" [(ngModel)]="form.diemSo" name="diemSo" required /></div>
+          <div class="form-group"><label>Nhận xét</label><textarea class="form-control" [(ngModel)]="form.nhanXet" name="nhanXet" rows="2"></textarea></div>
+          <div *ngIf="editingId === null && existingGradeForSelected as ex" style="font-size: 12px; color: #92400e; background: #fef3c7; padding: 8px 10px; border-radius: 6px; border: 1px solid #fcd34d; margin-bottom: 12px;">
+            ⚠ Giảng viên <strong>{{ ex.maGv }}</strong> đã chấm <strong>{{ ex.loaiDiem }}</strong> ({{ ex.diemSo }} điểm). Hãy bấm <strong>Sửa</strong> ở bảng bên phải nếu muốn điều chỉnh.
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button type="submit" class="btn btn-primary" [disabled]="isSubmitting || (editingId === null && !!existingGradeForSelected)">
+              {{ isSubmitting ? 'Đang lưu...' : (editingId !== null ? 'Cập nhật điểm' : 'Lưu phiếu điểm') }}
+            </button>
+            <button *ngIf="editingId !== null" type="button" class="btn" style="background: #e2e8f0; color: #334155;" (click)="cancelEdit()">Hủy sửa</button>
+          </div>
+        </ng-container>
+      </form>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 18px;">
+      <!-- KẾT QUẢ BẢO VỆ NGHIỆM THU (TÍNH RIÊNG) -->
+      <div *ngIf="!isSelectedTopicPendingApproval || diemBaoVeList.length > 0">
+        <div class="card" style="margin-bottom: 10px; background: #f0fdf4; border-color: #bbf7d0;">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+            <div>
+              <div style="font-size: 12px; color: #15803d; font-weight: 700;">KẾT QUẢ BẢO VỆ NGHIỆM THU ({{ selectedMaDeTai }}) — TÍNH RIÊNG</div>
+              <div style="font-size: 26px; font-weight: 700; color: #15803d;">ĐTB Bảo vệ: {{ trungBinhBaoVe?.diemTrungBinh ?? 0 }}</div>
+              <div style="font-size: 13px; color: #475569;">Số phiếu chấm Bảo vệ: {{ trungBinhBaoVe?.soLuongPhieuCham ?? diemBaoVeList.length }} (Đạt nghiệm thu: &ge; 5.0)</div>
+            </div>
+            <span class="badge" [ngClass]="(trungBinhBaoVe?.xepLoai || '') === 'KHONG_DAT' ? 'badge-DA_HUY' : 'badge-DA_NGHIEM_THU'" style="font-size: 14px; padding: 6px 14px;">
+              {{ trungBinhBaoVe?.xepLoai || 'CHUA_CHAM' }}
+            </span>
+          </div>
+        </div>
+
+        <div class="card table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Giảng viên (HĐ Bảo vệ)</th>
+                <th>Loại</th>
+                <th>Điểm</th>
+                <th>Nhận xét</th>
+                <th *ngIf="authService.isStaff()" style="width: 110px;">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngIf="diemBaoVeList.length === 0">
+                <td [attr.colspan]="authService.isStaff() ? 5 : 4" style="text-align: center; color: #64748b;">Chưa có phiếu chấm điểm Bảo vệ nào.</td>
+              </tr>
+              <tr *ngFor="let d of diemBaoVeList">
+                <td><strong>{{ d.tenGv }}</strong> ({{ d.maGv }})</td>
+                <td><span class="badge badge-DA_DUYET">BAO_VE</span></td>
+                <td><strong style="color: #15803d;">{{ d.diemSo }}</strong></td>
+                <td>{{ d.nhanXet }}</td>
+                <td *ngIf="authService.isStaff()">
+                  <div *ngIf="canModifyGradeRow(d)" style="display: flex; gap: 4px;">
+                    <button type="button" class="btn" style="padding: 3px 8px; font-size: 11px; background: #eff6ff; color: #1d4ed8;" (click)="startEdit(d)">Sửa</button>
+                    <button type="button" class="btn" style="padding: 3px 8px; font-size: 11px; background: #fef2f2; color: #dc2626;" [disabled]="isSubmitting" (click)="deleteGrade(d)">Xóa</button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- KẾT QUẢ THẨM ĐỊNH ĐỀ CƯƠNG / THUYẾT MINH (TÍNH RIÊNG) -->
+      <div>
+        <div class="card" style="margin-bottom: 10px; background: #eff6ff;">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+            <div>
+              <div style="font-size: 12px; color: #1d4ed8; font-weight: 700;">KẾT QUẢ THẨM ĐỊNH THUYẾT MINH / ĐỀ CƯƠNG ({{ selectedMaDeTai }}) — TÍNH RIÊNG</div>
+              <div style="font-size: 24px; font-weight: 700; color: #2a579a;">ĐTB Đề cương: {{ trungBinhDeCuong?.diemTrungBinh ?? 0 }}</div>
+              <div style="font-size: 13px; color: #475569;">Số phiếu chấm Đề cương: {{ trungBinhDeCuong?.soLuongPhieuCham ?? diemDeCuongList.length }} (Ngưỡng duyệt đề tài: &ge; 5.0 được duyệt, &lt; 5.0 không duyệt)</div>
+            </div>
+            <span class="badge" [ngClass]="(trungBinhDeCuong?.xepLoai || '') === 'KHONG_DAT' ? 'badge-DA_HUY' : 'badge-DA_DUYET'" style="font-size: 14px; padding: 6px 14px;">
+              {{ trungBinhDeCuong?.xepLoai || 'CHUA_CHAM' }}
+            </span>
+          </div>
+          <div *ngIf="isSelectedTopicPendingApproval && (trungBinhDeCuong?.soLuongPhieuCham || 0) > 0" style="margin-top: 10px; padding-top: 8px; border-top: 1px dashed #bfdbfe; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px;">
+            <span [style.color]="(trungBinhDeCuong?.diemTrungBinh || 0) >= 5 ? '#15803d' : '#dc2626'" style="font-weight: 600;">
+              {{ (trungBinhDeCuong?.diemTrungBinh || 0) >= 5 ? '✓ Đạt ngưỡng duyệt (≥ 5.0) — Sẵn sàng duyệt chấp nhận tại Hội đồng' : '✕ Dưới ngưỡng 5.0 — Kết luận Không chấp nhận tại Hội đồng' }}
+            </span>
+            <a [routerLink]="['/hoi-dong']" class="btn btn-primary btn-sm" style="padding: 3px 10px; font-size: 11px;">Đến Hội đồng để Duyệt</a>
+          </div>
+        </div>
+
+        <div class="card table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Giảng viên (HĐ Thuyết minh)</th>
+                <th>Loại</th>
+                <th>Điểm</th>
+                <th>Nhận xét</th>
+                <th *ngIf="authService.isStaff()" style="width: 110px;">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngIf="diemDeCuongList.length === 0">
+                <td [attr.colspan]="authService.isStaff() ? 5 : 4" style="text-align: center; color: #64748b;">Chưa có phiếu chấm điểm Đề cương nào.</td>
+              </tr>
+              <tr *ngFor="let d of diemDeCuongList">
+                <td><strong>{{ d.tenGv }}</strong> ({{ d.maGv }})</td>
+                <td><span class="badge badge-CHO_DUYET">DE_CUONG</span></td>
+                <td><strong style="color: #2a579a;">{{ d.diemSo }}</strong></td>
+                <td>{{ d.nhanXet }}</td>
+                <td *ngIf="authService.isStaff()">
+                  <div *ngIf="canModifyGradeRow(d)" style="display: flex; gap: 4px;">
+                    <button type="button" class="btn" style="padding: 3px 8px; font-size: 11px; background: #eff6ff; color: #1d4ed8;" (click)="startEdit(d)">Sửa</button>
+                    <button type="button" class="btn" style="padding: 3px 8px; font-size: 11px; background: #fef2f2; color: #dc2626;" [disabled]="isSubmitting" (click)="deleteGrade(d)">Xóa</button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   </div>

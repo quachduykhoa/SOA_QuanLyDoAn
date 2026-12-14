@@ -7,5 +7,6 @@ import java.util.List;
 
 @Repository
 public interface TaiLieuRepository extends JpaRepository<TaiLieu, Long> {
-    List<TaiLieu> findByMaDeTai(String maDeTai);
+    List<TaiLieu> findByMaDeTaiOrderByNgayUploadDesc(String maDeTai);
+    List<TaiLieu> findAllByOrderByNgayUploadDesc();
 }

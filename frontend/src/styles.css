@@ -27,7 +27,7 @@ body {
 }
 
 h1, h2, h3, h4 {
-  font-family: 'Karla', 'Open Sans', sans-serif;
+  font-family: 'Open Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 .container {
@@ -101,6 +101,7 @@ h1, h2, h3, h4 {
 .badge-DANG_THUC_HIEN { background: #e0e7ff; color: #4338ca; }
 .badge-CHO_NGHIEM_THU { background: #f3e8ff; color: #7e22ce; }
 .badge-DA_NGHIEM_THU { background: #dcfce7; color: #15803d; }
+.badge-TU_CHOI { background: #fee2e2; color: #b91c1c; }
 .badge-DA_HUY { background: #fee2e2; color: #b91c1c; }
 
 .form-group {

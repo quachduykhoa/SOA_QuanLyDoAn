@@ -1,28 +1,46 @@
 package com.soa.council.service;
 
+import com.soa.council.client.DeTaiLookupClient;
+import com.soa.council.client.StorageLookupClient;
 import com.soa.council.dto.CouncilDTOs.*;
 import com.soa.council.entity.*;
 import com.soa.council.repository.*;
 import com.soa.council.service.interfaces.ICouncilService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
 public class CouncilService implements ICouncilService {
 
+    private static final Set<String> UNIQUE_COUNCIL_ROLES = Set.of("CHU_TICH", "THU_KY", "PHAN_BIEN_1", "PHAN_BIEN_2");
+    private static final Set<String> DEFENSE_ELIGIBLE_STATUSES = Set.of("DA_DUYET", "DANG_THUC_HIEN", "CHO_NGHIEM_THU");
+    private static final Set<String> ALLOWED_COUNCIL_TYPES = Set.of("DE_CUONG", "BAO_VE_CHINH_THUC");
+
     private final HoiDongRepository hoiDongRepository;
     private final ThanhVienHoiDongRepository thanhVienHoiDongRepository;
     private final PhanCongDeTaiRepository phanCongDeTaiRepository;
+    private final DeTaiLookupClient deTaiLookupClient;
+    private final StorageLookupClient storageLookupClient;
 
-    public CouncilService(HoiDongRepository hoiDongRepository, ThanhVienHoiDongRepository thanhVienHoiDongRepository, PhanCongDeTaiRepository phanCongDeTaiRepository) {
+    @Autowired
+    public CouncilService(HoiDongRepository hoiDongRepository,
+                          ThanhVienHoiDongRepository thanhVienHoiDongRepository,
+                          PhanCongDeTaiRepository phanCongDeTaiRepository,
+                          DeTaiLookupClient deTaiLookupClient,
+                          StorageLookupClient storageLookupClient) {
         this.hoiDongRepository = hoiDongRepository;
         this.thanhVienHoiDongRepository = thanhVienHoiDongRepository;
         this.phanCongDeTaiRepository = phanCongDeTaiRepository;
+        this.deTaiLookupClient = deTaiLookupClient;
+        this.storageLookupClient = storageLookupClient;
     }
 
     private HoiDongDTO toDto(HoiDong hd) {
@@ -34,22 +52,62 @@ public class CouncilService implements ICouncilService {
                 .map(pc -> new PhanCongDeTaiDTO(pc.getId(), pc.getMaHoiDong(), pc.getMaDeTai(), pc.getTenDeTai()))
                 .collect(Collectors.toList());
 
-        return new HoiDongDTO(hd.getMaHoiDong(), hd.getTenHoiDong(), hd.getLoaiHoiDong(), hd.getNgayHop(), hd.getDiaDiem(), hd.getTrangThai(), tvList, dtList);
+        HoiDongDTO dto = new HoiDongDTO(hd.getMaHoiDong(), hd.getTenHoiDong(), hd.getLoaiHoiDong(), hd.getNgayHop(), hd.getDiaDiem(), hd.getTrangThai(), tvList, dtList);
+        dto.setMaDot(hd.getMaDot());
+        return dto;
+    }
+
+    private String generateNextMaHoiDong() {
+        int maxNum = 0;
+        for (HoiDong existing : hoiDongRepository.findAll()) {
+            String code = existing.getMaHoiDong();
+            if (code != null && code.toUpperCase(Locale.ROOT).matches("^HD\\d+$")) {
+                try {
+                    int n = Integer.parseInt(code.substring(2));
+                    if (n > maxNum) maxNum = n;
+                } catch (NumberFormatException ignored) {}
+            }
+        }
+        int next = maxNum + 1;
+        String candidate = next < 10 ? "HD0" + next : "HD" + next;
+        while (hoiDongRepository.existsByMaHoiDong(candidate)) {
+            next++;
+            candidate = next < 10 ? "HD0" + next : "HD" + next;
+        }
+        return candidate;
     }
 
     @Override
     @Transactional
     public HoiDongDTO taoHoiDong(TaoHoiDongRequest req) {
-        if (hoiDongRepository.existsByMaHoiDong(req.getMaHoiDong())) {
-            throw new IllegalArgumentException("Mã hội đồng đã tồn tại: " + req.getMaHoiDong());
+        if (req == null || req.getTenHoiDong() == null || req.getTenHoiDong().isBlank()) {
+            throw new IllegalArgumentException("Tên hội đồng không được để trống");
+        }
+        String maHoiDong = (req.getMaHoiDong() != null && !req.getMaHoiDong().isBlank())
+                ? req.getMaHoiDong().trim().toUpperCase(Locale.ROOT)
+                : generateNextMaHoiDong();
+        if (hoiDongRepository.existsByMaHoiDong(maHoiDong)) {
+            throw new IllegalArgumentException("Mã hội đồng đã tồn tại: " + maHoiDong);
         }
 
+        String loaiHoiDong = (req.getLoaiHoiDong() != null && !req.getLoaiHoiDong().isBlank())
+                ? req.getLoaiHoiDong().trim().toUpperCase(Locale.ROOT)
+                : "BAO_VE_CHINH_THUC";
+        if (!ALLOWED_COUNCIL_TYPES.contains(loaiHoiDong)) {
+            throw new IllegalArgumentException("Loại hội đồng chỉ hỗ trợ DE_CUONG (Thu bản thuyết minh) hoặc BAO_VE_CHINH_THUC (Thu bản hoàn thành & nghiệm thu)");
+        }
+
+        String maDot = (req.getMaDot() != null && !req.getMaDot().isBlank())
+                ? req.getMaDot().trim().toUpperCase(Locale.ROOT)
+                : deTaiLookupClient.getActiveCycleCode().orElse(null);
+
         HoiDong hd = new HoiDong();
-        hd.setMaHoiDong(req.getMaHoiDong());
-        hd.setTenHoiDong(req.getTenHoiDong());
-        hd.setLoaiHoiDong(req.getLoaiHoiDong());
+        hd.setMaHoiDong(maHoiDong);
+        hd.setTenHoiDong(req.getTenHoiDong().trim());
+        hd.setLoaiHoiDong(loaiHoiDong);
+        hd.setMaDot(maDot);
         hd.setNgayHop(req.getNgayHop());
-        hd.setDiaDiem(req.getDiaDiem());
+        hd.setDiaDiem(req.getDiaDiem() != null ? req.getDiaDiem().trim() : null);
         hd.setTrangThai("DANG_HOAT_DONG");
 
         return toDto(hoiDongRepository.save(hd));
@@ -73,16 +131,20 @@ public class CouncilService implements ICouncilService {
                 .collect(Collectors.groupingBy(PhanCongDeTaiDTO::getMaHoiDong));
 
         return hoiDongs.stream()
-                .map(hd -> new HoiDongDTO(
-                        hd.getMaHoiDong(),
-                        hd.getTenHoiDong(),
-                        hd.getLoaiHoiDong(),
-                        hd.getNgayHop(),
-                        hd.getDiaDiem(),
-                        hd.getTrangThai(),
-                        tvByHd.getOrDefault(hd.getMaHoiDong(), Collections.emptyList()),
-                        dtByHd.getOrDefault(hd.getMaHoiDong(), Collections.emptyList())
-                ))
+                .map(hd -> {
+                    HoiDongDTO dto = new HoiDongDTO(
+                            hd.getMaHoiDong(),
+                            hd.getTenHoiDong(),
+                            hd.getLoaiHoiDong(),
+                            hd.getNgayHop(),
+                            hd.getDiaDiem(),
+                            hd.getTrangThai(),
+                            tvByHd.getOrDefault(hd.getMaHoiDong(), Collections.emptyList()),
+                            dtByHd.getOrDefault(hd.getMaHoiDong(), Collections.emptyList())
+                    );
+                    dto.setMaDot(hd.getMaDot());
+                    return dto;
+                })
                 .collect(Collectors.toList());
     }
 
@@ -99,15 +161,28 @@ public class CouncilService implements ICouncilService {
         if (!hoiDongRepository.existsByMaHoiDong(maHoiDong)) {
             throw new IllegalArgumentException("Hội đồng không tồn tại: " + maHoiDong);
         }
-        if (thanhVienHoiDongRepository.existsByMaHoiDongAndMaGv(maHoiDong, req.getMaGv())) {
-            throw new IllegalArgumentException("Giảng viên " + req.getMaGv() + " đã thuộc hội đồng " + maHoiDong);
+        if (req == null || req.getMaGv() == null || req.getMaGv().isBlank()
+                || req.getTenGv() == null || req.getTenGv().isBlank()) {
+            throw new IllegalArgumentException("Vui lòng chọn giảng viên hợp lệ từ danh sách");
+        }
+        String maGv = req.getMaGv().trim();
+        String vaiTro = req.getVaiTro() != null && !req.getVaiTro().isBlank()
+                ? req.getVaiTro().trim().toUpperCase(Locale.ROOT)
+                : "UY_VIEN";
+
+        if (thanhVienHoiDongRepository.existsByMaHoiDongAndMaGv(maHoiDong, maGv)) {
+            throw new IllegalArgumentException("Giảng viên " + maGv + " đã thuộc hội đồng " + maHoiDong);
+        }
+        if (UNIQUE_COUNCIL_ROLES.contains(vaiTro)
+                && thanhVienHoiDongRepository.existsByMaHoiDongAndVaiTro(maHoiDong, vaiTro)) {
+            throw new IllegalStateException("Hội đồng " + maHoiDong + " đã có giảng viên giữ vai trò " + vaiTro + " rồi");
         }
 
         ThanhVienHoiDong tv = new ThanhVienHoiDong();
         tv.setMaHoiDong(maHoiDong);
-        tv.setMaGv(req.getMaGv());
-        tv.setTenGv(req.getTenGv());
-        tv.setVaiTro(req.getVaiTro());
+        tv.setMaGv(maGv);
+        tv.setTenGv(req.getTenGv().trim());
+        tv.setVaiTro(vaiTro);
 
         ThanhVienHoiDong saved = thanhVienHoiDongRepository.save(tv);
         return new ThanhVienHoiDongDTO(saved.getId(), saved.getMaHoiDong(), saved.getMaGv(), saved.getTenGv(), saved.getVaiTro());
@@ -116,19 +191,103 @@ public class CouncilService implements ICouncilService {
     @Override
     @Transactional
     public PhanCongDeTaiDTO ganDeTai(String maHoiDong, GanDeTaiRequest req) {
-        if (!hoiDongRepository.existsByMaHoiDong(maHoiDong)) {
-            throw new IllegalArgumentException("Hội đồng không tồn tại: " + maHoiDong);
+        HoiDong hd = hoiDongRepository.findByMaHoiDong(maHoiDong)
+                .orElseThrow(() -> new IllegalArgumentException("Hội đồng không tồn tại: " + maHoiDong));
+        if (req == null || req.getMaDeTai() == null || req.getMaDeTai().isBlank()
+                || req.getTenDeTai() == null || req.getTenDeTai().isBlank()) {
+            throw new IllegalArgumentException("Vui lòng chọn đề tài hợp lệ từ danh sách");
         }
-        if (phanCongDeTaiRepository.existsByMaHoiDongAndMaDeTai(maHoiDong, req.getMaDeTai())) {
-            throw new IllegalArgumentException("Đề tài " + req.getMaDeTai() + " đã được gán cho hội đồng " + maHoiDong);
+        String maDeTai = req.getMaDeTai().trim();
+        if (phanCongDeTaiRepository.existsByMaHoiDongAndMaDeTai(maHoiDong, maDeTai)) {
+            throw new IllegalArgumentException("Đề tài " + maDeTai + " đã được gán cho hội đồng " + maHoiDong);
+        }
+
+        DeTaiLookupClient.TopicSummary topic = deTaiLookupClient.getTopicSummary(maDeTai)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đề tài " + maDeTai + " trong hệ thống"));
+
+        String councilCycle = hd.getMaDot() != null ? hd.getMaDot().trim() : "";
+        String topicCycle = topic.maDot() != null ? topic.maDot().trim() : "";
+        if (!councilCycle.isBlank() && !topicCycle.isBlank() && !councilCycle.equalsIgnoreCase(topicCycle)) {
+            throw new IllegalStateException("Đề tài " + maDeTai + " thuộc Đợt " + topicCycle
+                    + ", không thể gán vào Hội đồng " + maHoiDong + " của Đợt " + councilCycle + ".");
+        }
+        String effectiveCycle = !councilCycle.isBlank() ? councilCycle : topicCycle;
+        if (!effectiveCycle.isBlank()) {
+            deTaiLookupClient.getCycleStatus(effectiveCycle).ifPresent(st -> {
+                if ("DONG".equalsIgnoreCase(st)) {
+                    throw new IllegalStateException("Đợt NCKH " + effectiveCycle + " đã đóng, không thể gán thêm đề tài vào hội đồng.");
+                }
+            });
+        }
+
+        String loaiHd = hd.getLoaiHoiDong() != null ? hd.getLoaiHoiDong() : "";
+        String trangThai = topic.trangThai() != null ? topic.trangThai() : "";
+        StorageLookupClient.DocumentStatus docStatus = storageLookupClient.getDocumentStatus(maDeTai);
+        if ("DE_CUONG".equals(loaiHd)) {
+            if (!"CHO_DUYET".equals(trangThai)) {
+                throw new IllegalStateException("Hội đồng Thu bản thuyết minh chỉ được gán đề tài đang ở trạng thái CHO_DUYET (đề tài "
+                        + maDeTai + " hiện đang ở trạng thái: " + trangThai + ")");
+            }
+            if (!docStatus.hasThuyetMinh()) {
+                throw new IllegalStateException("Đề tài " + maDeTai + " chưa nộp bản thuyết minh (THUYET_MINH). Vui lòng upload bản thuyết minh trước khi đưa vào Hội đồng.");
+            }
+        } else if ("BAO_VE_CHINH_THUC".equals(loaiHd)) {
+            if (!DEFENSE_ELIGIBLE_STATUSES.contains(trangThai)) {
+                throw new IllegalStateException("Hội đồng Thu bản hoàn thành & Nghiệm thu chỉ được gán đề tài đã duyệt triển khai (đề tài "
+                        + maDeTai + " hiện đang ở trạng thái: " + trangThai + ")");
+            }
+            if (!docStatus.hasBaoCaoNghiemThu()) {
+                throw new IllegalStateException("Đề tài " + maDeTai + " chưa nộp bản báo cáo đã hoàn thành (BAO_CAO_NGHIEM_THU). Vui lòng upload báo cáo nghiệm thu trước khi lập hội đồng nghiệm thu.");
+            }
+        }
+
+        for (PhanCongDeTai existing : phanCongDeTaiRepository.findByMaDeTai(maDeTai)) {
+            hoiDongRepository.findByMaHoiDong(existing.getMaHoiDong()).ifPresent(otherHd -> {
+                if (loaiHd.equals(otherHd.getLoaiHoiDong())) {
+                    throw new IllegalStateException("Đề tài " + maDeTai + " đã được gán vào hội đồng "
+                            + otherHd.getMaHoiDong() + " cùng loại (" + loaiHd + ") rồi");
+                }
+            });
         }
 
         PhanCongDeTai pc = new PhanCongDeTai();
         pc.setMaHoiDong(maHoiDong);
-        pc.setMaDeTai(req.getMaDeTai());
-        pc.setTenDeTai(req.getTenDeTai());
+        pc.setMaDeTai(maDeTai);
+        pc.setTenDeTai(topic.tenDeTai() != null && !topic.tenDeTai().isBlank() ? topic.tenDeTai() : req.getTenDeTai().trim());
 
         PhanCongDeTai saved = phanCongDeTaiRepository.save(pc);
         return new PhanCongDeTaiDTO(saved.getId(), saved.getMaHoiDong(), saved.getMaDeTai(), saved.getTenDeTai());
+    }
+
+    @Override
+    @Transactional
+    public void xoaHoiDong(String maHoiDong) {
+        HoiDong hd = hoiDongRepository.findByMaHoiDong(maHoiDong)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy hội đồng: " + maHoiDong));
+        thanhVienHoiDongRepository.deleteByMaHoiDong(maHoiDong);
+        phanCongDeTaiRepository.deleteByMaHoiDong(maHoiDong);
+        hoiDongRepository.delete(hd);
+    }
+
+    @Override
+    @Transactional
+    public void xoaThanhVien(String maHoiDong, Long thanhVienId) {
+        ThanhVienHoiDong tv = thanhVienHoiDongRepository.findById(thanhVienId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy thành viên hội đồng: " + thanhVienId));
+        if (!maHoiDong.equals(tv.getMaHoiDong())) {
+            throw new IllegalArgumentException("Thành viên không thuộc hội đồng " + maHoiDong);
+        }
+        thanhVienHoiDongRepository.delete(tv);
+    }
+
+    @Override
+    @Transactional
+    public void goDeTai(String maHoiDong, Long phanCongId) {
+        PhanCongDeTai pc = phanCongDeTaiRepository.findById(phanCongId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phân công đề tài: " + phanCongId));
+        if (!maHoiDong.equals(pc.getMaHoiDong())) {
+            throw new IllegalArgumentException("Đề tài phân công không thuộc hội đồng " + maHoiDong);
+        }
+        phanCongDeTaiRepository.delete(pc);
     }
 }

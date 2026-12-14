@@ -1,0 +1,202 @@
+<div class="container page-wrap">
+  <div class="page-top">
+    <div class="section-header" style="margin-bottom: 0;">
+      <div class="sub">QUẢN LÝ CÔNG VIỆC &amp; TIẾN ĐỘ NHÓM (KANBAN TRELLO)</div>
+      <h2>PHÂN CÔNG CÔNG VIỆC &amp; THEO DÕI TIẾN ĐỘ</h2>
+    </div>
+    <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+      <select class="form-control" style="width: 320px;" [(ngModel)]="selectedMaDeTai" (change)="onTopicChange()">
+        <option *ngFor="let dt of deTaiList" [value]="dt.maDeTai">{{ dt.maDeTai }} — {{ dt.tenDeTai }}</option>
+      </select>
+      <button class="btn btn-crimson" *ngIf="selectedMaDeTai" (click)="showCreateForm = !showCreateForm">
+        {{ showCreateForm ? 'Đóng biểu mẫu' : '+ Thêm công việc' }}
+      </button>
+    </div>
+  </div>
+
+  <div class="alert-error" *ngIf="errorMsg">{{ errorMsg }}</div>
+  <div class="alert-success" *ngIf="successMsg">{{ successMsg }}</div>
+
+  <div class="card" *ngIf="deTaiList.length === 0" style="text-align: center; color: #64748b;">
+    Bạn chưa có đề tài nào đã được duyệt để sử dụng bảng công việc.
+  </div>
+
+  <!-- Progress Overview for Advisor & Team -->
+  <div class="card progress-panel" *ngIf="tienDo">
+    <div class="progress-summary">
+      <div>
+        <div class="summary-label">TIẾN ĐỘ TỔNG THỂ ĐỀ TÀI {{ tienDo.maDeTai }}</div>
+        <div class="summary-value">{{ tienDo.phanTramTongThe }}%</div>
+        <div class="summary-meta">
+          Tổng: {{ tienDo.tongCongViec }} việc • Hoàn thành: {{ tienDo.hoanThanh }} • Đang làm: {{ tienDo.dangLam }} • Chờ duyệt: {{ tienDo.choDuyet }}
+        </div>
+      </div>
+      <div class="overall-bar-wrap">
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill" [style.width.%]="tienDo.phanTramTongThe"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="member-progress-grid" *ngIf="tienDo.theoThanhVien.length > 0">
+      <div class="member-stat-card" *ngFor="let tv of tienDo.theoThanhVien">
+        <div class="member-stat-top">
+          <strong>{{ tv.hoTen }}</strong>
+          <span>{{ tv.phanTramTrungBinh }}%</span>
+        </div>
+        <div class="progress-bar-bg small">
+          <div class="progress-bar-fill" [style.width.%]="tv.phanTramTrungBinh"></div>
+        </div>
+        <div class="member-stat-sub">{{ tv.hoanThanh }} / {{ tv.tongCongViec }} việc hoàn thành</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create Task Form -->
+  <div class="card" style="margin-bottom: 18px;" *ngIf="showCreateForm">
+    <h3 style="color: #2a579a; font-size: 16px; margin-bottom: 12px;">Thêm Thẻ Công Việc Mới</h3>
+    <form (ngSubmit)="onCreateTask()" class="create-task-grid">
+      <div class="form-group">
+        <label>Tiêu đề công việc *</label>
+        <input class="form-control" [(ngModel)]="createForm.tieuDe" name="tieuDe" required placeholder="VD: Thiết kế API dịch vụ chấm điểm" />
+      </div>
+      <div class="form-group">
+        <label>Phân công cho thành viên</label>
+        <select class="form-control" [(ngModel)]="createForm.maSvPhuTrach" name="maSvPhuTrach">
+          <option value="">-- Chưa chỉ định --</option>
+          <option *ngFor="let tv of selectedTopic?.thanhVienList" [value]="tv.maSv">
+            {{ tv.hoTen }} ({{ tv.maSv }})
+          </option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Cột ban đầu</label>
+        <select class="form-control" [(ngModel)]="createForm.cotTrangThai" name="cotTrangThai">
+          <option value="CAN_LAM">Cần làm</option>
+          <option value="DANG_LAM">Đang làm</option>
+          <option value="CHO_DUYET">Chờ GV duyệt</option>
+          <option value="HOAN_THANH">Hoàn thành</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Độ ưu tiên</label>
+        <select class="form-control" [(ngModel)]="createForm.doUuTien" name="doUuTien">
+          <option value="THAP">Thấp</option>
+          <option value="TRUNG_BINH">Trung bình</option>
+          <option value="CAO">Cao</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Hạn hoàn thành</label>
+        <input type="date" class="form-control" [(ngModel)]="createForm.hanHoanThanh" name="hanHoanThanh" />
+      </div>
+      <div class="form-group">
+        <label>Mô tả chi tiết</label>
+        <input class="form-control" [(ngModel)]="createForm.moTa" name="moTa" placeholder="Ghi chú yêu cầu công việc..." />
+      </div>
+      <div style="grid-column: 1 / -1;">
+        <button type="submit" class="btn btn-primary">Lưu công việc</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Kanban Board (4 columns) -->
+  <div class="kanban-board" *ngIf="selectedMaDeTai">
+    <div
+      class="kanban-col"
+      *ngFor="let col of columns; let colIdx = index"
+      (dragover)="onDragOver($event)"
+      (drop)="onDrop(col.key)">
+      <div class="kanban-col-header" [style.border-top-color]="col.color">
+        <span>{{ col.title }}</span>
+        <span class="col-count">{{ tasksInColumn(col.key).length }}</span>
+      </div>
+
+      <div class="kanban-cards">
+        <div
+          class="task-card"
+          *ngFor="let task of tasksInColumn(col.key)"
+          draggable="true"
+          (dragstart)="onDragStart(task)">
+          <div class="task-card-top">
+            <span class="prio-badge prio-{{ task.doUuTien }}">{{ task.doUuTien }}</span>
+            <span class="task-pct">{{ task.tienDoPhanTram }}%</span>
+          </div>
+          <div class="task-title" (click)="openTaskDetail(task)">{{ task.tieuDe }}</div>
+          <div class="task-desc" *ngIf="task.moTa">{{ task.moTa }}</div>
+          <div class="progress-bar-bg small" style="margin: 8px 0;">
+            <div class="progress-bar-fill" [style.width.%]="task.tienDoPhanTram"></div>
+          </div>
+          <div class="task-meta">
+            <span>👤 {{ task.tenSvPhuTrach || task.maSvPhuTrach || 'Chưa giao' }}</span>
+            <span *ngIf="task.hanHoanThanh">📅 {{ task.hanHoanThanh }}</span>
+          </div>
+          <div class="task-actions">
+            <button type="button" class="btn-move" *ngIf="colIdx > 0" (click)="moveStep(task, -1)" title="Chuyển sang cột trước">←</button>
+            <button type="button" class="btn-detail" (click)="openTaskDetail(task)">Chi tiết / Nhận xét</button>
+            <button type="button" class="btn-move" *ngIf="colIdx < columns.length - 1" (click)="moveStep(task, 1)" title="Chuyển sang cột tiếp">→</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Task Detail & Advisor Feedback Drawer/Modal -->
+  <div class="card task-detail-box" *ngIf="activeTask">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+      <h3 style="color: #2a579a; margin: 0;">Chi tiết Công việc #{{ activeTask.id }}</h3>
+      <div style="display: flex; gap: 8px;">
+        <button class="btn btn-crimson btn-sm" (click)="onDeleteTask(activeTask.id)">Xóa thẻ</button>
+        <button class="btn btn-outline btn-sm" (click)="activeTask = null">Đóng</button>
+      </div>
+    </div>
+
+    <div class="detail-grid">
+      <div>
+        <div class="form-group">
+          <label>Tiêu đề</label>
+          <input class="form-control" [(ngModel)]="activeTask.tieuDe" />
+        </div>
+        <div class="form-group">
+          <label>Mô tả</label>
+          <textarea class="form-control" rows="2" [(ngModel)]="activeTask.moTa"></textarea>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <div class="form-group">
+            <label>Người phụ trách</label>
+            <select class="form-control" [(ngModel)]="activeTask.maSvPhuTrach">
+              <option value="">-- Chưa chỉ định --</option>
+              <option *ngFor="let tv of selectedTopic?.thanhVienList" [value]="tv.maSv">
+                {{ tv.hoTen }} ({{ tv.maSv }})
+              </option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Tiến độ (%): {{ activeTask.tienDoPhanTram }}%</label>
+            <input type="range" min="0" max="100" step="5" [(ngModel)]="activeTask.tienDoPhanTram" style="width: 100%; margin-top: 8px;" />
+          </div>
+        </div>
+        <button class="btn btn-primary" (click)="saveTaskDetail()">Lưu thay đổi</button>
+      </div>
+
+      <div class="comment-section">
+        <h4 style="color: #383f5c; font-size: 14px; margin-bottom: 10px;">Trao đổi &amp; Nhận xét của Giảng viên / Thành viên</h4>
+        <div class="comment-list">
+          <div *ngIf="comments.length === 0" style="color: #64748b; font-size: 13px;">Chưa có bình luận nào.</div>
+          <div class="comment-item" *ngFor="let c of comments">
+            <div class="comment-head">
+              <strong>{{ c.tenNguoiBinhLuan }}</strong>
+              <span class="role-chip">{{ c.vaiTro }}</span>
+              <span class="comment-time">{{ c.ngayTao | date:'dd/MM HH:mm' }}</span>
+            </div>
+            <div class="comment-body">{{ c.noiDung }}</div>
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px; margin-top: 10px;">
+          <input class="form-control" [(ngModel)]="newCommentText" (keyup.enter)="onAddComment()" placeholder="Nhập bình luận / góp ý tiến độ..." />
+          <button class="btn btn-primary" (click)="onAddComment()">Gửi</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

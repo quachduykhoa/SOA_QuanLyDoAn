@@ -1,6 +1,8 @@
 package com.soa.storage.controller;
 
 import com.soa.storage.dto.ApiResponse;
+import com.soa.storage.dto.StorageDTOs.CapNhatQuyenXemRequest;
+import com.soa.storage.dto.StorageDTOs.HoSoDeTaiStatusDTO;
 import com.soa.storage.dto.StorageDTOs.TaiLieuDTO;
 import com.soa.storage.service.interfaces.IStorageService;
 import org.springframework.core.io.Resource;
@@ -11,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.Arrays;
 import java.util.List;
 
 @RestController
@@ -27,21 +30,70 @@ public class StorageController {
     public ResponseEntity<ApiResponse<TaiLieuDTO>> uploadFile(
             @RequestParam("maDeTai") String maDeTai,
             @RequestParam(value = "loaiTaiLieu", required = false) String loaiTaiLieu,
-            @RequestParam(value = "nguoiUpload", required = false) String nguoiUpload,
+            @RequestParam(value = "cheDoXem", required = false, defaultValue = "CHI_MINH_TOI") String cheDoXem,
+            @RequestParam(value = "danhSachNguoiXem", required = false) String danhSachNguoiXemRaw,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
+            @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh,
+            @RequestHeader(value = "X-Auth-User", required = false) String authUser,
             @RequestParam("file") MultipartFile file) {
-        TaiLieuDTO dto = storageService.uploadFile(maDeTai, loaiTaiLieu, nguoiUpload, file);
+        List<String> viewers = parseCommaSeparated(danhSachNguoiXemRaw);
+        TaiLieuDTO dto = storageService.uploadFile(maDeTai, loaiTaiLieu, cheDoXem, viewers, authRole, authMaDinhDanh, authUser, file);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok("Upload tài liệu thành công", dto));
     }
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<TaiLieuDTO>>> getTaiLieuByDeTai(@RequestParam String maDeTai) {
-        return ResponseEntity.ok(ApiResponse.ok(storageService.getTaiLieuByDeTai(maDeTai)));
+    public ResponseEntity<ApiResponse<List<TaiLieuDTO>>> getTaiLieu(
+            @RequestParam(required = false) String maDeTai,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String loaiTaiLieu,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
+            @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh) {
+        if ((maDeTai == null || maDeTai.isBlank()) || (q != null && !q.isBlank()) || (loaiTaiLieu != null && !loaiTaiLieu.isBlank())) {
+            return ResponseEntity.ok(ApiResponse.ok(storageService.getAllTaiLieu(q, loaiTaiLieu, maDeTai, authRole, authMaDinhDanh)));
+        }
+        return ResponseEntity.ok(ApiResponse.ok(storageService.getTaiLieuByDeTai(maDeTai, authRole, authMaDinhDanh)));
+    }
+
+    @GetMapping("/tat-ca")
+    public ResponseEntity<ApiResponse<List<TaiLieuDTO>>> getAllTaiLieu(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String loaiTaiLieu,
+            @RequestParam(required = false) String maDeTai,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
+            @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh) {
+        return ResponseEntity.ok(ApiResponse.ok(storageService.getAllTaiLieu(q, loaiTaiLieu, maDeTai, authRole, authMaDinhDanh)));
+    }
+
+    @GetMapping("/quyen-upload")
+    public ResponseEntity<ApiResponse<Boolean>> checkUploadPermission(
+            @RequestParam String maDeTai,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
+            @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh) {
+        return ResponseEntity.ok(ApiResponse.ok(storageService.checkUploadPermission(maDeTai, authRole, authMaDinhDanh)));
+    }
+
+    @GetMapping("/trang-thai-ho-so/{maDeTai}")
+    public ResponseEntity<ApiResponse<HoSoDeTaiStatusDTO>> getHoSoStatus(@PathVariable String maDeTai) {
+        return ResponseEntity.ok(ApiResponse.ok(storageService.getHoSoStatus(maDeTai)));
+    }
+
+    @PutMapping("/{id}/che-do-xem")
+    public ResponseEntity<ApiResponse<TaiLieuDTO>> updateVisibility(
+            @PathVariable Long id,
+            @RequestBody CapNhatQuyenXemRequest req,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
+            @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh) {
+        return ResponseEntity.ok(ApiResponse.ok("Cập nhật chế độ xem thành công",
+                storageService.updateVisibility(id, req, authRole, authMaDinhDanh)));
     }
 
     @GetMapping("/{id}/tai-ve")
-    public ResponseEntity<Resource> downloadFile(@PathVariable Long id) {
-        TaiLieuDTO info = storageService.getTaiLieuById(id);
-        Resource file = storageService.downloadFile(id);
+    public ResponseEntity<Resource> downloadFile(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
+            @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh) {
+        TaiLieuDTO info = storageService.getTaiLieuById(id, authRole, authMaDinhDanh);
+        Resource file = storageService.downloadFile(id, authRole, authMaDinhDanh);
 
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + info.getTenFile() + "\"")
@@ -50,8 +102,21 @@ public class StorageController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<ApiResponse<Void>> deleteFile(@PathVariable Long id) {
-        storageService.deleteFile(id);
+    public ResponseEntity<ApiResponse<Void>> deleteFile(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
+            @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh) {
+        storageService.deleteFile(id, authRole, authMaDinhDanh);
         return ResponseEntity.ok(ApiResponse.ok("Xóa tài liệu thành công", null));
+    }
+
+    private List<String> parseCommaSeparated(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        return Arrays.stream(raw.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
     }
 }

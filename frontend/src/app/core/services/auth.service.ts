@@ -17,9 +17,10 @@ export class AuthService {
   login(req: LoginRequest): Observable<ApiResponse<AuthResponse>> {
     return this.http.post<ApiResponse<AuthResponse>>(`${this.baseUrl}/login`, req).pipe(
       tap(res => {
-        if (res.success && res.data) {
-          localStorage.setItem(this.TOKEN_KEY, res.data.accessToken);
-          localStorage.setItem(this.USER_KEY, JSON.stringify(res.data));
+        const jwt = res.data?.accessToken || res.data?.token;
+        if (res.success && res.data && jwt) {
+          localStorage.setItem(this.TOKEN_KEY, jwt);
+          localStorage.setItem(this.USER_KEY, JSON.stringify({ ...res.data, accessToken: jwt }));
         }
       })
     );
@@ -28,9 +29,10 @@ export class AuthService {
   register(req: RegisterRequest): Observable<ApiResponse<AuthResponse>> {
     return this.http.post<ApiResponse<AuthResponse>>(`${this.baseUrl}/register`, req).pipe(
       tap(res => {
-        if (res.success && res.data) {
-          localStorage.setItem(this.TOKEN_KEY, res.data.accessToken);
-          localStorage.setItem(this.USER_KEY, JSON.stringify(res.data));
+        const jwt = res.data?.accessToken || res.data?.token;
+        if (res.success && res.data && jwt) {
+          localStorage.setItem(this.TOKEN_KEY, jwt);
+          localStorage.setItem(this.USER_KEY, JSON.stringify({ ...res.data, accessToken: jwt }));
         }
       })
     );
@@ -65,7 +67,15 @@ export class AuthService {
   }
 
   getToken(): string | null {
-    return localStorage.getItem(this.TOKEN_KEY);
+    const t = localStorage.getItem(this.TOKEN_KEY);
+    if (!t || t === 'undefined' || t === 'null') {
+      if (t) {
+        localStorage.removeItem(this.TOKEN_KEY);
+        localStorage.removeItem(this.USER_KEY);
+      }
+      return null;
+    }
+    return t;
   }
 
   isLoggedIn(): boolean {
@@ -80,5 +90,22 @@ export class AuthService {
     } catch {
       return null;
     }
+  }
+
+  getRole(): string {
+    return this.getCurrentUser()?.vaiTro || '';
+  }
+
+  hasAnyRole(...roles: string[]): boolean {
+    if (!this.isLoggedIn()) return false;
+    return roles.includes(this.getRole());
+  }
+
+  isAdminOrManager(): boolean {
+    return this.hasAnyRole('ADMIN', 'QUAN_LY');
+  }
+
+  isStaff(): boolean {
+    return this.hasAnyRole('ADMIN', 'QUAN_LY', 'GIANG_VIEN');
   }
 }

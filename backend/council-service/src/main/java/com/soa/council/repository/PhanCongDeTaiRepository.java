@@ -9,5 +9,7 @@ import java.util.List;
 public interface PhanCongDeTaiRepository extends JpaRepository<PhanCongDeTai, Long> {
     List<PhanCongDeTai> findByMaHoiDong(String maHoiDong);
     List<PhanCongDeTai> findByMaHoiDongIn(List<String> maHoiDongs);
+    List<PhanCongDeTai> findByMaDeTai(String maDeTai);
     boolean existsByMaHoiDongAndMaDeTai(String maHoiDong, String maDeTai);
+    void deleteByMaHoiDong(String maHoiDong);
 }

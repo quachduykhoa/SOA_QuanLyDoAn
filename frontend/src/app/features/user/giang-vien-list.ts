@@ -2,6 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { UserService } from './services/user.service';
+import { AuthService } from '../../core/services/auth.service';
 import { GiangVien } from '../../shared/models/api.model';
 
 @Component({
@@ -21,7 +22,7 @@ export class GiangVienListComponent implements OnInit {
     maGv: '', hoTen: '', email: '', soDienThoai: '', hocVi: 'TS.', khoa: 'CNTT', boMon: '', huongNghienCuu: ''
   };
 
-  constructor(private userService: UserService) {}
+  constructor(private userService: UserService, public authService: AuthService) {}
 
   ngOnInit(): void {
     this.load();

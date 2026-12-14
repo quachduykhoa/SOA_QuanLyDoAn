@@ -20,13 +20,19 @@ public class NotificationController {
     }
 
     @GetMapping("/{maNguoiNhan}")
-    public ResponseEntity<ApiResponse<List<ThongBaoDTO>>> getThongBao(@PathVariable String maNguoiNhan) {
-        return ResponseEntity.ok(ApiResponse.ok(notificationService.getThongBaoByNguoiNhan(maNguoiNhan)));
+    public ResponseEntity<ApiResponse<List<ThongBaoDTO>>> getThongBao(
+            @PathVariable String maNguoiNhan,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
+            @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh) {
+        return ResponseEntity.ok(ApiResponse.ok(notificationService.getThongBaoByNguoiNhan(maNguoiNhan, authRole, authMaDinhDanh)));
     }
 
     @PutMapping("/{id}/da-doc")
-    public ResponseEntity<ApiResponse<Void>> danhDauDaDoc(@PathVariable Long id) {
-        notificationService.danhDauDaDoc(id);
+    public ResponseEntity<ApiResponse<Void>> danhDauDaDoc(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
+            @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh) {
+        notificationService.danhDauDaDoc(id, authRole, authMaDinhDanh);
         return ResponseEntity.ok(ApiResponse.ok("Đã đánh dấu thông báo là đã đọc", null));
     }
 

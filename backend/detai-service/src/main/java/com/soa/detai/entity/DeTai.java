@@ -34,6 +34,9 @@ public class DeTai {
     @Column(name = "ten_gvhd", length = 100)
     private String tenGvhd;
 
+    @Column(name = "ma_dot", length = 30)
+    private String maDot;
+
     @Column(name = "so_luong_hien_tai")
     private Integer soLuongHienTai = 1;
 
@@ -43,6 +46,15 @@ public class DeTai {
     @Column(length = 50)
     private String trangThai = "CHO_DUYET";
 
+    @Column(name = "ly_do_tu_choi", columnDefinition = "TEXT")
+    private String lyDoTuChoi;
+
+    @Column(name = "trang_thai_truoc_huy", length = 50)
+    private String trangThaiTruocHuy;
+
+    @Column(name = "huy_hen_luc")
+    private LocalDateTime huyHenLuc;
+
     @Column(name = "ngay_tao")
     private LocalDateTime ngayTao;
 
@@ -50,7 +62,7 @@ public class DeTai {
     private LocalDateTime ngayCapNhat;
 
     @Version
-    private Long version;
+    private Long version = 0L;
 
     public DeTai() {}
 
@@ -58,6 +70,7 @@ public class DeTai {
     protected void onCreate() {
         if (ngayTao == null) ngayTao = LocalDateTime.now();
         if (ngayCapNhat == null) ngayCapNhat = LocalDateTime.now();
+        if (version == null) version = 0L;
     }
 
     @PreUpdate
@@ -83,12 +96,20 @@ public class DeTai {
     public void setMaGvhd(String maGvhd) { this.maGvhd = maGvhd; }
     public String getTenGvhd() { return tenGvhd; }
     public void setTenGvhd(String tenGvhd) { this.tenGvhd = tenGvhd; }
+    public String getMaDot() { return maDot; }
+    public void setMaDot(String maDot) { this.maDot = maDot; }
     public Integer getSoLuongHienTai() { return soLuongHienTai; }
     public void setSoLuongHienTai(Integer soLuongHienTai) { this.soLuongHienTai = soLuongHienTai; }
     public Integer getSoLuongToiDa() { return soLuongToiDa; }
     public void setSoLuongToiDa(Integer soLuongToiDa) { this.soLuongToiDa = soLuongToiDa; }
     public String getTrangThai() { return trangThai; }
     public void setTrangThai(String trangThai) { this.trangThai = trangThai; }
+    public String getLyDoTuChoi() { return lyDoTuChoi; }
+    public void setLyDoTuChoi(String lyDoTuChoi) { this.lyDoTuChoi = lyDoTuChoi; }
+    public String getTrangThaiTruocHuy() { return trangThaiTruocHuy; }
+    public void setTrangThaiTruocHuy(String trangThaiTruocHuy) { this.trangThaiTruocHuy = trangThaiTruocHuy; }
+    public LocalDateTime getHuyHenLuc() { return huyHenLuc; }
+    public void setHuyHenLuc(LocalDateTime huyHenLuc) { this.huyHenLuc = huyHenLuc; }
     public LocalDateTime getNgayTao() { return ngayTao; }
     public void setNgayTao(LocalDateTime ngayTao) { this.ngayTao = ngayTao; }
     public LocalDateTime getNgayCapNhat() { return ngayCapNhat; }

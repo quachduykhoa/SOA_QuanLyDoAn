@@ -20,13 +20,22 @@
 
     <div class="nav-links" [class.open]="mobileMenuOpen">
       <a routerLink="/" routerLinkActive="active-pill" [routerLinkActiveOptions]="{ exact: true }" (click)="mobileMenuOpen = false">TRANG CHỦ</a>
+      <a routerLink="/dot-nckh" routerLinkActive="active-pill" (click)="mobileMenuOpen = false">ĐỢT NCKH</a>
       <a routerLink="/de-tai" routerLinkActive="active-pill" (click)="mobileMenuOpen = false">ĐỀ TÀI NCKH</a>
-      <a routerLink="/giang-vien" routerLinkActive="active-pill" (click)="mobileMenuOpen = false">NHÀ KHOA HỌC</a>
-      <a routerLink="/sinh-vien" routerLinkActive="active-pill" (click)="mobileMenuOpen = false">SINH VIÊN</a>
-      <a routerLink="/hoi-dong" routerLinkActive="active-pill" (click)="mobileMenuOpen = false">HỘI ĐỒNG</a>
-      <a routerLink="/cham-diem" routerLinkActive="active-pill" (click)="mobileMenuOpen = false">CHẤM ĐIỂM</a>
+      @if (authService.isAdminOrManager()) {
+        <a routerLink="/giang-vien" routerLinkActive="active-pill" (click)="mobileMenuOpen = false">NHÀ KHOA HỌC</a>
+        <a routerLink="/sinh-vien" routerLinkActive="active-pill" (click)="mobileMenuOpen = false">SINH VIÊN</a>
+      }
+      @if (authService.isLoggedIn()) {
+        <a routerLink="/hoi-dong" routerLinkActive="active-pill" (click)="mobileMenuOpen = false">HỘI ĐỒNG</a>
+        <a routerLink="/cham-diem" routerLinkActive="active-pill" (click)="mobileMenuOpen = false">CHẤM ĐIỂM</a>
+      }
       <a routerLink="/thong-ke" routerLinkActive="active-pill" (click)="mobileMenuOpen = false">THỐNG KÊ</a>
       <a routerLink="/tai-lieu" routerLinkActive="active-pill" (click)="mobileMenuOpen = false">BIỂU MẪU &amp; TÀI LIỆU</a>
+      @if (authService.isLoggedIn()) {
+        <a routerLink="/cong-viec" routerLinkActive="active-pill" (click)="mobileMenuOpen = false">TIẾN ĐỘ NHÓM</a>
+        <a routerLink="/chat" routerLinkActive="active-pill" (click)="mobileMenuOpen = false">CHAT NHÓM</a>
+      }
     </div>
 
     <div class="nav-actions">
