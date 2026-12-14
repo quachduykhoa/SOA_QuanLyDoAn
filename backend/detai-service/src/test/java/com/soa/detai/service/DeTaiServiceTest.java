@@ -447,7 +447,7 @@ class DeTaiServiceTest {
         assertEquals("DA_DUYET", reverted.getTrangThai());
         assertNull(reverted.getHuyHenLuc());
 
-        // Member withdraws -> rutHenLuc set +3h, then reverts -> null
+        // Member cannot self-withdraw once topic is already approved (DA_DUYET)
         DangKy reg = new DangKy();
         reg.setId(22L);
         reg.setMaDeTai("DT10");
@@ -457,6 +457,11 @@ class DeTaiServiceTest {
         when(dangKyRepository.findById(22L)).thenReturn(Optional.of(reg));
         when(dangKyRepository.save(any(DangKy.class))).thenAnswer(inv -> inv.getArgument(0));
 
+        assertThrows(IllegalStateException.class,
+                () -> deTaiService.yeuCauRutDangKy(22L, "SINH_VIEN", "SV002"));
+
+        // While topic is still CHO_DUYET, member withdraws -> rutHenLuc set +3h, then reverts -> null
+        approvedTopic.setTrangThai("CHO_DUYET");
         DangKyDTO withdrawReq = deTaiService.yeuCauRutDangKy(22L, "SINH_VIEN", "SV002");
         assertNotNull(withdrawReq.getRutHenLuc());
         DangKyDTO withdrawUndo = deTaiService.boRutDangKy(22L, "SINH_VIEN", "SV002");

@@ -336,14 +336,25 @@ export class DeTaiListComponent implements OnInit {
     return role === 'ADMIN' || role === 'QUAN_LY';
   }
 
+  getMyPendingRegistration(dt: DeTai): ThanhVienDeTai | null {
+    const user = this.authService.getCurrentUser();
+    if (!user || user.vaiTro !== 'SINH_VIEN' || !user.maDinhDanh) return null;
+    return dt.dangKyChoDuyetList?.find(tv => tv.maSv === user.maDinhDanh) || null;
+  }
+
   getMyWithdrawableRegistration(dt: DeTai): ThanhVienDeTai | null {
     const user = this.authService.getCurrentUser();
     if (!user || user.vaiTro !== 'SINH_VIEN' || !user.maDinhDanh) return null;
     const confirmed = dt.thanhVienList?.find(tv =>
       tv.maSv === user.maDinhDanh && tv.vaiTroThanhVien !== 'DAI_DIEN' && tv.vaiTroThanhVien !== 'CHU_NHIEM'
     );
-    if (confirmed) return confirmed;
-    return dt.dangKyChoDuyetList?.find(tv => tv.maSv === user.maDinhDanh) || null;
+    if (!confirmed) return null;
+    if (confirmed.rutHenLuc) return confirmed;
+    if (dt.trangThai !== 'CHO_DUYET') return null;
+    if (this.activeDot && (!dt.maDot || dt.maDot === this.activeDot.maDot) && !this.activeDot.choPhepDangKy) {
+      return null;
+    }
+    return confirmed;
   }
 
   formatRemaining(isoTime?: string): string {
@@ -642,19 +653,33 @@ export class DeTaiListComponent implements OnInit {
     });
   }
 
+  onHuyXinThamGia(maDeTai: string, dangKyId: number): void {
+    if (!confirm(`Hủy yêu cầu xin tham gia đề tài ${maDeTai}?`)) return;
+    this.errorMsg = '';
+    this.successMsg = '';
+    this.deTaiService.huyDangKy(dangKyId).subscribe({
+      next: () => {
+        this.successMsg = `Đã hủy yêu cầu xin tham gia đề tài ${maDeTai}.`;
+        this.refreshStudentTopicState();
+        this.onSearch(this.currentPage);
+      },
+      error: (err) => this.errorMsg = err?.error?.message || 'Không thể hủy yêu cầu xin tham gia.'
+    });
+  }
+
   onYeuCauRut(maDeTai: string, dangKyId: number): void {
-    if (!confirm(`Bạn muốn rút khỏi đề tài ${maDeTai}? Yêu cầu sẽ có hiệu lực sau 3 giờ (trong 3 giờ bạn vẫn có thể bấm "Bỏ rút" để giữ nguyên).`)) {
+    if (!confirm(`Bạn muốn rời khỏi nhóm đề tài ${maDeTai}? Yêu cầu sẽ có hiệu lực sau 3 giờ (trong 3 giờ bạn vẫn có thể bấm "Bỏ rời nhóm" để giữ nguyên).`)) {
       return;
     }
     this.errorMsg = '';
     this.successMsg = '';
     this.deTaiService.yeuCauRut(dangKyId).subscribe({
       next: () => {
-        this.successMsg = `Đã gửi yêu cầu rút khỏi đề tài ${maDeTai} (tự hoàn tất sau 3 giờ). Bạn có thể bấm "Bỏ rút" nếu đổi ý.`;
+        this.successMsg = `Đã gửi yêu cầu rời nhóm đề tài ${maDeTai} (tự hoàn tất sau 3 giờ). Bạn có thể bấm "Bỏ rời nhóm" nếu đổi ý.`;
         this.refreshStudentTopicState();
         this.onSearch(this.currentPage);
       },
-      error: (err) => this.errorMsg = err?.error?.message || 'Không thể gửi yêu cầu rút.'
+      error: (err) => this.errorMsg = err?.error?.message || 'Không thể gửi yêu cầu rời nhóm.'
     });
   }
 
@@ -663,11 +688,11 @@ export class DeTaiListComponent implements OnInit {
     this.successMsg = '';
     this.deTaiService.boRut(dangKyId).subscribe({
       next: () => {
-        this.successMsg = `Đã hủy thao tác rút khỏi đề tài ${maDeTai} — tư cách thành viên vẫn còn nguyên vẹn!`;
+        this.successMsg = `Đã hủy thao tác rời nhóm khỏi đề tài ${maDeTai} — tư cách thành viên vẫn còn nguyên vẹn!`;
         this.refreshStudentTopicState();
         this.onSearch(this.currentPage);
       },
-      error: (err) => this.errorMsg = err?.error?.message || 'Không thể bỏ thao tác rút.'
+      error: (err) => this.errorMsg = err?.error?.message || 'Không thể bỏ thao tác rời nhóm.'
     });
   }
 

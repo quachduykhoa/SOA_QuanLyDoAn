@@ -994,10 +994,19 @@ public class DeTaiService implements IDeTaiService {
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy lượt đăng ký: " + id));
         verifyWithdrawOwnerOrAdmin(dk, authRole, authMaSv);
         if ("CHU_NHIEM".equals(dk.getVaiTroThanhVien()) || "DAI_DIEN".equals(dk.getVaiTroThanhVien())) {
-            throw new IllegalStateException("Người đại diện / chủ nhiệm đề tài không thể tự rút đăng ký; hãy chuyển quyền đại diện hoặc hủy đề tài");
+            throw new IllegalStateException("Người đại diện / chủ nhiệm đề tài không thể tự rời nhóm; hãy chuyển quyền đại diện hoặc hủy đề tài");
+        }
+        DeTai dt = findDeTaiOrThrow(dk.getMaDeTai());
+        if (!"CHO_DUYET".equals(dt.getTrangThai())) {
+            throw new IllegalStateException("Đề tài " + dt.getMaDeTai() + " đã qua bước duyệt ("
+                    + dt.getTrangThai() + "), thành viên không thể tự ý rời nhóm. Hãy liên hệ GVHD hoặc Quản lý.");
+        }
+        verifyCycleWindow(resolveCycleForTopic(dt), "DANG_KY");
+        if (!"XAC_NHAN".equals(dk.getTrangThai())) {
+            throw new IllegalStateException("Yêu cầu xin tham gia của bạn chưa được duyệt vào nhóm; hãy chọn Hủy xin tham gia.");
         }
         if (dk.getRutHenLuc() != null) {
-            throw new IllegalStateException("Bạn đã gửi yêu cầu rút khỏi đề tài và đang chờ xử lý sau 3 giờ");
+            throw new IllegalStateException("Bạn đã gửi yêu cầu rời khỏi nhóm và đang chờ xử lý sau 3 giờ");
         }
         dk.setRutHenLuc(LocalDateTime.now().plusHours(3));
         DangKy saved = dangKyRepository.save(dk);
@@ -1069,6 +1078,9 @@ public class DeTaiService implements IDeTaiService {
         }
         if ("CHU_NHIEM".equals(dk.getVaiTroThanhVien()) || "DAI_DIEN".equals(dk.getVaiTroThanhVien())) {
             throw new IllegalStateException("Người đại diện / chủ nhiệm đề tài không thể tự rút đăng ký; hãy liên hệ GVHD để chuyển quyền đại diện trước");
+        }
+        if ("SINH_VIEN".equals(authRole) && "XAC_NHAN".equals(dk.getTrangThai())) {
+            throw new IllegalStateException("Thành viên chính thức vui lòng dùng thao tác Rời nhóm (3 giờ) khi đề tài còn ở trạng thái CHO_DUYET");
         }
 
         if ("XAC_NHAN".equals(dk.getTrangThai())) {

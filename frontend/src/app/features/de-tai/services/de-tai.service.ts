@@ -107,4 +107,8 @@ export class DeTaiService {
   dangKy(req: DangKyRequest): Observable<ApiResponse<any>> {
     return this.http.post<ApiResponse<any>>(`${this.baseUrl}/dang-ky`, req);
   }
+
+  huyDangKy(dangKyId: number): Observable<ApiResponse<void>> {
+    return this.http.delete<ApiResponse<void>>(`${this.baseUrl}/dang-ky/${dangKyId}`);
+  }
 }

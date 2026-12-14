@@ -308,19 +308,29 @@
                   class="btn btn-outline btn-sm"
                   *ngIf="canRegisterForTopic(dt)"
                   (click)="onDangKy(dt.maDeTai)">Đăng ký tham gia</button>
+                <ng-container *ngIf="getMyPendingRegistration(dt) as pendingReg">
+                  <button
+                    class="btn btn-outline btn-sm"
+                    style="color: #b91c1c; border-color: #fecaca;"
+                    (click)="onHuyXinThamGia(dt.maDeTai, pendingReg.id)"
+                    title="Hủy yêu cầu xin tham gia nhóm đang chờ duyệt">
+                    Hủy xin tham gia
+                  </button>
+                </ng-container>
                 <ng-container *ngIf="getMyWithdrawableRegistration(dt) as myReg">
                   <button
                     class="btn btn-crimson btn-sm"
-                    *ngIf="!myReg.rutHenLuc && dt.trangThai !== 'DA_NGHIEM_THU' && dt.trangThai !== 'DA_HUY'"
-                    (click)="onYeuCauRut(dt.maDeTai, myReg.id)">
-                    Rút đề tài (3h)
+                    *ngIf="!myReg.rutHenLuc"
+                    (click)="onYeuCauRut(dt.maDeTai, myReg.id)"
+                    title="Gửi yêu cầu rời khỏi nhóm đề tài (chờ 3 giờ để hoàn tất)">
+                    Rời nhóm (3h)
                   </button>
                   <button
                     class="btn btn-outline btn-sm"
                     *ngIf="myReg.rutHenLuc"
                     (click)="onBoRut(dt.maDeTai, myReg.id)"
-                    title="Hủy thao tác rút, giữ nguyên thành viên">
-                    ↺ Bỏ rút ({{ formatRemaining(myReg.rutHenLuc) }})
+                    title="Hủy thao tác rời nhóm, giữ nguyên thành viên">
+                    ↺ Bỏ rời nhóm ({{ formatRemaining(myReg.rutHenLuc) }})
                   </button>
                 </ng-container>
                 <button
