@@ -5,7 +5,9 @@ import com.soa.storage.dto.StorageDTOs.CapNhatQuyenXemRequest;
 import com.soa.storage.dto.StorageDTOs.HoSoDeTaiStatusDTO;
 import com.soa.storage.dto.StorageDTOs.TaiLieuDTO;
 import com.soa.storage.service.interfaces.IStorageService;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -13,12 +15,27 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/tai-lieu")
 public class StorageController {
+
+    private static final MediaType DOCX_TYPE =
+            MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+
+    private record TemplateSpec(String path, String filename, MediaType mediaType) {}
+
+    private static final Map<String, TemplateSpec> OFFICIAL_TEMPLATES = Map.of(
+            "quy-che-nckh", new TemplateSpec("templates/quy-che-nckh.pdf", "Quy_Che_Quan_Ly_NCKH_QNU_845.pdf", MediaType.APPLICATION_PDF),
+            "mau-01-thuyet-minh", new TemplateSpec("templates/mau-01-thuyet-minh.docx", "Mau_T03a_Thuyet_Minh_De_Tai_NCKH_QNU.docx", DOCX_TYPE),
+            "mau-02-phieu-de-xuat", new TemplateSpec("templates/mau-02-phieu-de-xuat.docx", "Mau_T01_Phieu_De_Xuat_De_Tai_NCKH_QNU.docx", DOCX_TYPE),
+            "mau-03-bao-cao-tong-ket", new TemplateSpec("templates/mau-03-bao-cao-tong-ket.docx", "Mau_T12_Huong_Dan_Bao_Cao_Tong_Ket_NCKH_QNU.docx", DOCX_TYPE),
+            "mau-04-phieu-danh-gia", new TemplateSpec("templates/mau-04-phieu-danh-gia.docx", "Mau_T05_Phieu_Danh_Gia_Thuyet_Minh_NCKH_QNU.docx", DOCX_TYPE)
+    );
 
     private final IStorageService storageService;
 
@@ -36,8 +53,8 @@ public class StorageController {
             @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh,
             @RequestHeader(value = "X-Auth-User", required = false) String authUser,
             @RequestParam("file") MultipartFile file) {
-        List<String> viewers = parseCommaSeparated(danhSachNguoiXemRaw);
-        TaiLieuDTO dto = storageService.uploadFile(maDeTai, loaiTaiLieu, cheDoXem, viewers, authRole, authMaDinhDanh, authUser, file);
+        TaiLieuDTO dto = storageService.uploadFile(maDeTai, loaiTaiLieu, cheDoXem,
+                parseCommaSeparated(danhSachNguoiXemRaw), authRole, authMaDinhDanh, authUser, file);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok("Upload tài liệu thành công", dto));
     }
 
@@ -87,18 +104,37 @@ public class StorageController {
                 storageService.updateVisibility(id, req, authRole, authMaDinhDanh)));
     }
 
+    @GetMapping("/bieu-mau/{maMau}")
+    public ResponseEntity<Resource> downloadTemplate(@PathVariable String maMau) {
+        String key = maMau != null ? maMau.trim().toLowerCase() : "";
+        TemplateSpec spec = OFFICIAL_TEMPLATES.get(key);
+        if (spec == null) {
+            throw new IllegalArgumentException("Không tìm thấy biểu mẫu chuẩn: " + maMau);
+        }
+        ClassPathResource resource = new ClassPathResource(spec.path());
+        if (!resource.exists()) {
+            throw new IllegalStateException("Tệp biểu mẫu chuẩn chưa sẵn sàng trên máy chủ: " + spec.filename());
+        }
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(spec.filename(), StandardCharsets.UTF_8).build().toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(spec.mediaType())
+                .body(resource);
+    }
+
     @GetMapping("/{id}/tai-ve")
     public ResponseEntity<Resource> downloadFile(
             @PathVariable Long id,
             @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
             @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh) {
-        TaiLieuDTO info = storageService.getTaiLieuById(id, authRole, authMaDinhDanh);
-        Resource file = storageService.downloadFile(id, authRole, authMaDinhDanh);
-
+        IStorageService.FileDownload download = storageService.downloadFile(id, authRole, authMaDinhDanh);
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + info.getTenFile() + "\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(download.fileName(), StandardCharsets.UTF_8).build().toString())
+                .header("X-Content-Type-Options", "nosniff")
                 .contentType(MediaType.APPLICATION_OCTET_STREAM)
-                .body(file);
+                .body(download.resource());
     }
 
     @DeleteMapping("/{id}")
@@ -111,12 +147,7 @@ public class StorageController {
     }
 
     private List<String> parseCommaSeparated(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return List.of();
-        }
-        return Arrays.stream(raw.split(","))
-                .map(String::trim)
-                .filter(s -> !s.isEmpty())
-                .toList();
+        if (raw == null || raw.isBlank()) return List.of();
+        return Arrays.stream(raw.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
     }
 }

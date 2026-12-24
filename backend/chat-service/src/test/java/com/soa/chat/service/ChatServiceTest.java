@@ -36,6 +36,7 @@ class ChatServiceTest {
         dt.setTenDeTai("IoT Smart Farm");
         dt.setMaGvhd("GV001");
         dt.setMaSvChuNhiem("SV001");
+        dt.setMaKhoa("CNTT");
         dt.setTrangThai("DA_DUYET");
 
         ThanhVienClientDTO tv = new ThanhVienClientDTO();
@@ -74,10 +75,12 @@ class ChatServiceTest {
     }
 
     @Test
-    void outsiderBlockedFromGroupChat() {
+    void outsiderBlockedAndUniversityManagerAllowedInGroupChat() {
         when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(sampleTopic()));
+        when(tinNhanRepository.findByMaDeTaiOrderByIdAsc("DT01")).thenReturn(List.of());
         assertThrows(SecurityException.class,
                 () -> chatService.getChatHistory("DT01", "SINH_VIEN", "SV999"));
+        assertDoesNotThrow(() -> chatService.getChatHistory("DT01", "QUAN_LY", "QL01"));
     }
 
     @Test

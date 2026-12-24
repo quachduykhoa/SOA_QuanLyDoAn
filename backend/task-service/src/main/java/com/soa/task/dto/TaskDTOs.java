@@ -194,6 +194,7 @@ public class TaskDTOs {
         private String tenDeTai;
         private String maSvChuNhiem;
         private String maGvhd;
+        private String maKhoa;
         private String trangThai;
         private List<ThanhVienClientDTO> thanhVienList = new ArrayList<>();
 
@@ -205,6 +206,8 @@ public class TaskDTOs {
         public void setMaSvChuNhiem(String maSvChuNhiem) { this.maSvChuNhiem = maSvChuNhiem; }
         public String getMaGvhd() { return maGvhd; }
         public void setMaGvhd(String maGvhd) { this.maGvhd = maGvhd; }
+        public String getMaKhoa() { return maKhoa; }
+        public void setMaKhoa(String maKhoa) { this.maKhoa = maKhoa; }
         public String getTrangThai() { return trangThai; }
         public void setTrangThai(String trangThai) { this.trangThai = trangThai; }
         public List<ThanhVienClientDTO> getThanhVienList() { return thanhVienList; }

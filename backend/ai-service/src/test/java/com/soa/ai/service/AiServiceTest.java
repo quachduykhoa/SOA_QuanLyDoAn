@@ -40,7 +40,7 @@ class AiServiceTest {
     void setUp() {
         embeddingService = new VectorEmbeddingService();
         chunkingService = new DocumentChunkingService();
-        chatSummaryService = new ChatSummaryService(Optional.empty(), embeddingService);
+        chatSummaryService = new ChatSummaryService(Optional.empty());
         aiService = new AiService(vectorIndexRepository, tomTatChatRepository, embeddingService,
                 chunkingService, chatSummaryService, deTaiClient, storageClient, chatClient);
     }
@@ -108,5 +108,15 @@ class AiServiceTest {
         var chunks = chunkingService.parseAndSplit(sampleText.getBytes(java.nio.charset.StandardCharsets.UTF_8), "thuyet_minh.txt");
         assertFalse(chunks.isEmpty());
         assertTrue(chunks.get(0).text().contains("ESP32"));
+    }
+
+    @Test
+    void reindexRequiresAdminAndSemanticSearchRequiresAuth() {
+        assertThrows(SecurityException.class, () -> aiService.reindexAll("SINH_VIEN", "SV001"));
+        assertThrows(SecurityException.class, () -> aiService.reindexAll("QUAN_LY", "QL01"));
+
+        SemanticSearchRequest req = new SemanticSearchRequest();
+        req.setQuery("IoT");
+        assertThrows(SecurityException.class, () -> aiService.semanticSearch(req, "SINH_VIEN", ""));
     }
 }

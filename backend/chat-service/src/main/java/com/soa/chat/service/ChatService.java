@@ -35,17 +35,16 @@ public class ChatService implements IChatService {
         this.deTaiClient = deTaiClient;
     }
 
-    private DeTaiClientDTO verifyParticipant(String maDeTai, String authRole, String authMaDinhDanh) {
+    private DeTaiClientDTO layDeTai(String maDeTai) {
         if (maDeTai == null || maDeTai.isBlank()) {
             throw new IllegalArgumentException("Mã đề tài không được để trống");
         }
-        DeTaiClientDTO dt;
         try {
             ApiResponse<DeTaiClientDTO> res = deTaiClient.getDeTaiByMa(maDeTai);
             if (res == null || res.getData() == null) {
                 throw new IllegalArgumentException("Không tìm thấy đề tài: " + maDeTai);
             }
-            dt = res.getData();
+            return res.getData();
         } catch (FeignException.NotFound e) {
             throw new IllegalArgumentException("Không tìm thấy đề tài: " + maDeTai);
         } catch (IllegalArgumentException e) {
@@ -53,23 +52,34 @@ public class ChatService implements IChatService {
         } catch (Exception e) {
             throw new IllegalStateException("Không thể kết nối đến detai-service: " + e.getMessage());
         }
+    }
 
-        if (!APPROVED_TOPIC_STATUSES.contains(dt.getTrangThai())) {
+    private boolean laThanhVienDeTai(DeTaiClientDTO dt, String authRole, String authMaDinhDanh) {
+        if ("GIANG_VIEN".equals(authRole) && authMaDinhDanh.equals(dt.getMaGvhd())) {
+            return true;
+        }
+        if (!"SINH_VIEN".equals(authRole)) {
+            return false;
+        }
+        if (authMaDinhDanh.equals(dt.getMaSvChuNhiem())) {
+            return true;
+        }
+        return dt.getThanhVienList() != null
+                && dt.getThanhVienList().stream().anyMatch(tv -> authMaDinhDanh.equals(tv.getMaSv()));
+    }
+
+    public DeTaiClientDTO verifyParticipant(String maDeTai, String authRole, String authMaDinhDanh) {
+        DeTaiClientDTO dt = layDeTai(maDeTai);
+        if (dt.getTrangThai() == null || !APPROVED_TOPIC_STATUSES.contains(dt.getTrangThai())) {
             throw new IllegalStateException("Đề tài " + maDeTai + " chưa được duyệt nên chưa mở phòng chat nhóm.");
         }
-
-        if (ADMIN_ROLES.contains(authRole)) {
+        if (authRole != null && ADMIN_ROLES.contains(authRole)) {
             return dt;
         }
         if (authMaDinhDanh == null || authMaDinhDanh.isBlank()) {
             throw new SecurityException("Bạn cần đăng nhập để vào phòng chat của đề tài");
         }
-        boolean isAdvisor = "GIANG_VIEN".equals(authRole) && authMaDinhDanh.equals(dt.getMaGvhd());
-        boolean isLeader = "SINH_VIEN".equals(authRole) && authMaDinhDanh.equals(dt.getMaSvChuNhiem());
-        boolean isMember = "SINH_VIEN".equals(authRole) && dt.getThanhVienList() != null
-                && dt.getThanhVienList().stream().anyMatch(tv -> authMaDinhDanh.equals(tv.getMaSv()));
-
-        if (!isAdvisor && !isLeader && !isMember) {
+        if (!laThanhVienDeTai(dt, authRole, authMaDinhDanh)) {
             throw new SecurityException("Bạn không thuộc nhóm đề tài " + maDeTai + " nên không thể vào phòng chat này");
         }
         return dt;
@@ -94,6 +104,23 @@ public class ChatService implements IChatService {
                 .orElse(0L);
     }
 
+    private PhongChatDTO taoThongTinPhongChat(DeTaiClientDTO dt, String authMaDinhDanh) {
+        long lastReadId = getLastReadId(dt.getMaDeTai(), authMaDinhDanh);
+        long unread = tinNhanRepository.countByMaDeTaiAndIdGreaterThanAndMaNguoiGuiNot(
+                dt.getMaDeTai(), lastReadId, authMaDinhDanh);
+        String lastText = tinNhanRepository.findTopByMaDeTaiOrderByIdDesc(dt.getMaDeTai())
+                .map(TinNhan::getNoiDung)
+                .orElse("");
+
+        PhongChatDTO room = new PhongChatDTO();
+        room.setMaDeTai(dt.getMaDeTai());
+        room.setTenDeTai(dt.getTenDeTai());
+        room.setTenGvhd(dt.getTenGvhd());
+        room.setSoTinChuaDoc(unread);
+        room.setTinNhanCuoi(lastText);
+        return room;
+    }
+
     @Override
     public List<PhongChatDTO> getMyRooms(String authRole, String authMaDinhDanh) {
         if (authMaDinhDanh == null || authMaDinhDanh.isBlank()) {
@@ -112,19 +139,7 @@ public class ChatService implements IChatService {
             if (dt.getMaDeTai() == null || dt.getMaDeTai().isBlank() || !APPROVED_TOPIC_STATUSES.contains(dt.getTrangThai())) {
                 continue;
             }
-            long lastReadId = getLastReadId(dt.getMaDeTai(), authMaDinhDanh);
-            long unread = tinNhanRepository.countByMaDeTaiAndIdGreaterThanAndMaNguoiGuiNot(
-                    dt.getMaDeTai(), lastReadId, authMaDinhDanh);
-            List<TinNhan> msgs = tinNhanRepository.findByMaDeTaiOrderByIdAsc(dt.getMaDeTai());
-            String lastText = msgs.isEmpty() ? "" : msgs.get(msgs.size() - 1).getNoiDung();
-
-            PhongChatDTO room = new PhongChatDTO();
-            room.setMaDeTai(dt.getMaDeTai());
-            room.setTenDeTai(dt.getTenDeTai());
-            room.setTenGvhd(dt.getTenGvhd());
-            room.setSoTinChuaDoc(unread);
-            room.setTinNhanCuoi(lastText);
-            rooms.add(room);
+            rooms.add(taoThongTinPhongChat(dt, authMaDinhDanh));
         }
         return rooms;
     }
@@ -175,8 +190,9 @@ public class ChatService implements IChatService {
 
         long targetId = lastReadMsgId != null ? lastReadMsgId : 0L;
         if (targetId <= 0) {
-            List<TinNhan> msgs = tinNhanRepository.findByMaDeTaiOrderByIdAsc(maDeTai);
-            targetId = msgs.isEmpty() ? 0L : msgs.get(msgs.size() - 1).getId();
+            targetId = tinNhanRepository.findTopByMaDeTaiOrderByIdDesc(maDeTai)
+                    .map(TinNhan::getId)
+                    .orElse(0L);
         }
         upsertLastRead(maDeTai, authMaDinhDanh, targetId);
     }

@@ -2,9 +2,13 @@ package com.soa.analytics.service.interfaces;
 
 import com.soa.analytics.dto.AnalyticsDTOs.*;
 
+import java.util.List;
+import java.util.Map;
+
 public interface IAnalyticsService {
-    ThongKeTrangThaiDTO getThongKeTheoTrangThai();
+    ThongKeTrangThaiDTO getThongKeTheoTrangThai(String khoa);
+    List<Map<String, Object>> getThongKeTheoKhoa(String khoa);
+    TienDoDeTaiDTO getTienDoThucHien(String khoa);
     TiLeKetQuaDTO getTiLeKetQua(String khoa);
-    TienDoDeTaiDTO getTienDoThucHien();
-    byte[] xuatBaoCao(String dinhDang);
+    byte[] xuatBaoCao(String khoa);
 }

@@ -105,6 +105,7 @@ public class AnalyticsDTOs {
         private String maSvChuNhiem;
         private String maGvhd;
         private String tenGvhd;
+        private String maKhoa;
         private String trangThai;
 
         public DeTaiClientDTO() {}
@@ -123,6 +124,8 @@ public class AnalyticsDTOs {
         public void setMaGvhd(String maGvhd) { this.maGvhd = maGvhd; }
         public String getTenGvhd() { return tenGvhd; }
         public void setTenGvhd(String tenGvhd) { this.tenGvhd = tenGvhd; }
+        public String getMaKhoa() { return maKhoa; }
+        public void setMaKhoa(String maKhoa) { this.maKhoa = maKhoa; }
         public String getTrangThai() { return trangThai; }
         public void setTrangThai(String trangThai) { this.trangThai = trangThai; }
     }

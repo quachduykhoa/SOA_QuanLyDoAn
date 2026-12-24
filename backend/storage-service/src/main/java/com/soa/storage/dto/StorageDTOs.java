@@ -92,6 +92,7 @@ public class StorageDTOs {
         private String maSvChuNhiem;
         private String maGvhd;
         private String maDot;
+        private String maKhoa;
         private List<ThanhVienClientDTO> thanhVienList = new ArrayList<>();
 
         public String getMaDeTai() { return maDeTai; }
@@ -106,6 +107,8 @@ public class StorageDTOs {
         public void setMaGvhd(String maGvhd) { this.maGvhd = maGvhd; }
         public String getMaDot() { return maDot; }
         public void setMaDot(String maDot) { this.maDot = maDot; }
+        public String getMaKhoa() { return maKhoa; }
+        public void setMaKhoa(String maKhoa) { this.maKhoa = maKhoa; }
         public List<ThanhVienClientDTO> getThanhVienList() { return thanhVienList; }
         public void setThanhVienList(List<ThanhVienClientDTO> thanhVienList) { this.thanhVienList = thanhVienList; }
     }

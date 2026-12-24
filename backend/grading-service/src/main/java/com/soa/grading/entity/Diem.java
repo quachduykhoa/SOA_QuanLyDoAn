@@ -25,7 +25,7 @@ public class Diem {
     private String tenGv;
 
     @Column(name = "loai_diem", nullable = false, length = 50)
-    private String loaiDiem; // DE_CUONG, BAO_VE
+    private String loaiDiem;
 
     @Column(name = "diem_so", nullable = false)
     private Double diemSo;

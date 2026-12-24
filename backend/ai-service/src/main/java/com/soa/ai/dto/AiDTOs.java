@@ -1,14 +1,12 @@
 package com.soa.ai.dto;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
 
 public class AiDTOs {
 
     public static class SemanticSearchRequest {
         private String query;
-        private String loai = "ALL"; // ALL, DETAI, TAILIEU
+        private String loai = "ALL";
         private Integer topK = 10;
 
         public String getQuery() { return query; }
@@ -20,12 +18,12 @@ public class AiDTOs {
     }
 
     public static class SemanticSearchItem {
-        private String loaiDoiTuong; // DETAI, TAILIEU
+        private String loaiDoiTuong;
         private String maDoiTuong;
         private String maDeTai;
         private String tieuDe;
         private String moTaNgan;
-        private double similarityScore; // 0.0 -> 1.0 (Cosine Similarity)
+        private double similarityScore;
         private Object chiTiet;
 
         public String getLoaiDoiTuong() { return loaiDoiTuong; }
@@ -49,7 +47,7 @@ public class AiDTOs {
         private int soTinChuaDoc;
         private Long denMsgId;
         private String noiDungTomTat;
-        private String nguonXuLy; // GEMINI_AI | LOCAL_EXTRACTIVE | CACHE
+        private String nguonXuLy;
         private LocalDateTime thoiGianTao;
 
         public String getMaDeTai() { return maDeTai; }
@@ -66,19 +64,6 @@ public class AiDTOs {
         public void setThoiGianTao(LocalDateTime thoiGianTao) { this.thoiGianTao = thoiGianTao; }
     }
 
-    public static class ThanhVienClientDTO {
-        private String maSv;
-        private String hoTen;
-        private String vaiTroThanhVien;
-
-        public String getMaSv() { return maSv; }
-        public void setMaSv(String maSv) { this.maSv = maSv; }
-        public String getHoTen() { return hoTen; }
-        public void setHoTen(String hoTen) { this.hoTen = hoTen; }
-        public String getVaiTroThanhVien() { return vaiTroThanhVien; }
-        public void setVaiTroThanhVien(String vaiTroThanhVien) { this.vaiTroThanhVien = vaiTroThanhVien; }
-    }
-
     public static class DeTaiClientDTO {
         private String maDeTai;
         private String tenDeTai;
@@ -90,7 +75,6 @@ public class AiDTOs {
         private Integer soLuongHienTai;
         private Integer soLuongToiDa;
         private String trangThai;
-        private List<ThanhVienClientDTO> thanhVienList = new ArrayList<>();
 
         public String getMaDeTai() { return maDeTai; }
         public void setMaDeTai(String maDeTai) { this.maDeTai = maDeTai; }
@@ -112,8 +96,6 @@ public class AiDTOs {
         public void setSoLuongToiDa(Integer soLuongToiDa) { this.soLuongToiDa = soLuongToiDa; }
         public String getTrangThai() { return trangThai; }
         public void setTrangThai(String trangThai) { this.trangThai = trangThai; }
-        public List<ThanhVienClientDTO> getThanhVienList() { return thanhVienList; }
-        public void setThanhVienList(List<ThanhVienClientDTO> thanhVienList) { this.thanhVienList = thanhVienList; }
     }
 
     public static class TaiLieuClientDTO {

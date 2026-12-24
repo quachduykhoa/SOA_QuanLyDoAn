@@ -37,7 +37,12 @@ public class NotificationController {
     }
 
     @PostMapping("/gui")
-    public ResponseEntity<ApiResponse<ThongBaoDTO>> guiThongBao(@RequestBody GuiThongBaoRequest req) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok("Gửi thông báo thành công", notificationService.guiThongBao(req)));
+    public ResponseEntity<ApiResponse<ThongBaoDTO>> guiThongBao(
+            @RequestBody GuiThongBaoRequest req,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
+            @RequestHeader(value = "X-Internal-Signature", required = false) String internalSig) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok("Gửi thông báo thành công",
+                        notificationService.guiThongBao(req, authRole, internalSig != null && !internalSig.isBlank())));
     }
 }

@@ -20,7 +20,7 @@ public class TaiLieu {
     private String duongDan;
 
     @Column(name = "loai_tai_lieu", length = 50)
-    private String loaiTaiLieu; // THUYET_MINH, BAO_CAO_TIEN_DO, BAO_CAO_NGHIEM_THU
+    private String loaiTaiLieu;
 
     @Column(name = "kich_thuoc")
     private Long kichThuoc;
@@ -29,7 +29,7 @@ public class TaiLieu {
     private String nguoiUpload;
 
     @Column(name = "che_do_xem", length = 30)
-    private String cheDoXem = "CHI_MINH_TOI"; // CHI_MINH_TOI, CHI_DINH, CONG_KHAI
+    private String cheDoXem = "CHI_MINH_TOI";
 
     @Column(name = "ngay_upload")
     private LocalDateTime ngayUpload;

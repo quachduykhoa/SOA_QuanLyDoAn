@@ -34,6 +34,7 @@ class TaskServiceTest {
         dt.setMaDeTai("DT01");
         dt.setMaGvhd("GV001");
         dt.setMaSvChuNhiem("SV001");
+        dt.setMaKhoa("CNTT");
         dt.setTrangThai("DA_DUYET");
 
         ThanhVienClientDTO tv1 = new ThanhVienClientDTO();
@@ -88,10 +89,12 @@ class TaskServiceTest {
     }
 
     @Test
-    void nonMemberBlockedFromAccessingTaskBoard() {
+    void nonMemberBlockedAndUniversityManagerAllowedOnTaskBoard() {
         when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(sampleTopic()));
+        when(congViecRepository.findByMaDeTaiOrderByCotTrangThaiAscThuTuAscIdAsc("DT01")).thenReturn(List.of());
         assertThrows(SecurityException.class,
                 () -> taskService.getTasksByDeTai("DT01", "SINH_VIEN", "SV999"));
+        assertDoesNotThrow(() -> taskService.getTasksByDeTai("DT01", "QUAN_LY", "QL01"));
     }
 
     @Test

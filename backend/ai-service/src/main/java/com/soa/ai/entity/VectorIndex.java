@@ -13,7 +13,7 @@ public class VectorIndex {
     private Long id;
 
     @Column(name = "loai_doi_tuong", nullable = false, length = 30)
-    private String loaiDoiTuong; // DETAI, TAILIEU
+    private String loaiDoiTuong;
 
     @Column(name = "ma_doi_tuong", nullable = false, length = 100)
     private String maDoiTuong;

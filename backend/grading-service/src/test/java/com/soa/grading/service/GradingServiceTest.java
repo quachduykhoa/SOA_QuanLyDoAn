@@ -38,7 +38,8 @@ class GradingServiceTest {
         req.setMaGv("GV001");
         req.setDiemSo(10.5);
 
-        assertThrows(IllegalArgumentException.class, () -> gradingService.nhapDiem(req));
+        assertThrows(IllegalArgumentException.class,
+                () -> gradingService.nhapDiem(req, "GIANG_VIEN", "GV001", "TS. Hùng"));
     }
 
     @Test
@@ -70,9 +71,14 @@ class GradingServiceTest {
         assertThrows(SecurityException.class, () ->
                 gradingService.nhapDiem(req, "GIANG_VIEN", "GV999", "Giảng viên ngoài"));
 
-        // Admin also cannot enter score on behalf of an unassigned lecturer
-        assertThrows(IllegalArgumentException.class, () ->
+        assertThrows(SecurityException.class, () ->
                 gradingService.nhapDiem(req, "ADMIN", "ADMIN01", "Quản trị viên"));
+        assertThrows(SecurityException.class, () ->
+                gradingService.nhapDiem(req, "QUAN_LY", "QL01", "Quản lý"));
+
+        NhapDiemRequest gvhdSelfReq = new NhapDiemRequest("DT01", "GV001", "TS. Hùng", "BAO_VE", 9.5, "Self");
+        assertThrows(SecurityException.class, () ->
+                gradingService.nhapDiem(gvhdSelfReq, "GIANG_VIEN", "GV001", "TS. Hùng"));
     }
 
     @Test
@@ -138,7 +144,6 @@ class GradingServiceTest {
         assertThrows(IllegalStateException.class,
                 () -> gradingService.nhapDiem(defenseReq, "GIANG_VIEN", "GV001", "TS. Hùng"));
 
-        // Missing THUYET_MINH blocks DE_CUONG grading
         NhapDiemRequest outlineReq = new NhapDiemRequest("DT02", "GV001", "TS. Hùng", "DE_CUONG", 8.5, "Đạt");
         assertThrows(IllegalStateException.class,
                 () -> gradingService.nhapDiem(outlineReq, "GIANG_VIEN", "GV001", "TS. Hùng"));
@@ -152,7 +157,6 @@ class GradingServiceTest {
         DiemDTO saved = gradingService.nhapDiem(outlineReq, "GIANG_VIEN", "GV001", "TS. Hùng");
         assertEquals("DE_CUONG", saved.getLoaiDiem());
 
-        // Approved topic only accepts BAO_VE, not DE_CUONG
         pending.setTrangThai("DA_DUYET");
         assertThrows(IllegalStateException.class,
                 () -> gradingService.nhapDiem(outlineReq, "GIANG_VIEN", "GV001", "TS. Hùng"));
@@ -183,7 +187,6 @@ class GradingServiceTest {
         assertEquals("KHONG_DAT", avg.getXepLoai());
         assertEquals(1, avg.getSoLuongGiangVienCham());
 
-        // Separate averages by grade type
         DiemTrungBinhDTO outlineOnly = gradingService.tinhDiemTrungBinh("DT04", "DE_CUONG");
         assertEquals(8.5, outlineOnly.getDiemTrungBinh());
         assertEquals("GIOI", outlineOnly.getXepLoai());
@@ -222,30 +225,45 @@ class GradingServiceTest {
 
         NhapDiemRequest invalidType = new NhapDiemRequest("DT04", "GV001", "TS. Hùng", "TUY_Y", 8.0, "");
         assertThrows(IllegalArgumentException.class,
-                () -> gradingService.nhapDiem(invalidType, "ADMIN", "ADMIN01", "Admin"));
+                () -> gradingService.nhapDiem(invalidType, "GIANG_VIEN", "GV001", "TS. Hùng"));
 
         when(diemRepository.existsByMaDeTaiAndMaGvAndLoaiDiem("DT04", "GV001", "BAO_VE")).thenReturn(true);
         NhapDiemRequest dupReq = new NhapDiemRequest("DT04", "GV001", "TS. Hùng", "BAO_VE", 8.0, "");
         assertThrows(IllegalArgumentException.class,
-                () -> gradingService.nhapDiem(dupReq, "ADMIN", "ADMIN01", "Admin"));
+                () -> gradingService.nhapDiem(dupReq, "GIANG_VIEN", "GV001", "TS. Hùng"));
     }
 
     @Test
-    void xoaDiemAllowsAdminAndBlocksClosedTopics() {
+    void xoaDiemEnforcesSeparationOfDutiesAndBlocksClosedTopics() {
         Diem d = new Diem("DT04", "GV001", "TS. Hùng", "BAO_VE", 1.0, "");
         d.setId(6L);
         DeTaiClientDTO openTopic = new DeTaiClientDTO();
         openTopic.setMaDeTai("DT04");
+        openTopic.setMaGvhd("GV002");
         openTopic.setTrangThai("DA_DUYET");
+
+        HoiDongClientDTO hd = new HoiDongClientDTO();
+        hd.setMaHoiDong("HD03");
+        hd.setLoaiHoiDong("BAO_VE_CHINH_THUC");
+        ThanhVienHoiDongClientDTO tv = new ThanhVienHoiDongClientDTO();
+        tv.setMaGv("GV001");
+        PhanCongDeTaiClientDTO pc = new PhanCongDeTaiClientDTO();
+        pc.setMaDeTai("DT04");
+        hd.setThanhVienList(List.of(tv));
+        hd.setDeTaiList(List.of(pc));
 
         when(diemRepository.findById(6L)).thenReturn(java.util.Optional.of(d));
         when(deTaiClient.getDeTaiByMa("DT04")).thenReturn(ApiResponse.ok(openTopic));
+        when(councilClient.getAllHoiDong()).thenReturn(ApiResponse.ok(List.of(hd)));
 
-        gradingService.xoaDiem(6L, "ADMIN", "ADMIN01");
+        assertThrows(SecurityException.class, () -> gradingService.xoaDiem(6L, "ADMIN", "ADMIN01"));
+        assertThrows(SecurityException.class, () -> gradingService.xoaDiem(6L, "QUAN_LY", "QL01"));
+
+        gradingService.xoaDiem(6L, "GIANG_VIEN", "GV001");
         verify(diemRepository).delete(d);
 
         openTopic.setTrangThai("DA_NGHIEM_THU");
-        assertThrows(IllegalStateException.class, () -> gradingService.xoaDiem(6L, "ADMIN", "ADMIN01"));
+        assertThrows(IllegalStateException.class, () -> gradingService.xoaDiem(6L, "GIANG_VIEN", "GV001"));
     }
 
     @Test

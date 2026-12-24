@@ -49,6 +49,7 @@ class StorageServiceTest {
         dt.setMaDeTai("DT01");
         dt.setMaGvhd("GV001");
         dt.setMaSvChuNhiem("SV001");
+        dt.setMaKhoa("CNTT");
 
         ThanhVienClientDTO tv1 = new ThanhVienClientDTO();
         tv1.setMaSv("SV001");
@@ -71,7 +72,7 @@ class StorageServiceTest {
             return t;
         });
 
-        MockMultipartFile file = new MockMultipartFile("file", "bao-cao.pdf", "application/pdf", "hello".getBytes());
+        MockMultipartFile file = new MockMultipartFile("file", "bao-cao.pdf", "application/pdf", "%PDF-1.4\nhello".getBytes());
 
         TaiLieuDTO byRep = storageService.uploadFile("DT01", "THUYET_MINH", "CHI_MINH_TOI", null,
                 "SINH_VIEN", "SV001", "sv1", file);
@@ -84,6 +85,11 @@ class StorageServiceTest {
         assertThrows(SecurityException.class, () ->
                 storageService.uploadFile("DT01", "THUYET_MINH", "CHI_MINH_TOI", null,
                         "SINH_VIEN", "SV002", "sv2", file));
+
+        MockMultipartFile fakePdf = new MockMultipartFile("file", "evil.pdf", "application/pdf", "<script>alert(1)</script>".getBytes());
+        assertThrows(IllegalArgumentException.class, () ->
+                storageService.uploadFile("DT01", "THUYET_MINH", "CHI_MINH_TOI", null,
+                        "SINH_VIEN", "SV001", "sv1", fakePdf));
     }
 
     @Test
@@ -101,19 +107,17 @@ class StorageServiceTest {
         when(quyenXemRepository.existsByTaiLieuIdAndMaNguoiDung(3L, "SV999")).thenReturn(true);
         when(quyenXemRepository.existsByTaiLieuIdAndMaNguoiDung(3L, "SV888")).thenReturn(false);
 
-        // Thành viên thường SV002 trong nhóm: xem được cả 3
         assertEquals(3, storageService.getTaiLieuByDeTai("DT01", "SINH_VIEN", "SV002").size());
 
-        // Người được chỉ định SV999: xem được CONG_KHAI + CHI_DINH
         List<TaiLieuDTO> forSV999 = storageService.getTaiLieuByDeTai("DT01", "SINH_VIEN", "SV999");
         assertEquals(2, forSV999.size());
 
-        // Người ngoài SV888: chỉ xem được CONG_KHAI
         List<TaiLieuDTO> forSV888 = storageService.getTaiLieuByDeTai("DT01", "SINH_VIEN", "SV888");
         assertEquals(1, forSV888.size());
         assertEquals("public.pdf", forSV888.get(0).getTenFile());
 
-        // Thử tải trực tiếp file CHI_MINH_TOI bởi người ngoài SV888 -> SecurityException (403)
+        assertEquals(3, storageService.getTaiLieuByDeTai("DT01", "QUAN_LY", "QL001").size());
+
         when(taiLieuRepository.findById(2L)).thenReturn(Optional.of(priv));
         assertThrows(SecurityException.class, () -> storageService.downloadFile(2L, "SINH_VIEN", "SV888"));
     }
@@ -148,11 +152,9 @@ class StorageServiceTest {
         assertTrue(status.isHasBaoCaoNghiemThu());
         assertFalse(status.isHasBaoCaoTienDo());
 
-        // Cannot delete sole THUYET_MINH when topic is assigned to DE_CUONG council and still active
         when(taiLieuRepository.findById(10L)).thenReturn(Optional.of(proposal));
         assertThrows(IllegalStateException.class, () -> storageService.deleteFile(10L, "SINH_VIEN", "SV001"));
 
-        // Rejected (TU_CHOI) topic allows deleting its documents
         DeTaiClientDTO rejectedTopic = sampleTopic();
         rejectedTopic.setTrangThai("TU_CHOI");
         when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(rejectedTopic));

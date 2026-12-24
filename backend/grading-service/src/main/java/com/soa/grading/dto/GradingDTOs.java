@@ -1,6 +1,10 @@
 package com.soa.grading.dto;
 
 import java.time.LocalDate;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -11,7 +15,7 @@ public class GradingDTOs {
         private String maDeTai;
         private String maGv;
         private String tenGv;
-        private String loaiDiem; // DE_CUONG, BAO_VE
+        private String loaiDiem;
         private Double diemSo;
         private String nhanXet;
         private LocalDateTime ngayCham;
@@ -48,10 +52,14 @@ public class GradingDTOs {
     }
 
     public static class NhapDiemRequest {
+        @NotBlank(message = "Mã đề tài không được để trống")
         private String maDeTai;
         private String maGv;
         private String tenGv;
         private String loaiDiem;
+        @NotNull(message = "Điểm số không được để trống")
+        @DecimalMin(value = "0.0", message = "Điểm số phải từ 0.0 đến 10.0")
+        @DecimalMax(value = "10.0", message = "Điểm số phải từ 0.0 đến 10.0")
         private Double diemSo;
         private String nhanXet;
 
@@ -84,7 +92,7 @@ public class GradingDTOs {
         private String maDeTai;
         private Double diemTrungBinh;
         private int soLuongGiangVienCham;
-        private String xepLoai; // XUAT_SAC, GIOI, KHA, DAT, KHONG_DAT
+        private String xepLoai;
 
         public DiemTrungBinhDTO() {}
 

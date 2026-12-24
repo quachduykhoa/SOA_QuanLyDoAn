@@ -21,7 +21,7 @@ public class CongViec {
     private String moTa;
 
     @Column(name = "cot_trang_thai", nullable = false, length = 30)
-    private String cotTrangThai = "CAN_LAM"; // CAN_LAM, DANG_LAM, CHO_DUYET, HOAN_THANH
+    private String cotTrangThai = "CAN_LAM";
 
     @Column(name = "thu_tu", nullable = false)
     private Integer thuTu = 0;
@@ -33,7 +33,7 @@ public class CongViec {
     private String tenSvPhuTrach;
 
     @Column(name = "do_uu_tien", length = 20)
-    private String doUuTien = "TRUNG_BINH"; // THAP, TRUNG_BINH, CAO
+    private String doUuTien = "TRUNG_BINH";
 
     @Column(name = "han_hoan_thanh")
     private LocalDate hanHoanThanh;

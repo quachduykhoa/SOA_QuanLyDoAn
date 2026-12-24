@@ -35,17 +35,16 @@ public class TaskService implements ITaskService {
         this.deTaiClient = deTaiClient;
     }
 
-    private DeTaiClientDTO verifyParticipantAndFetchTopic(String maDeTai, String authRole, String authMaDinhDanh) {
+    private DeTaiClientDTO layDeTai(String maDeTai) {
         if (maDeTai == null || maDeTai.isBlank()) {
             throw new IllegalArgumentException("Mã đề tài không được để trống");
         }
-        DeTaiClientDTO dt;
         try {
             ApiResponse<DeTaiClientDTO> res = deTaiClient.getDeTaiByMa(maDeTai);
             if (res == null || res.getData() == null) {
                 throw new IllegalArgumentException("Không tìm thấy đề tài: " + maDeTai);
             }
-            dt = res.getData();
+            return res.getData();
         } catch (FeignException.NotFound e) {
             throw new IllegalArgumentException("Không tìm thấy đề tài: " + maDeTai);
         } catch (IllegalArgumentException e) {
@@ -53,23 +52,34 @@ public class TaskService implements ITaskService {
         } catch (Exception e) {
             throw new IllegalStateException("Không thể kết nối đến detai-service: " + e.getMessage());
         }
+    }
 
-        if (!APPROVED_TOPIC_STATUSES.contains(dt.getTrangThai())) {
+    private boolean laThanhVienDeTai(DeTaiClientDTO dt, String authRole, String authMaDinhDanh) {
+        if ("GIANG_VIEN".equals(authRole) && authMaDinhDanh.equals(dt.getMaGvhd())) {
+            return true;
+        }
+        if (!"SINH_VIEN".equals(authRole)) {
+            return false;
+        }
+        if (authMaDinhDanh.equals(dt.getMaSvChuNhiem())) {
+            return true;
+        }
+        return dt.getThanhVienList() != null
+                && dt.getThanhVienList().stream().anyMatch(tv -> authMaDinhDanh.equals(tv.getMaSv()));
+    }
+
+    private DeTaiClientDTO verifyParticipantAndFetchTopic(String maDeTai, String authRole, String authMaDinhDanh) {
+        DeTaiClientDTO dt = layDeTai(maDeTai);
+        if (dt.getTrangThai() == null || !APPROVED_TOPIC_STATUSES.contains(dt.getTrangThai())) {
             throw new IllegalStateException("Đề tài " + maDeTai + " chưa được duyệt nên chưa thể sử dụng bảng công việc (Task).");
         }
-
-        if (ADMIN_ROLES.contains(authRole)) {
+        if (authRole != null && ADMIN_ROLES.contains(authRole)) {
             return dt;
         }
         if (authMaDinhDanh == null || authMaDinhDanh.isBlank()) {
             throw new SecurityException("Bạn cần đăng nhập để truy cập bảng công việc của đề tài");
         }
-        boolean isAdvisor = "GIANG_VIEN".equals(authRole) && authMaDinhDanh.equals(dt.getMaGvhd());
-        boolean isLeader = "SINH_VIEN".equals(authRole) && authMaDinhDanh.equals(dt.getMaSvChuNhiem());
-        boolean isMember = "SINH_VIEN".equals(authRole) && dt.getThanhVienList() != null
-                && dt.getThanhVienList().stream().anyMatch(tv -> authMaDinhDanh.equals(tv.getMaSv()));
-
-        if (!isAdvisor && !isLeader && !isMember) {
+        if (!laThanhVienDeTai(dt, authRole, authMaDinhDanh)) {
             throw new SecurityException("Chỉ thành viên nhóm đề tài và giảng viên hướng dẫn mới có quyền truy cập bảng công việc này");
         }
         return dt;
@@ -155,25 +165,43 @@ public class TaskService implements ITaskService {
                 .collect(Collectors.toList());
     }
 
-    @Override
-    public TienDoDeTaiDTO getTienDoByDeTai(String maDeTai, String authRole, String authMaDinhDanh) {
-        DeTaiClientDTO dt = verifyParticipantAndFetchTopic(maDeTai, authRole, authMaDinhDanh);
-        List<CongViec> tasks = congViecRepository.findByMaDeTaiOrderByCotTrangThaiAscThuTuAscIdAsc(maDeTai);
-
-        TienDoDeTaiDTO result = new TienDoDeTaiDTO();
-        result.setMaDeTai(maDeTai);
-        result.setTongCongViec(tasks.size());
-
-        int canLam = 0, dangLam = 0, choDuyet = 0, hoanThanh = 0;
-        double sumProgress = 0;
-
+    private Map<String, List<CongViec>> nhomCongViecTheoSv(DeTaiClientDTO dt, List<CongViec> tasks) {
         Map<String, List<CongViec>> byMember = new LinkedHashMap<>();
         if (dt.getThanhVienList() != null) {
             for (ThanhVienClientDTO tv : dt.getThanhVienList()) {
                 byMember.putIfAbsent(tv.getMaSv(), new ArrayList<>());
             }
         }
+        for (CongViec cv : tasks) {
+            if (cv.getMaSvPhuTrach() != null && !cv.getMaSvPhuTrach().isBlank()) {
+                byMember.computeIfAbsent(cv.getMaSvPhuTrach(), k -> new ArrayList<>()).add(cv);
+            }
+        }
+        return byMember;
+    }
 
+    private TienDoThanhVienDTO tinhTienDoThanhVien(DeTaiClientDTO dt, String maSv, List<CongViec> memberTasks) {
+        TienDoThanhVienDTO mDto = new TienDoThanhVienDTO();
+        mDto.setMaSv(maSv);
+        mDto.setHoTen(resolveMemberName(dt, maSv,
+                memberTasks.stream().map(CongViec::getTenSvPhuTrach).filter(Objects::nonNull).findFirst().orElse(null)));
+        mDto.setTongCongViec(memberTasks.size());
+        mDto.setHoanThanh((int) memberTasks.stream().filter(t -> "HOAN_THANH".equals(t.getCotTrangThai())).count());
+        mDto.setDangLam((int) memberTasks.stream().filter(t -> "DANG_LAM".equals(t.getCotTrangThai()) || "CHO_DUYET".equals(t.getCotTrangThai())).count());
+        double memberAvg = memberTasks.isEmpty()
+                ? 0.0
+                : memberTasks.stream().mapToInt(t -> t.getTienDoPhanTram() != null ? t.getTienDoPhanTram() : 0).average().orElse(0.0);
+        mDto.setPhanTramTrungBinh(Math.round(memberAvg * 10.0) / 10.0);
+        return mDto;
+    }
+
+    @Override
+    public TienDoDeTaiDTO getTienDoByDeTai(String maDeTai, String authRole, String authMaDinhDanh) {
+        DeTaiClientDTO dt = verifyParticipantAndFetchTopic(maDeTai, authRole, authMaDinhDanh);
+        List<CongViec> tasks = congViecRepository.findByMaDeTaiOrderByCotTrangThaiAscThuTuAscIdAsc(maDeTai);
+
+        int canLam = 0, dangLam = 0, choDuyet = 0, hoanThanh = 0;
+        double sumProgress = 0;
         for (CongViec cv : tasks) {
             switch (cv.getCotTrangThai()) {
                 case "CAN_LAM" -> canLam++;
@@ -182,35 +210,21 @@ public class TaskService implements ITaskService {
                 case "HOAN_THANH" -> hoanThanh++;
             }
             sumProgress += cv.getTienDoPhanTram() != null ? cv.getTienDoPhanTram() : 0;
-
-            if (cv.getMaSvPhuTrach() != null && !cv.getMaSvPhuTrach().isBlank()) {
-                byMember.computeIfAbsent(cv.getMaSvPhuTrach(), k -> new ArrayList<>()).add(cv);
-            }
         }
 
+        TienDoDeTaiDTO result = new TienDoDeTaiDTO();
+        result.setMaDeTai(maDeTai);
+        result.setTongCongViec(tasks.size());
         result.setCanLam(canLam);
         result.setDangLam(dangLam);
         result.setChoDuyet(choDuyet);
         result.setHoanThanh(hoanThanh);
         result.setPhanTramTongThe(tasks.isEmpty() ? 0.0 : Math.round((sumProgress / tasks.size()) * 10.0) / 10.0);
 
-        List<TienDoThanhVienDTO> memberStats = new ArrayList<>();
-        for (Map.Entry<String, List<CongViec>> entry : byMember.entrySet()) {
-            String maSv = entry.getKey();
-            List<CongViec> memberTasks = entry.getValue();
-            TienDoThanhVienDTO mDto = new TienDoThanhVienDTO();
-            mDto.setMaSv(maSv);
-            mDto.setHoTen(resolveMemberName(dt, maSv,
-                    memberTasks.stream().map(CongViec::getTenSvPhuTrach).filter(Objects::nonNull).findFirst().orElse(null)));
-            mDto.setTongCongViec(memberTasks.size());
-            mDto.setHoanThanh((int) memberTasks.stream().filter(t -> "HOAN_THANH".equals(t.getCotTrangThai())).count());
-            mDto.setDangLam((int) memberTasks.stream().filter(t -> "DANG_LAM".equals(t.getCotTrangThai()) || "CHO_DUYET".equals(t.getCotTrangThai())).count());
-            double memberAvg = memberTasks.isEmpty()
-                    ? 0.0
-                    : memberTasks.stream().mapToInt(t -> t.getTienDoPhanTram() != null ? t.getTienDoPhanTram() : 0).average().orElse(0.0);
-            mDto.setPhanTramTrungBinh(Math.round(memberAvg * 10.0) / 10.0);
-            memberStats.add(mDto);
-        }
+        Map<String, List<CongViec>> byMember = nhomCongViecTheoSv(dt, tasks);
+        List<TienDoThanhVienDTO> memberStats = byMember.entrySet().stream()
+                .map(e -> tinhTienDoThanhVien(dt, e.getKey(), e.getValue()))
+                .collect(Collectors.toList());
         result.setTheoThanhVien(memberStats);
         return result;
     }
@@ -268,6 +282,16 @@ public class TaskService implements ITaskService {
         return toDto(congViecRepository.save(cv));
     }
 
+    private int tinhPhanTramKhiChuyenCot(String targetCol, Integer currentPct) {
+        int current = currentPct != null ? currentPct : 0;
+        return switch (targetCol) {
+            case "HOAN_THANH" -> 100;
+            case "CHO_DUYET" -> current == 100 ? 85 : Math.max(current, 85);
+            case "DANG_LAM" -> current == 100 ? 50 : Math.max(current, 30);
+            default -> 0;
+        };
+    }
+
     @Override
     @Transactional
     public CongViecDTO moveTask(Long id, DiChuyenCongViecRequest req, String authRole, String authMaDinhDanh) {
@@ -280,15 +304,7 @@ public class TaskService implements ITaskService {
         if (req != null && req.getThuTu() != null) {
             cv.setThuTu(Math.max(0, req.getThuTu()));
         }
-        cv.setTienDoPhanTram(switch (targetCol) {
-            case "HOAN_THANH" -> 100;
-            case "CHO_DUYET" -> Math.max(cv.getTienDoPhanTram() != null ? cv.getTienDoPhanTram() : 0, 85);
-            case "DANG_LAM" -> Math.max(cv.getTienDoPhanTram() != null ? cv.getTienDoPhanTram() : 0, 30);
-            default -> 0;
-        });
-        if (!"HOAN_THANH".equals(targetCol) && cv.getTienDoPhanTram() == 100) {
-            cv.setTienDoPhanTram("CHO_DUYET".equals(targetCol) ? 85 : ("DANG_LAM".equals(targetCol) ? 50 : 0));
-        }
+        cv.setTienDoPhanTram(tinhPhanTramKhiChuyenCot(targetCol, cv.getTienDoPhanTram()));
 
         return toDto(congViecRepository.save(cv));
     }

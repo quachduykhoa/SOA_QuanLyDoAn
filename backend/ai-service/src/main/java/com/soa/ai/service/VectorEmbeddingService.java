@@ -1,16 +1,14 @@
 package com.soa.ai.service;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.soa.common.util.TextNormalizer;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.model.embedding.EmbeddingModel;
-import dev.langchain4j.store.embedding.CosineSimilarity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.text.Normalizer;
 import java.util.*;
 
 @Service
@@ -24,7 +22,7 @@ public class VectorEmbeddingService {
             Map.entry("iot", List.of("iot", "internet of things", "cam bien", "sensor", "esp32", "arduino", "thong minh", "tu dong")),
             Map.entry("soa", List.of("soa", "kien truc huong dich vu", "service oriented", "microservices", "api gateway", "spring cloud", "rest", "openfeign")),
             Map.entry("agri", List.of("nong nghiep", "cay trong", "benh la", "sau benh", "la lua", "nhiet am dat")),
-            Map.entry("web", List.of("web", "angular", "spring boot", "portal", "giao dien", "he thong quan ly")),
+            Map.entry("web", List.of("web", "flutter", "spring boot", "portal", "giao dien", "he thong quan ly")),
             Map.entry("cv", List.of("xu ly anh", "thi giac may tinh", "computer vision", "phan loai", "nhan dien"))
     );
 
@@ -72,41 +70,44 @@ public class VectorEmbeddingService {
     }
 
     public double[] computeLocalSemanticVector(String text) {
-        String normalized = normalizeVietnamese(text);
+        String normalized = TextNormalizer.normalizeVietnamese(text);
         double[] vec = new double[LOCAL_DIM];
 
-        String[] tokens = normalized.split("[^a-z0-9]+");
         List<String> validTokens = new ArrayList<>();
-        for (String tok : tokens) {
+        for (String tok : normalized.split("[^a-z0-9]+")) {
             if (!tok.isEmpty()) validTokens.add(tok);
         }
 
-        // Unigram features
+        themTuDon(vec, validTokens);
+        themCumHaiTu(vec, validTokens);
+        themNhomTuDongNghia(vec, validTokens);
+        return l2Normalize(vec);
+    }
+
+    private void themTuDon(double[] vec, List<String> validTokens) {
         for (String tok : validTokens) {
             addHashedFeature(vec, "u:" + tok, 1.5);
-            // Character 3-grams for morphological similarity
-            if (tok.length() >= 3) {
-                for (int i = 0; i <= tok.length() - 3; i++) {
-                    addHashedFeature(vec, "c:" + tok.substring(i, i + 3), 0.4);
-                }
+            for (int i = 0; i <= tok.length() - 3; i++) {
+                addHashedFeature(vec, "c:" + tok.substring(i, i + 3), 0.4);
             }
         }
+    }
 
-        // Bigram features
+    private void themCumHaiTu(double[] vec, List<String> validTokens) {
         for (int i = 0; i < validTokens.size() - 1; i++) {
             addHashedFeature(vec, "b:" + validTokens.get(i) + "_" + validTokens.get(i + 1), 2.0);
         }
+    }
 
-        // Concept/Synonym expansion for Vietnamese/English domain terms
+    private void themNhomTuDongNghia(double[] vec, List<String> validTokens) {
+        String padded = " " + String.join(" ", validTokens) + " ";
         for (Map.Entry<String, List<String>> entry : SYNONYM_GROUPS.entrySet()) {
             for (String phrase : entry.getValue()) {
-                if (normalized.contains(phrase)) {
+                if (padded.contains(" " + phrase + " ")) {
                     addHashedFeature(vec, "concept:" + entry.getKey(), 3.2);
                 }
             }
         }
-
-        return l2Normalize(vec);
     }
 
     private void addHashedFeature(double[] vec, String feature, double weight) {
@@ -155,24 +156,9 @@ public class VectorEmbeddingService {
 
     public double[] fromJson(String json) {
         try {
-            List<Double> list = objectMapper.readValue(json, new TypeReference<>() {});
-            double[] arr = new double[list.size()];
-            for (int i = 0; i < list.size(); i++) {
-                arr[i] = list.get(i);
-            }
-            return arr;
+            return objectMapper.readValue(json, double[].class);
         } catch (Exception e) {
             return new double[0];
         }
-    }
-
-    public String normalizeVietnamese(String input) {
-        if (input == null) return "";
-        String decomposed = Normalizer.normalize(input, Normalizer.Form.NFD);
-        return decomposed.replaceAll("\\p{M}", "")
-                .replace('đ', 'd')
-                .replace('Đ', 'D')
-                .toLowerCase(Locale.ROOT)
-                .trim();
     }
 }
