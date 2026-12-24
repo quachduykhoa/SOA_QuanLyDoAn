@@ -71,11 +71,9 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
   final _formKey = GlobalKey<FormState>();
   final _tenCtrl = TextEditingController();
   final _moTaCtrl = TextEditingController();
-  late final TextEditingController _gvCtrl;
-  late final TextEditingController _tenGvCtrl;
-  late final TextEditingController _svCtrl;
+  late final TextEditingController _gvCtrl, _tenGvCtrl, _svCtrl;
 
-  String _linhVuc = 'Công nghệ thông tin';
+  String _linhVuc = _linhVucList.first;
   late String _maKhoa;
   String _loaiDeTai = 'SINH_VIEN';
   Map<String, dynamic>? _dupResult;
@@ -85,17 +83,15 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
   @override
   void initState() {
     super.initState();
-    final user = widget.user;
+    final u = widget.user;
     _gvCtrl = TextEditingController(
-      text: user.isLecturer ? user.maDinhDanh : 'GV004',
+      text: u.isLecturer ? u.maDinhDanh : 'GV004',
     );
     _tenGvCtrl = TextEditingController(
-      text: user.isLecturer ? user.hoTen : 'ThS. Phạm Quốc Bảo',
+      text: u.isLecturer ? u.hoTen : 'ThS. Phạm Quốc Bảo',
     );
-    _svCtrl = TextEditingController(
-      text: user.isStudent ? user.maDinhDanh : '',
-    );
-    _maKhoa = user.maKhoa ?? 'CNTT';
+    _svCtrl = TextEditingController(text: u.isStudent ? u.maDinhDanh : '');
+    _maKhoa = u.maKhoa ?? 'CNTT';
   }
 
   @override
@@ -159,6 +155,7 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final user = widget.user;
     return AlertDialog(
       title: const Text('Đề xuất / Tạo mới Đề tài NCKH'),
       content: SizedBox(
@@ -168,9 +165,81 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              spacing: 10,
               children: [
-                ..._buildFields(),
-                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _tenCtrl,
+                  decoration: const InputDecoration(labelText: 'Tên đề tài *'),
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Bắt buộc nhập tên đề tài'
+                      : null,
+                ),
+                TextFormField(
+                  controller: _moTaCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Mô tả mục tiêu nghiên cứu *',
+                  ),
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Bắt buộc nhập mô tả'
+                      : null,
+                ),
+                if (!user.isStudent)
+                  QnuDropdown<String>(
+                    value: _loaiDeTai,
+                    labelText: 'Loại đề tài',
+                    items: const {
+                      'SINH_VIEN': 'NCKH Sinh viên (GV mở kêu gọi SV)',
+                      'GIANG_VIEN': 'NCKH Cấp cơ sở Giảng viên',
+                    },
+                    onChanged: (v) => setState(() => _loaiDeTai = v),
+                  ),
+                TextFormField(
+                  controller: _svCtrl,
+                  readOnly: user.isStudent,
+                  decoration: InputDecoration(
+                    labelText: 'Mã SV chủ nhiệm',
+                    hintText: user.isLecturer
+                        ? 'Để trống nếu kêu gọi SV đăng ký'
+                        : 'VD: SV001',
+                  ),
+                ),
+                Row(
+                  spacing: 8,
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _gvCtrl,
+                        readOnly: user.isLecturer,
+                        decoration: const InputDecoration(
+                          labelText: 'Mã GVHD *',
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _tenGvCtrl,
+                        readOnly: user.isLecturer,
+                        decoration: const InputDecoration(
+                          labelText: 'Tên GVHD *',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (widget.viewModel.khoaList.isNotEmpty)
+                  KhoaDropdown(
+                    khoaList: widget.viewModel.khoaList,
+                    value: _maKhoa,
+                    labelText: 'Khoa quản lý',
+                    onChanged: (v) => setState(() => _maKhoa = v),
+                  ),
+                QnuDropdown<String>(
+                  value: _linhVuc,
+                  labelText: 'Lĩnh vực nghiên cứu *',
+                  items: {for (final lv in _linhVucList) lv: lv},
+                  onChanged: (v) => setState(() => _linhVuc = v),
+                ),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: OutlinedButton.icon(
@@ -183,14 +252,8 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
                     onPressed: _checkingDup ? null : _checkDuplicate,
                   ),
                 ),
-                if (_dialogErr != null) ...[
-                  const SizedBox(height: 8),
-                  MessageBanner(error: _dialogErr),
-                ],
-                if (_dupResult != null) ...[
-                  const SizedBox(height: 8),
-                  _buildDuplicateBox(_dupResult!),
-                ],
+                MessageBanner(error: _dialogErr),
+                if (_dupResult != null) _buildDuplicateBox(_dupResult!),
               ],
             ),
           ),
@@ -202,7 +265,6 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
           child: const Text('Hủy'),
         ),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: QnuColors.navy),
           onPressed: (_dupResult?['biChan'] == true) ? null : _submit,
           child: const Text('Lưu đề tài'),
         ),
@@ -210,122 +272,12 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
     );
   }
 
-  List<Widget> _buildFields() {
-    final user = widget.user;
-    return [
-      TextFormField(
-        controller: _tenCtrl,
-        decoration: const InputDecoration(
-          labelText: 'Tên đề tài *',
-          border: OutlineInputBorder(),
-        ),
-        validator: (v) =>
-            (v == null || v.trim().isEmpty) ? 'Bắt buộc nhập tên đề tài' : null,
-      ),
-      const SizedBox(height: 10),
-      TextFormField(
-        controller: _moTaCtrl,
-        maxLines: 2,
-        decoration: const InputDecoration(
-          labelText: 'Mô tả mục tiêu nghiên cứu *',
-          border: OutlineInputBorder(),
-        ),
-        validator: (v) =>
-            (v == null || v.trim().isEmpty) ? 'Bắt buộc nhập mô tả' : null,
-      ),
-      const SizedBox(height: 10),
-      if (!user.isStudent) ...[
-        DropdownButtonFormField<String>(
-          initialValue: _loaiDeTai,
-          decoration: const InputDecoration(
-            labelText: 'Loại đề tài',
-            border: OutlineInputBorder(),
-          ),
-          items: const [
-            DropdownMenuItem(
-              value: 'SINH_VIEN',
-              child: Text('NCKH Sinh viên (GV mở kêu gọi SV)'),
-            ),
-            DropdownMenuItem(
-              value: 'GIANG_VIEN',
-              child: Text('NCKH Cấp cơ sở Giảng viên'),
-            ),
-          ],
-          onChanged: (v) => setState(() => _loaiDeTai = v ?? 'SINH_VIEN'),
-        ),
-        const SizedBox(height: 10),
-      ],
-      TextFormField(
-        controller: _svCtrl,
-        readOnly: user.isStudent,
-        decoration: InputDecoration(
-          labelText: 'Mã SV chủ nhiệm',
-          hintText: user.isLecturer
-              ? 'Để trống nếu kêu gọi SV đăng ký'
-              : 'VD: SV001',
-          border: const OutlineInputBorder(),
-        ),
-      ),
-      const SizedBox(height: 10),
-      Row(
-        children: [
-          Expanded(
-            child: TextFormField(
-              controller: _gvCtrl,
-              readOnly: user.isLecturer,
-              decoration: const InputDecoration(
-                labelText: 'Mã GVHD *',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: TextFormField(
-              controller: _tenGvCtrl,
-              readOnly: user.isLecturer,
-              decoration: const InputDecoration(
-                labelText: 'Tên GVHD *',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 10),
-      if (widget.viewModel.khoaList.isNotEmpty) ...[
-        KhoaDropdown(
-          khoaList: widget.viewModel.khoaList,
-          value: _maKhoa,
-          labelText: 'Khoa quản lý',
-          isDense: false,
-          onChanged: (v) => setState(() => _maKhoa = v),
-        ),
-        const SizedBox(height: 10),
-      ],
-      DropdownButtonFormField<String>(
-        initialValue: _linhVuc,
-        decoration: const InputDecoration(
-          labelText: 'Lĩnh vực nghiên cứu *',
-          border: OutlineInputBorder(),
-        ),
-        items: _linhVucList
-            .map((lv) => DropdownMenuItem(value: lv, child: Text(lv)))
-            .toList(),
-        onChanged: (v) => setState(() => _linhVuc = v ?? _linhVuc),
-      ),
-    ];
-  }
-
   Widget _buildDuplicateBox(Map<String, dynamic> dup) {
-    final mucDo = dup['mucDo'];
-    final (bg, border) = switch (mucDo) {
+    final (bg, border) = switch (dup['mucDo']) {
       'TRUNG_LAP_CAO' => (const Color(0xFFFEF2F2), QnuColors.crimson),
       'CANH_BAO_KE_THUA' => (const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
       _ => (const Color(0xFFECFDF5), const Color(0xFF10B981)),
     };
-    final matches = (dup['danhSachTrung'] as List? ?? []).take(3);
-
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(10),
@@ -338,14 +290,11 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '$mucDo — Cao nhất: ${dup['tyLeCaoNhat']}%',
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+            '${dup['mucDo']} — Cao nhất: ${dup['tyLeCaoNhat']}%',
+            style: QnuText.bold,
           ),
-          Text(
-            '${dup['thongDiep'] ?? ''}',
-            style: const TextStyle(fontSize: 12),
-          ),
-          for (final m in matches)
+          Text('${dup['thongDiep'] ?? ''}', style: QnuText.small),
+          for (final m in (dup['danhSachTrung'] as List? ?? []).take(3))
             Text(
               '• ${m['maDeTai']} (${m['maDot'] ?? 'N/A'} · ${m['maKhoa'] ?? 'QNU'}): ${m['tenDeTai']} (${m['tyLeTrung']}%)',
               style: const TextStyle(fontSize: 11),
@@ -412,7 +361,7 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
     });
   }
 
-  Future<void> _runAction(Future<bool> Function() fn) async {
+  Future<void> _run(Future<bool> Function() fn) async {
     setState(() => _dialogErr = null);
     final ok = await fn();
     if (!mounted) return;
@@ -426,14 +375,6 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
     }
   }
 
-  int _stageIndex(String status) => switch (status) {
-    'CHO_DUYET' => 1,
-    'DA_DUYET' || 'DANG_THUC_HIEN' => 2,
-    'CHO_NGHIEM_THU' => 3,
-    'DA_NGHIEM_THU' => 4,
-    _ => 0,
-  };
-
   bool get _isAdvisorOrManager =>
       widget.user.isManager ||
       (widget.user.isLecturer && widget.user.maDinhDanh == widget.dt.maGvhd);
@@ -443,18 +384,62 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
       (widget.user.isStudent &&
           widget.user.maDinhDanh == widget.dt.maSvChuNhiem);
 
-  bool get _canReviewCouncil =>
+  bool get _canReview =>
       widget.user.isManager ||
       (widget.user.isLecturer && widget.user.maDinhDanh != widget.dt.maGvhd);
 
-  bool get _isFinished =>
-      widget.dt.trangThai == 'DA_NGHIEM_THU' ||
-      widget.dt.trangThai == 'DA_HUY' ||
-      widget.dt.trangThai == 'TU_CHOI';
+  bool get _isFinished => const {
+    'DA_NGHIEM_THU',
+    'DA_HUY',
+    'TU_CHOI',
+  }.contains(widget.dt.trangThai);
+
+  Widget _btn(
+    IconData icon,
+    String label,
+    Future<bool> Function() fn, {
+    Color? color,
+    bool outlined = false,
+    bool text = false,
+  }) {
+    if (text) {
+      return TextButton.icon(
+        style: TextButton.styleFrom(foregroundColor: color),
+        onPressed: () => _run(fn),
+        icon: Icon(icon, size: 16),
+        label: Text(label),
+      );
+    }
+    if (outlined) {
+      return OutlinedButton.icon(
+        style: color != null
+            ? OutlinedButton.styleFrom(foregroundColor: color)
+            : null,
+        onPressed: () => _run(fn),
+        icon: Icon(icon, size: 16),
+        label: Text(label),
+      );
+    }
+    return FilledButton.icon(
+      style: color != null
+          ? FilledButton.styleFrom(backgroundColor: color)
+          : null,
+      onPressed: () => _run(fn),
+      icon: Icon(icon, size: 16),
+      label: Text(label),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final dt = widget.dt;
+    final stage = switch (dt.trangThai) {
+      'CHO_DUYET' => 1,
+      'DA_DUYET' || 'DANG_THUC_HIEN' => 2,
+      'CHO_NGHIEM_THU' => 3,
+      'DA_NGHIEM_THU' => 4,
+      _ => 0,
+    };
     return AlertDialog(
       title: Text('Điều hành Đề tài ${dt.maDeTai} (${dt.maKhoa})'),
       content: SizedBox(
@@ -463,43 +448,55 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
+            spacing: 10,
             children: [
-              Text(
-                dt.tenDeTai,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 15,
-                ),
-              ),
-              const SizedBox(height: 4),
+              Text(dt.tenDeTai, style: QnuText.h2),
               Row(
+                spacing: 8,
                 children: [
                   statusBadge(dt.trangThai),
-                  const SizedBox(width: 8),
                   Text(
                     'GVHD: ${dt.tenGvhd} • Đợt: ${dt.maDot ?? 'N/A'}',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: QnuColors.textMuted,
-                    ),
+                    style: QnuText.muted,
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              _buildStepper(_stageIndex(dt.trangThai)),
-              const SizedBox(height: 12),
-              _buildChecklist(),
-              if (_dialogErr != null) ...[
-                const SizedBox(height: 10),
-                MessageBanner(error: _dialogErr),
-              ],
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final (idx, label) in const [
+                    (1, '1. Duyệt ĐC'),
+                    (2, '2. Triển khai'),
+                    (3, '3. Chờ NT'),
+                    (4, '4. Nghiệm thu'),
+                  ])
+                    Chip(
+                      label: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: stage >= idx
+                              ? Colors.white
+                              : QnuColors.textMuted,
+                        ),
+                      ),
+                      backgroundColor: stage >= idx
+                          ? QnuColors.navy
+                          : const Color(0xFFE2E8F0),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                ],
+              ),
+              _buildChecklist(dt),
+              MessageBanner(error: _dialogErr),
               if (_isAdvisorOrManager &&
                   !_isFinished &&
                   dt.thanhVienList.isNotEmpty)
-                _buildMembers(),
+                _buildMembers(dt),
               if (_isOwnerOrAdvisor && dt.dangKyChoDuyetList.isNotEmpty)
-                _buildPendingRequests(),
-              _buildActions(),
+                _buildPending(dt),
+              _buildActions(dt),
             ],
           ),
         ),
@@ -513,63 +510,30 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
     );
   }
 
-  Widget _buildStepper(int stage) {
-    const steps = [
-      (1, '1. Duyệt ĐC'),
-      (2, '2. Triển khai'),
-      (3, '3. Chờ NT'),
-      (4, '4. Nghiệm thu'),
-    ];
-    return Wrap(
+  Widget _buildChecklist(DeTai dt) {
+    bool hasHd(String t) => _councils.any(
+      (h) =>
+          h.loaiHoiDong == t && h.deTai.any((p) => p['maDeTai'] == dt.maDeTai),
+    );
+    List<DiemPhieu> scores(String t) =>
+        _scores.where((s) => s.loaiDiem == t && s.maGv != dt.maGvhd).toList();
+    double avg(List<DiemPhieu> l) => l.isEmpty
+        ? 0
+        : l.map((s) => s.diemSo).reduce((a, b) => a + b) / l.length;
+    final dc = scores('DE_CUONG');
+    final bv = scores('BAO_VE');
+
+    Widget check(bool ok, String text) => Row(
       spacing: 6,
-      runSpacing: 6,
       children: [
-        for (final (idx, label) in steps)
-          Chip(
-            label: Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                color: stage >= idx ? Colors.white : QnuColors.textMuted,
-              ),
-            ),
-            backgroundColor: stage >= idx
-                ? QnuColors.navy
-                : const Color(0xFFE2E8F0),
-            visualDensity: VisualDensity.compact,
-          ),
+        Icon(
+          ok ? Icons.check_circle : Icons.radio_button_unchecked,
+          size: 16,
+          color: ok ? const Color(0xFF16A34A) : const Color(0xFF94A3B8),
+        ),
+        Expanded(child: Text(text, style: QnuText.small)),
       ],
     );
-  }
-
-  Widget _buildChecklist() {
-    final dt = widget.dt;
-    final hasTm = _hoSo['hasThuyetMinh'] == true;
-    final hasBc = _hoSo['hasBaoCaoNghiemThu'] == true;
-    final hasHdDc = _councils.any(
-      (h) =>
-          h.loaiHoiDong == 'DE_CUONG' &&
-          h.deTai.any((p) => p['maDeTai'] == dt.maDeTai),
-    );
-    final hasHdBv = _councils.any(
-      (h) =>
-          h.loaiHoiDong == 'BAO_VE_CHINH_THUC' &&
-          h.deTai.any((p) => p['maDeTai'] == dt.maDeTai),
-    );
-    final dcScores = _scores
-        .where((s) => s.loaiDiem == 'DE_CUONG' && s.maGv != dt.maGvhd)
-        .toList();
-    final bvScores = _scores
-        .where((s) => s.loaiDiem == 'BAO_VE' && s.maGv != dt.maGvhd)
-        .toList();
-    final dcAvg = dcScores.isEmpty
-        ? 0.0
-        : dcScores.map((s) => s.diemSo).reduce((a, b) => a + b) /
-              dcScores.length;
-    final bvAvg = bvScores.isEmpty
-        ? 0.0
-        : bvScores.map((s) => s.diemSo).reduce((a, b) => a + b) /
-              bvScores.length;
 
     return Container(
       width: double.infinity,
@@ -581,216 +545,182 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4,
         children: [
-          const Text(
-            'Bảng kiểm điều kiện nghiệp vụ QNU:',
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: 13,
-              color: QnuColors.navyDark,
+          const Text('Bảng kiểm điều kiện nghiệp vụ QNU:', style: QnuText.bold),
+          check(
+            _hoSo['hasThuyetMinh'] == true,
+            'Bản Thuyết minh (THUYET_MINH)',
+          ),
+          check(hasHd('DE_CUONG'), 'Đã gán Hội đồng Đề cương (DE_CUONG)'),
+          check(
+            dc.length >= 2,
+            'Phiếu chấm Đề cương độc lập: ${dc.length}/2 phiếu (ĐTB: ${avg(dc).toStringAsFixed(2)})',
+          ),
+          const Divider(height: 10),
+          check(
+            _hoSo['hasBaoCaoNghiemThu'] == true,
+            'Báo cáo hoàn thành (BAO_CAO_NGHIEM_THU)',
+          ),
+          check(
+            hasHd('BAO_VE_CHINH_THUC'),
+            'Đã gán Hội đồng Nghiệm thu (BAO_VE_CHINH_THUC)',
+          ),
+          check(
+            bv.length >= 2,
+            'Phiếu chấm Bảo vệ độc lập: ${bv.length}/2 phiếu (ĐTB: ${avg(bv).toStringAsFixed(2)})',
+          ),
+          if (widget.onNavigateTab != null)
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final (tab, icon, label) in const [
+                  ('HOIDONG', Icons.groups, 'Đi tới Hội đồng & Điểm'),
+                  ('TAILIEU', Icons.folder_open, 'Đi tới Kho Tài liệu'),
+                ])
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      widget.onNavigateTab!(tab);
+                    },
+                    icon: Icon(icon, size: 16),
+                    label: Text(label),
+                  ),
+              ],
             ),
-          ),
-          const SizedBox(height: 6),
-          _checkLine(hasTm, 'Bản Thuyết minh (THUYET_MINH)'),
-          _checkLine(hasHdDc, 'Đã gán Hội đồng Đề cương (DE_CUONG)'),
-          _checkLine(
-            dcScores.length >= 2,
-            'Phiếu chấm Đề cương độc lập: ${dcScores.length}/2 phiếu (ĐTB: ${dcAvg.toStringAsFixed(2)})',
-          ),
-          const Divider(height: 14),
-          _checkLine(hasBc, 'Báo cáo hoàn thành (BAO_CAO_NGHIEM_THU)'),
-          _checkLine(hasHdBv, 'Đã gán Hội đồng Nghiệm thu (BAO_VE_CHINH_THUC)'),
-          _checkLine(
-            bvScores.length >= 2,
-            'Phiếu chấm Bảo vệ độc lập: ${bvScores.length}/2 phiếu (ĐTB: ${bvAvg.toStringAsFixed(2)})',
-          ),
-          if (widget.onNavigateTab != null) _buildQuickLinks(),
         ],
       ),
     );
   }
 
-  Widget _buildQuickLinks() {
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Wrap(
-        spacing: 8,
-        children: [
-          TextButton.icon(
-            onPressed: () {
-              Navigator.pop(context);
-              widget.onNavigateTab!('HOIDONG');
-            },
-            icon: const Icon(Icons.groups, size: 16),
-            label: const Text('Đi tới Hội đồng & Điểm'),
-          ),
-          TextButton.icon(
-            onPressed: () {
-              Navigator.pop(context);
-              widget.onNavigateTab!('TAILIEU');
-            },
-            icon: const Icon(Icons.folder_open, size: 16),
-            label: const Text('Đi tới Kho Tài liệu'),
-          ),
-        ],
+  Widget _buildMembers(DeTai dt) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 4,
+    children: [
+      Text(
+        'Thành viên chính thức (${dt.thanhVienList.length}/${dt.soLuongToiDa}):',
+        style: QnuText.bold,
       ),
-    );
-  }
-
-  Widget _buildMembers() {
-    final dt = widget.dt;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 12),
-        Text(
-          'Thành viên chính thức (${dt.thanhVienList.length}/${dt.soLuongToiDa}):',
-          style: const TextStyle(
-            fontWeight: FontWeight.w700,
-            fontSize: 13,
-            color: QnuColors.navyDark,
+      for (final tv in dt.thanhVienList)
+        Card(
+          margin: EdgeInsets.zero,
+          child: ListTile(
+            dense: true,
+            title: Text(
+              '${tv.hoTen} (${tv.maSv})${tv.vaiTroThanhVien == 'CHU_NHIEM' || tv.vaiTroThanhVien == 'DAI_DIEN' ? " ★ Đại diện" : ""}',
+              style: QnuText.bold,
+            ),
+            subtitle: Text(
+              'Lớp: ${tv.lop ?? 'N/A'} • Khoa: ${tv.khoa ?? 'N/A'}',
+            ),
+            trailing:
+                tv.vaiTroThanhVien == 'CHU_NHIEM' ||
+                    tv.vaiTroThanhVien == 'DAI_DIEN'
+                ? null
+                : Wrap(
+                    spacing: 4,
+                    children: [
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          minimumSize: Size.zero,
+                        ),
+                        onPressed: () => _run(
+                          () => widget.viewModel.phanCongDaiDien(
+                            dt.maDeTai,
+                            tv.maSv,
+                          ),
+                        ),
+                        child: const Text(
+                          'Giao đại diện',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                      ),
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: QnuColors.crimson,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          minimumSize: Size.zero,
+                        ),
+                        onPressed: () => _run(
+                          () =>
+                              widget.viewModel.kickThanhVien(dt.maDeTai, tv.id),
+                        ),
+                        child: const Text(
+                          'Đuổi',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                      ),
+                    ],
+                  ),
           ),
         ),
-        const SizedBox(height: 6),
-        for (final tv in dt.thanhVienList) _buildMemberCard(tv),
-      ],
-    );
-  }
+    ],
+  );
 
-  Widget _buildMemberCard(ThanhVienDeTai tv) {
-    final isLead =
-        tv.vaiTroThanhVien == 'CHU_NHIEM' || tv.vaiTroThanhVien == 'DAI_DIEN';
-    return Card(
-      margin: const EdgeInsets.only(bottom: 4),
-      child: ListTile(
-        dense: true,
-        title: Text(
-          '${tv.hoTen} (${tv.maSv})${isLead ? " ★ Đại diện" : ""}',
-          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
-        ),
-        subtitle: Text('Lớp: ${tv.lop ?? 'N/A'} • Khoa: ${tv.khoa ?? 'N/A'}'),
-        trailing: isLead
-            ? null
-            : Wrap(
-                spacing: 4,
-                children: [
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      minimumSize: Size.zero,
-                    ),
-                    onPressed: () => _runAction(
-                      () => widget.viewModel.phanCongDaiDien(
-                        widget.dt.maDeTai,
-                        tv.maSv,
-                      ),
-                    ),
-                    child: const Text(
-                      'Giao đại diện',
-                      style: TextStyle(fontSize: 11),
+  Widget _buildPending(DeTai dt) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 4,
+    children: [
+      Text(
+        'Sinh viên xin vào nhóm (${dt.dangKyChoDuyetList.length}):',
+        style: QnuText.bold,
+      ),
+      for (final sv in dt.dangKyChoDuyetList)
+        Card(
+          margin: EdgeInsets.zero,
+          child: ListTile(
+            dense: true,
+            title: Text('${sv.hoTen} (${sv.maSv})', style: QnuText.bold),
+            subtitle: Text(
+              'Lớp: ${sv.lop ?? 'N/A'} • Khoa: ${sv.khoa ?? 'N/A'} • ${sv.email ?? ''}',
+            ),
+            trailing: Wrap(
+              spacing: 4,
+              children: [
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF16A34A),
+                  ),
+                  onPressed: () => _run(
+                    () => widget.viewModel.duyetThanhVien(
+                      dt.maDeTai,
+                      sv.id,
+                      true,
                     ),
                   ),
-                  TextButton(
-                    style: TextButton.styleFrom(
-                      foregroundColor: QnuColors.crimson,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      minimumSize: Size.zero,
-                    ),
-                    onPressed: () => _runAction(
-                      () => widget.viewModel.kickThanhVien(
-                        widget.dt.maDeTai,
-                        tv.id,
-                      ),
-                    ),
-                    child: const Text('Đuổi', style: TextStyle(fontSize: 11)),
-                  ),
-                ],
-              ),
-      ),
-    );
-  }
-
-  Widget _buildPendingRequests() {
-    final dt = widget.dt;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 12),
-        Text(
-          'Sinh viên xin vào nhóm (${dt.dangKyChoDuyetList.length}):',
-          style: const TextStyle(
-            fontWeight: FontWeight.w700,
-            fontSize: 13,
-            color: QnuColors.navyDark,
-          ),
-        ),
-        const SizedBox(height: 6),
-        for (final sv in dt.dangKyChoDuyetList)
-          Card(
-            margin: const EdgeInsets.only(bottom: 6),
-            child: ListTile(
-              dense: true,
-              title: Text(
-                '${sv.hoTen} (${sv.maSv})',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
+                  child: const Text('Duyệt', style: TextStyle(fontSize: 12)),
                 ),
-              ),
-              subtitle: Text(
-                'Lớp: ${sv.lop ?? 'N/A'} • Khoa: ${sv.khoa ?? 'N/A'} • ${sv.email ?? ''}',
-              ),
-              trailing: Wrap(
-                spacing: 4,
-                children: [
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF16A34A),
-                    ),
-                    onPressed: () => _runAction(
-                      () => widget.viewModel.duyetThanhVien(
-                        dt.maDeTai,
-                        sv.id,
-                        true,
-                      ),
-                    ),
-                    child: const Text('Duyệt', style: TextStyle(fontSize: 12)),
-                  ),
-                  OutlinedButton(
-                    onPressed: () => _runAction(
-                      () => widget.viewModel.duyetThanhVien(
-                        dt.maDeTai,
-                        sv.id,
-                        false,
-                      ),
-                    ),
-                    child: const Text(
-                      'Từ chối',
-                      style: TextStyle(fontSize: 12),
+                OutlinedButton(
+                  onPressed: () => _run(
+                    () => widget.viewModel.duyetThanhVien(
+                      dt.maDeTai,
+                      sv.id,
+                      false,
                     ),
                   ),
-                ],
-              ),
+                  child: const Text('Từ chối', style: TextStyle(fontSize: 12)),
+                ),
+              ],
             ),
           ),
-      ],
-    );
-  }
+        ),
+    ],
+  );
 
-  Widget _buildActions() {
-    final dt = widget.dt;
+  Widget _buildActions(DeTai dt) {
     final vm = widget.viewModel;
-    final isInProgress =
+    final inProgress =
         dt.trangThai == 'DA_DUYET' || dt.trangThai == 'DANG_THUC_HIEN';
     final canCancel =
         (dt.trangThai == 'CHO_DUYET' && _isOwnerOrAdvisor) ||
-        (isInProgress && _isAdvisorOrManager);
+        (inProgress && _isAdvisorOrManager);
     final canDelete =
         widget.user.isManager ||
         (_isOwnerOrAdvisor &&
@@ -798,125 +728,84 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
       children: [
-        const SizedBox(height: 14),
-        const Text(
-          'Thao tác xử lý vòng đời:',
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            fontSize: 13,
-            color: QnuColors.navyDark,
-          ),
-        ),
-        const SizedBox(height: 8),
-        if (dt.trangThai == 'CHO_DUYET' && _canReviewCouncil) ...[
+        const Text('Thao tác xử lý vòng đời:', style: QnuText.bold),
+        if (dt.trangThai == 'CHO_DUYET' && _canReview)
           TextField(
             controller: _rejectCtrl,
             decoration: const InputDecoration(
               labelText: 'Lý do (nếu chọn Không chấp nhận)',
-              border: OutlineInputBorder(),
-              isDense: true,
             ),
           ),
-          const SizedBox(height: 8),
-        ],
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
-            if (dt.trangThai == 'CHO_DUYET' && _canReviewCouncil) ...[
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF16A34A),
-                ),
-                onPressed: () =>
-                    _runAction(() => vm.xetDuyetThuyetMinh(dt.maDeTai, true)),
-                icon: const Icon(Icons.check_circle_outline, size: 16),
-                label: const Text('Duyệt triển khai'),
+            if (dt.trangThai == 'CHO_DUYET' && _canReview) ...[
+              _btn(
+                Icons.check_circle_outline,
+                'Duyệt triển khai',
+                () => vm.xetDuyetThuyetMinh(dt.maDeTai, true),
+                color: const Color(0xFF16A34A),
               ),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: QnuColors.crimson,
+              _btn(
+                Icons.cancel_outlined,
+                'Không chấp nhận',
+                () => vm.xetDuyetThuyetMinh(
+                  dt.maDeTai,
+                  false,
+                  lyDo: _rejectCtrl.text,
                 ),
-                onPressed: () => _runAction(
-                  () => vm.xetDuyetThuyetMinh(
-                    dt.maDeTai,
-                    false,
-                    lyDo: _rejectCtrl.text,
-                  ),
-                ),
-                icon: const Icon(Icons.cancel_outlined, size: 16),
-                label: const Text('Không chấp nhận'),
+                color: QnuColors.crimson,
+                outlined: true,
               ),
             ],
-            if (isInProgress && widget.user.isManager)
-              OutlinedButton.icon(
-                onPressed: () => _runAction(() => vm.giaHanDeTai(dt.maDeTai)),
-                icon: const Icon(Icons.schedule, size: 16),
-                label: const Text('Gia hạn đề tài'),
+            if (inProgress && widget.user.isManager)
+              _btn(
+                Icons.schedule,
+                'Gia hạn đề tài',
+                () => vm.giaHanDeTai(dt.maDeTai),
+                outlined: true,
               ),
-            if (isInProgress && _isOwnerOrAdvisor)
-              FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: QnuColors.navy),
-                onPressed: () =>
-                    _runAction(() => vm.nopBaoCaoNghiemThu(dt.maDeTai)),
-                icon: const Icon(Icons.upload_file, size: 16),
-                label: const Text('Nộp BC Nghiệm thu'),
+            if (inProgress && _isOwnerOrAdvisor)
+              _btn(
+                Icons.upload_file,
+                'Nộp BC Nghiệm thu',
+                () => vm.nopBaoCaoNghiemThu(dt.maDeTai),
               ),
-            if (dt.trangThai == 'CHO_NGHIEM_THU' && _canReviewCouncil)
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF16A34A),
-                ),
-                onPressed: () =>
-                    _runAction(() => vm.nghiemThuDeTai(dt.maDeTai)),
-                icon: const Icon(Icons.emoji_events_outlined, size: 16),
-                label: const Text('Xác nhận Nghiệm thu'),
+            if (dt.trangThai == 'CHO_NGHIEM_THU' && _canReview)
+              _btn(
+                Icons.emoji_events_outlined,
+                'Xác nhận Nghiệm thu',
+                () => vm.nghiemThuDeTai(dt.maDeTai),
+                color: const Color(0xFF16A34A),
               ),
             if (dt.trangThai == 'CHO_HUY' && _isAdvisorOrManager)
-              FilledButton.icon(
-                onPressed: () => _runAction(() => vm.boHuyDeTai(dt.maDeTai)),
-                icon: const Icon(Icons.restore, size: 16),
-                label: const Text('Khôi phục (Bỏ hủy)'),
+              _btn(
+                Icons.restore,
+                'Khôi phục (Bỏ hủy)',
+                () => vm.boHuyDeTai(dt.maDeTai),
               ),
             if (canCancel)
-              TextButton.icon(
-                style: TextButton.styleFrom(foregroundColor: QnuColors.crimson),
-                onPressed: () => _runAction(() => vm.huyDeTai(dt.maDeTai)),
-                icon: const Icon(Icons.cancel_schedule_send_outlined, size: 16),
-                label: Text(
-                  dt.trangThai == 'CHO_DUYET'
-                      ? 'Hủy đề tài'
-                      : 'Đặt lịch hủy 24h',
-                ),
+              _btn(
+                Icons.cancel_schedule_send_outlined,
+                dt.trangThai == 'CHO_DUYET' ? 'Hủy đề tài' : 'Đặt lịch hủy 24h',
+                () => vm.huyDeTai(dt.maDeTai),
+                color: QnuColors.crimson,
+                text: true,
               ),
             if (canDelete)
-              TextButton.icon(
-                style: TextButton.styleFrom(foregroundColor: QnuColors.crimson),
-                onPressed: () => _runAction(() => vm.xoaDeTai(dt.maDeTai)),
-                icon: const Icon(Icons.delete_forever_outlined, size: 16),
-                label: const Text('Xóa vĩnh viễn'),
+              _btn(
+                Icons.delete_forever_outlined,
+                'Xóa vĩnh viễn',
+                () => vm.xoaDeTai(dt.maDeTai),
+                color: QnuColors.crimson,
+                text: true,
               ),
           ],
         ),
       ],
-    );
-  }
-
-  Widget _checkLine(bool ok, String text) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          Icon(
-            ok ? Icons.check_circle : Icons.radio_button_unchecked,
-            size: 16,
-            color: ok ? const Color(0xFF16A34A) : const Color(0xFF94A3B8),
-          ),
-          const SizedBox(width: 6),
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 12))),
-        ],
-      ),
     );
   }
 }

@@ -37,15 +37,6 @@ class _DotNckhViewState extends State<DotNckhView> {
     super.dispose();
   }
 
-  void _openCreateDotDialog() {
-    final user = widget.authViewModel.currentUser;
-    if (user == null || !user.isManager) return;
-    showDialog(
-      context: context,
-      builder: (_) => _CreateDotDialog(viewModel: widget.viewModel),
-    );
-  }
-
   List<DotNghienCuu> _filteredDots(List<DotNghienCuu> list) => list.where((d) {
     if (_statusFilter.isNotEmpty && d.trangThai != _statusFilter) return false;
     if (_query.isEmpty) return true;
@@ -57,113 +48,89 @@ class _DotNckhViewState extends State<DotNckhView> {
   @override
   Widget build(BuildContext context) {
     final vm = widget.viewModel;
-    final user = widget.authViewModel.currentUser;
-    final isManager = user != null && user.isManager;
+    final isManager = widget.authViewModel.currentUser?.isManager ?? false;
 
     return ListenableBuilder(
       listenable: vm,
-      builder: (context, _) => PageBox(
-        maxWidth: 1120,
-        subtitle: 'LỊCH TRÌNH NGHIÊN CỨU KHOA HỌC',
-        title: 'QUẢN LÝ CÁC ĐỢT NCKH CẤP TRƯỜNG & CẤP KHOA',
-        trailing: isManager
-            ? FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: QnuColors.crimson,
-                ),
-                onPressed: _openCreateDotDialog,
-                icon: const Icon(Icons.add),
-                label: const Text('Tạo Đợt NCKH mới'),
-              )
-            : null,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            MessageBanner(error: vm.error, success: vm.successMsg),
-            _buildFilterBar(),
-            _buildList(vm, isManager),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFilterBar() {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Wrap(
-          spacing: 10,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            SizedBox(
-              width: 300,
-              child: TextField(
-                controller: _searchCtrl,
-                decoration: InputDecoration(
-                  hintText: 'Tìm mã đợt, tên đợt NCKH, khoa...',
-                  prefixIcon: const Icon(Icons.search, size: 18),
-                  suffixIcon: _query.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear, size: 16),
-                          onPressed: () {
-                            _searchCtrl.clear();
-                            setState(() => _query = '');
+      builder: (context, _) {
+        final filtered = _filteredDots(vm.dotList);
+        return PageBox(
+          maxWidth: 1120,
+          subtitle: 'LỊCH TRÌNH NGHIÊN CỨU KHOA HỌC',
+          title: 'QUẢN LÝ CÁC ĐỢT NCKH CẤP TRƯỜNG & CẤP KHOA',
+          trailing: isManager
+              ? FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: QnuColors.crimson,
+                  ),
+                  onPressed: () => showDialog(
+                    context: context,
+                    builder: (_) => _CreateDotDialog(viewModel: vm),
+                  ),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Tạo Đợt NCKH mới'),
+                )
+              : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              MessageBanner(error: vm.error, success: vm.successMsg),
+              Card(
+                margin: const EdgeInsets.only(bottom: 12),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 300,
+                        child: SearchInput(
+                          controller: _searchCtrl,
+                          hintText: 'Tìm mã đợt, tên đợt NCKH, khoa...',
+                          query: _query,
+                          onChanged: (v) =>
+                              setState(() => _query = v.trim().toLowerCase()),
+                          onClear: () => setState(() => _query = ''),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 190,
+                        child: QnuDropdown<String>(
+                          value: _statusFilter,
+                          items: const {
+                            '': 'Tất cả trạng thái',
+                            'DANG_MO': 'Đang mở',
+                            'CHUAN_BI': 'Chuẩn bị',
+                            'DONG': 'Đã đóng',
                           },
-                        )
-                      : null,
-                  border: const OutlineInputBorder(),
-                  isDense: true,
+                          onChanged: (v) => setState(() => _statusFilter = v),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                onChanged: (v) =>
-                    setState(() => _query = v.trim().toLowerCase()),
               ),
-            ),
-            SizedBox(
-              width: 190,
-              child: DropdownButtonFormField<String>(
-                initialValue: _statusFilter,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                items: const [
-                  DropdownMenuItem(value: '', child: Text('Tất cả trạng thái')),
-                  DropdownMenuItem(value: 'DANG_MO', child: Text('Đang mở')),
-                  DropdownMenuItem(value: 'CHUAN_BI', child: Text('Chuẩn bị')),
-                  DropdownMenuItem(value: 'DONG', child: Text('Đã đóng')),
-                ],
-                onChanged: (v) => setState(() => _statusFilter = v ?? ''),
-              ),
-            ),
-          ],
-        ),
-      ),
+              if (vm.isLoading)
+                const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(40),
+                    child: CircularProgressIndicator(),
+                  ),
+                )
+              else if (filtered.isEmpty)
+                const Text('Không có Đợt NCKH nào phù hợp điều kiện tìm kiếm.')
+              else
+                for (final d in filtered) _dotCard(d, vm, isManager),
+            ],
+          ),
+        );
+      },
     );
   }
 
-  Widget _buildList(DeTaiViewModel vm, bool isManager) {
-    final filtered = _filteredDots(vm.dotList);
-    return switch ((vm.isLoading, filtered.isEmpty)) {
-      (true, _) => const Center(
-        child: Padding(
-          padding: EdgeInsets.all(40),
-          child: CircularProgressIndicator(),
-        ),
-      ),
-      (false, true) => const Text(
-        'Không có Đợt NCKH nào phù hợp điều kiện tìm kiếm.',
-      ),
-      (false, false) => Column(
-        children: [for (final d in filtered) _buildDotCard(d, vm, isManager)],
-      ),
-    };
-  }
-
-  Widget _buildDotCard(DotNghienCuu d, DeTaiViewModel vm, bool isManager) {
+  Widget _dotCard(DotNghienCuu d, DeTaiViewModel vm, bool isManager) {
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: Padding(
@@ -173,13 +140,7 @@ class _DotNckhViewState extends State<DotNckhView> {
           children: [
             Row(
               children: [
-                Text(
-                  d.maDot,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: QnuColors.navy,
-                  ),
-                ),
+                Text(d.maDot, style: QnuText.bold),
                 const SizedBox(width: 8),
                 statusBadge(d.trangThai),
                 const SizedBox(width: 8),
@@ -201,10 +162,7 @@ class _DotNckhViewState extends State<DotNckhView> {
               ],
             ),
             const SizedBox(height: 6),
-            Text(
-              d.tenDot,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-            ),
+            Text(d.tenDot, style: QnuText.h2),
             const SizedBox(height: 4),
             Text(
               'Giai đoạn hiện tại: ${d.tenGiaiDoanHienTai}',
@@ -221,23 +179,20 @@ class _DotNckhViewState extends State<DotNckhView> {
               children: [
                 Text(
                   '1. Đăng ký: ${d.ngayMoDangKy} → ${d.hanDangKy}',
-                  style: const TextStyle(fontSize: 12),
+                  style: QnuText.small,
                 ),
                 Text(
                   '2. Thuyết minh: ${d.hanNopThuyetMinh}',
-                  style: const TextStyle(fontSize: 12),
+                  style: QnuText.small,
                 ),
                 Text(
                   '3. Chấm ĐC: ${d.tuNgayChamDeCuong} → ${d.hanChamDeCuong}',
-                  style: const TextStyle(fontSize: 12),
+                  style: QnuText.small,
                 ),
-                Text(
-                  '4. Nộp BC: ${d.hanNopBaoCao}',
-                  style: const TextStyle(fontSize: 12),
-                ),
+                Text('4. Nộp BC: ${d.hanNopBaoCao}', style: QnuText.small),
                 Text(
                   '5. Nghiệm thu: ${d.tuNgayChamNghiemThu} → ${d.hanChamNghiemThu}',
-                  style: const TextStyle(fontSize: 12),
+                  style: QnuText.small,
                 ),
               ],
             ),
@@ -258,17 +213,21 @@ class _CreateDotDialog extends StatefulWidget {
 }
 
 class _CreateDotDialogState extends State<_CreateDotDialog> {
+  static const _milestones = [
+    ('ngayMoDangKy', 'Mở đăng ký', 0),
+    ('hanDangKy', 'Hạn đăng ký', 30),
+    ('hanNopThuyetMinh', 'Hạn nộp TM', 45),
+    ('tuNgayChamDeCuong', 'Từ ngày chấm ĐC', 46),
+    ('hanChamDeCuong', 'Hạn chấm ĐC', 65),
+    ('hanNopBaoCao', 'Hạn nộp BC hoàn thành', 150),
+    ('tuNgayChamNghiemThu', 'Từ ngày nghiệm thu', 155),
+    ('hanChamNghiemThu', 'Hạn nghiệm thu', 180),
+  ];
+
   late final TextEditingController _maCtrl;
   late final TextEditingController _tenCtrl;
   late final TextEditingController _moTaCtrl;
-  late final TextEditingController _d1;
-  late final TextEditingController _d2;
-  late final TextEditingController _d3;
-  late final TextEditingController _d4;
-  late final TextEditingController _d5;
-  late final TextEditingController _d6;
-  late final TextEditingController _d7;
-  late final TextEditingController _d8;
+  late final Map<String, TextEditingController> _dateCtrls;
   String _maKhoa = '';
 
   String _fmtDate(DateTime d) =>
@@ -287,28 +246,12 @@ class _CreateDotDialogState extends State<_CreateDotDialog> {
     _moTaCtrl = TextEditingController(
       text: 'Triển khai theo Quy chế NCKH Trường ĐH Quy Nhơn',
     );
-    _d1 = TextEditingController(text: _fmtDate(now));
-    _d2 = TextEditingController(
-      text: _fmtDate(now.add(const Duration(days: 30))),
-    );
-    _d3 = TextEditingController(
-      text: _fmtDate(now.add(const Duration(days: 45))),
-    );
-    _d4 = TextEditingController(
-      text: _fmtDate(now.add(const Duration(days: 46))),
-    );
-    _d5 = TextEditingController(
-      text: _fmtDate(now.add(const Duration(days: 65))),
-    );
-    _d6 = TextEditingController(
-      text: _fmtDate(now.add(const Duration(days: 150))),
-    );
-    _d7 = TextEditingController(
-      text: _fmtDate(now.add(const Duration(days: 155))),
-    );
-    _d8 = TextEditingController(
-      text: _fmtDate(now.add(const Duration(days: 180))),
-    );
+    _dateCtrls = {
+      for (final (key, _, days) in _milestones)
+        key: TextEditingController(
+          text: _fmtDate(now.add(Duration(days: days))),
+        ),
+    };
   }
 
   @override
@@ -316,14 +259,9 @@ class _CreateDotDialogState extends State<_CreateDotDialog> {
     _maCtrl.dispose();
     _tenCtrl.dispose();
     _moTaCtrl.dispose();
-    _d1.dispose();
-    _d2.dispose();
-    _d3.dispose();
-    _d4.dispose();
-    _d5.dispose();
-    _d6.dispose();
-    _d7.dispose();
-    _d8.dispose();
+    for (final c in _dateCtrls.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -335,14 +273,7 @@ class _CreateDotDialogState extends State<_CreateDotDialog> {
       'maKhoa': _maKhoa.isEmpty ? null : _maKhoa,
       'loaiDot': _maKhoa.isEmpty ? 'CAP_TRUONG' : 'CAP_KHOA',
       'trangThai': 'DANG_MO',
-      'ngayMoDangKy': _d1.text.trim(),
-      'hanDangKy': _d2.text.trim(),
-      'hanNopThuyetMinh': _d3.text.trim(),
-      'tuNgayChamDeCuong': _d4.text.trim(),
-      'hanChamDeCuong': _d5.text.trim(),
-      'hanNopBaoCao': _d6.text.trim(),
-      'tuNgayChamNghiemThu': _d7.text.trim(),
-      'hanChamNghiemThu': _d8.text.trim(),
+      for (final e in _dateCtrls.entries) e.key: e.value.text.trim(),
     });
     if (!mounted) return;
     if (ok) {
@@ -362,16 +293,73 @@ class _CreateDotDialogState extends State<_CreateDotDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ..._buildFields(),
-              if (widget.viewModel.error != null) ...[
-                const SizedBox(height: 6),
-                Text(
-                  widget.viewModel.error!,
-                  style: const TextStyle(
-                    color: QnuColors.crimson,
-                    fontSize: 12.5,
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _maCtrl,
+                      decoration: const InputDecoration(labelText: 'Mã đợt *'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: KhoaDropdown(
+                      khoaList: widget.viewModel.khoaList,
+                      value: _maKhoa,
+                      allLabel: 'Cấp Trường (Toàn QNU)',
+                      labelText: 'Phạm vi Khoa',
+                      onChanged: (v) => setState(() => _maKhoa = v),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _tenCtrl,
+                decoration: const InputDecoration(labelText: 'Tên đợt NCKH *'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _moTaCtrl,
+                decoration: const InputDecoration(labelText: 'Mô tả kế hoạch'),
+              ),
+              const SizedBox(height: 12),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Lịch trình 8 mốc (YYYY-MM-DD, đã điền sẵn thứ tự chuẩn):',
+                  style: QnuText.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (int i = 0; i < _milestones.length; i += 2)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _dateCtrls[_milestones[i].$1],
+                          decoration: InputDecoration(
+                            labelText: _milestones[i].$2,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _dateCtrls[_milestones[i + 1].$1],
+                          decoration: InputDecoration(
+                            labelText: _milestones[i + 1].$2,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+              if (widget.viewModel.error != null) ...[
+                const SizedBox(height: 6),
+                MessageBanner(error: widget.viewModel.error),
               ],
             ],
           ),
@@ -382,110 +370,8 @@ class _CreateDotDialogState extends State<_CreateDotDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Hủy'),
         ),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: QnuColors.navy),
-          onPressed: _submit,
-          child: const Text('Tạo & Mở đợt'),
-        ),
+        FilledButton(onPressed: _submit, child: const Text('Tạo & Mở đợt')),
       ],
-    );
-  }
-
-  List<Widget> _buildFields() => [
-    Row(
-      children: [
-        Expanded(
-          child: TextField(
-            controller: _maCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Mã đợt *',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: KhoaDropdown(
-            khoaList: widget.viewModel.khoaList,
-            value: _maKhoa,
-            allLabel: 'Cấp Trường (Toàn QNU)',
-            labelText: 'Phạm vi Khoa',
-            onChanged: (v) => setState(() => _maKhoa = v),
-          ),
-        ),
-      ],
-    ),
-    const SizedBox(height: 10),
-    TextField(
-      controller: _tenCtrl,
-      decoration: const InputDecoration(
-        labelText: 'Tên đợt NCKH *',
-        border: OutlineInputBorder(),
-        isDense: true,
-      ),
-    ),
-    const SizedBox(height: 10),
-    TextField(
-      controller: _moTaCtrl,
-      decoration: const InputDecoration(
-        labelText: 'Mô tả kế hoạch',
-        border: OutlineInputBorder(),
-        isDense: true,
-      ),
-    ),
-    const SizedBox(height: 12),
-    const Align(
-      alignment: Alignment.centerLeft,
-      child: Text(
-        'Lịch trình 8 mốc (YYYY-MM-DD, đã điền sẵn thứ tự chuẩn):',
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          color: QnuColors.navy,
-        ),
-      ),
-    ),
-    const SizedBox(height: 8),
-    _dateRow('Mở đăng ký', _d1, 'Hạn đăng ký', _d2),
-    _dateRow('Hạn nộp TM', _d3, 'Từ ngày chấm ĐC', _d4),
-    _dateRow('Hạn chấm ĐC', _d5, 'Hạn nộp BC hoàn thành', _d6),
-    _dateRow('Từ ngày nghiệm thu', _d7, 'Hạn nghiệm thu', _d8),
-  ];
-
-  Widget _dateRow(
-    String l1,
-    TextEditingController c1,
-    String l2,
-    TextEditingController c2,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: c1,
-              decoration: InputDecoration(
-                labelText: l1,
-                border: const OutlineInputBorder(),
-                isDense: true,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: TextField(
-              controller: c2,
-              decoration: InputDecoration(
-                labelText: l2,
-                border: const OutlineInputBorder(),
-                isDense: true,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

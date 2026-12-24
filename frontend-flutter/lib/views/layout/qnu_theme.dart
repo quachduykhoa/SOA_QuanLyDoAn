@@ -13,34 +13,72 @@ class QnuColors {
   static const textMuted = Color(0xFF64748B);
 }
 
-String _statusLabel(String status) => switch (status) {
-  'CHO_DUYET' => 'Chờ duyệt',
-  'DA_DUYET' => 'Đã duyệt',
-  'DANG_THUC_HIEN' => 'Đang thực hiện',
-  'CHO_NGHIEM_THU' => 'Chờ nghiệm thu',
-  'DA_NGHIEM_THU' => 'Đã nghiệm thu',
-  'TU_CHOI' => 'Từ chối',
-  'CHO_HUY' => 'Chờ hủy 24h',
-  'DA_HUY' => 'Đã hủy',
-  'DANG_MO' => 'Đang mở',
-  'CHUAN_BI' => 'Chuẩn bị',
-  'DONG' => 'Đã đóng',
-  'DE_CUONG' => 'HĐ Đề cương',
-  'BAO_VE_CHINH_THUC' => 'HĐ Nghiệm thu',
-  'CONG_KHAI' => 'Công khai',
-  'CHI_MINH_TOI' => 'Nội bộ',
-  'CHI_DINH' => 'Chỉ định',
-  'THUYET_MINH' => 'Thuyết minh',
-  'BAO_CAO_TIEN_DO' => 'BC Tiến độ',
-  'BAO_CAO_NGHIEM_THU' => 'BC Nghiệm thu',
-  'HOAT_DONG' => 'Hoạt động',
-  'BI_KHOA' => 'Bị khóa',
-  'DANG_HOC' => 'Đang học',
-  _ => status,
+class QnuText {
+  static const h2 = TextStyle(
+    color: QnuColors.navyDark,
+    fontSize: 15,
+    fontWeight: FontWeight.w800,
+  );
+  static const bold = TextStyle(
+    color: QnuColors.navyDark,
+    fontSize: 13,
+    fontWeight: FontWeight.w700,
+  );
+  static const muted = TextStyle(color: QnuColors.textMuted, fontSize: 12);
+  static const small = TextStyle(color: QnuColors.text, fontSize: 12);
+}
+
+ThemeData qnuTheme() => ThemeData(
+  useMaterial3: true,
+  colorScheme: ColorScheme.fromSeed(seedColor: QnuColors.navy),
+  scaffoldBackgroundColor: QnuColors.bg,
+  inputDecorationTheme: const InputDecorationTheme(
+    border: OutlineInputBorder(),
+    isDense: true,
+  ),
+  filledButtonTheme: FilledButtonThemeData(
+    style: FilledButton.styleFrom(backgroundColor: QnuColors.navy),
+  ),
+  tabBarTheme: const TabBarThemeData(
+    labelColor: QnuColors.navy,
+    indicatorColor: QnuColors.navy,
+  ),
+  cardTheme: CardThemeData(
+    color: Colors.white,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(10),
+      side: const BorderSide(color: QnuColors.border),
+    ),
+  ),
+);
+
+const _statusLabels = {
+  'CHO_DUYET': 'Chờ duyệt',
+  'DA_DUYET': 'Đã duyệt',
+  'DANG_THUC_HIEN': 'Đang thực hiện',
+  'CHO_NGHIEM_THU': 'Chờ nghiệm thu',
+  'DA_NGHIEM_THU': 'Đã nghiệm thu',
+  'TU_CHOI': 'Từ chối',
+  'CHO_HUY': 'Chờ hủy 24h',
+  'DA_HUY': 'Đã hủy',
+  'DANG_MO': 'Đang mở',
+  'CHUAN_BI': 'Chuẩn bị',
+  'DONG': 'Đã đóng',
+  'DE_CUONG': 'HĐ Đề cương',
+  'BAO_VE_CHINH_THUC': 'HĐ Nghiệm thu',
+  'CONG_KHAI': 'Công khai',
+  'CHI_MINH_TOI': 'Nội bộ',
+  'CHI_DINH': 'Chỉ định',
+  'THUYET_MINH': 'Thuyết minh',
+  'BAO_CAO_TIEN_DO': 'BC Tiến độ',
+  'BAO_CAO_NGHIEM_THU': 'BC Nghiệm thu',
+  'HOAT_DONG': 'Hoạt động',
+  'BI_KHOA': 'Bị khóa',
+  'DANG_HOC': 'Đang học',
 };
 
 Widget statusBadge(String status) {
-  final (Color bg, Color fg) = switch (status) {
+  final (bg, fg) = switch (status) {
     'CHO_DUYET' ||
     'CHO_HUY' ||
     'CHUAN_BI' ||
@@ -72,7 +110,7 @@ Widget statusBadge(String status) {
       borderRadius: BorderRadius.circular(20),
     ),
     child: Text(
-      _statusLabel(status),
+      _statusLabels[status] ?? status,
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../models/auth_user.dart';
 import '../../viewmodels/auth_view_model.dart';
 import '../layout/qnu_theme.dart';
 import '../widgets/common_widgets.dart';
@@ -21,13 +20,6 @@ class _TaiKhoanViewState extends State<TaiKhoanView> {
     widget.authViewModel.loadAccounts();
   }
 
-  void _openProvisionDialog() {
-    showDialog(
-      context: context,
-      builder: (_) => _CreateAccountDialog(authViewModel: widget.authViewModel),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final vm = widget.authViewModel;
@@ -37,7 +29,10 @@ class _TaiKhoanViewState extends State<TaiKhoanView> {
         maxWidth: 1120,
         title: 'QUẢN TRỊ TÀI KHOẢN (ADMIN)',
         trailing: FilledButton.icon(
-          onPressed: _openProvisionDialog,
+          onPressed: () => showDialog(
+            context: context,
+            builder: (_) => _CreateAccountDialog(authViewModel: vm),
+          ),
           icon: const Icon(Icons.person_add),
           label: const Text('Cấp tài khoản'),
           style: FilledButton.styleFrom(backgroundColor: QnuColors.crimson),
@@ -52,54 +47,50 @@ class _TaiKhoanViewState extends State<TaiKhoanView> {
                   : null,
               selectableSuccess: true,
             ),
-            _buildAccountList(vm),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAccountList(AuthViewModel vm) =>
-      switch ((vm.isLoading, vm.accounts.isEmpty)) {
-        (true, _) => const Center(
-          child: Padding(
-            padding: EdgeInsets.all(40),
-            child: CircularProgressIndicator(),
-          ),
-        ),
-        (false, true) => const Text('Chưa có tài khoản nào.'),
-        (false, false) => Column(
-          children: [for (final acc in vm.accounts) _buildAccountCard(acc, vm)],
-        ),
-      };
-
-  Widget _buildAccountCard(AccountItem acc, AuthViewModel vm) {
-    final isActive = acc.trangThai == 'HOAT_DONG';
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        title: Text(
-          '${acc.tenDangNhap} — ${acc.hoTen} (${acc.vaiTro})',
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-        subtitle: Text(
-          '${acc.email} • Khoa: ${acc.maKhoa ?? "Toàn trường"}'
-          '${acc.mustChangePassword ? " • 🔒 Chờ đổi MK lần đầu" : ""}',
-        ),
-        trailing: Wrap(
-          spacing: 6,
-          children: [
-            OutlinedButton(
-              onPressed: () => vm.resetTempPassword(acc),
-              child: const Text('Reset MK'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: isActive ? QnuColors.crimson : QnuColors.navy,
-              ),
-              onPressed: () => vm.toggleAccountStatus(acc),
-              child: Text(isActive ? 'Khóa' : 'Mở'),
-            ),
+            if (vm.isLoading)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(40),
+                  child: CircularProgressIndicator(),
+                ),
+              )
+            else if (vm.accounts.isEmpty)
+              const Text('Chưa có tài khoản nào.')
+            else
+              for (final acc in vm.accounts)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    title: Text(
+                      '${acc.tenDangNhap} — ${acc.hoTen} (${acc.vaiTro})',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      '${acc.email} • Khoa: ${acc.maKhoa ?? "Toàn trường"}'
+                      '${acc.mustChangePassword ? " • 🔒 Chờ đổi MK lần đầu" : ""}',
+                    ),
+                    trailing: Wrap(
+                      spacing: 6,
+                      children: [
+                        OutlinedButton(
+                          onPressed: () => vm.resetTempPassword(acc),
+                          child: const Text('Reset MK'),
+                        ),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: acc.trangThai == 'HOAT_DONG'
+                                ? QnuColors.crimson
+                                : QnuColors.navy,
+                          ),
+                          onPressed: () => vm.toggleAccountStatus(acc),
+                          child: Text(
+                            acc.trangThai == 'HOAT_DONG' ? 'Khóa' : 'Mở',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
           ],
         ),
       ),
@@ -154,6 +145,8 @@ class _CreateAccountDialogState extends State<_CreateAccountDialog> {
 
   @override
   Widget build(BuildContext context) {
+    String? req(String? v) =>
+        (v == null || v.trim().isEmpty) ? 'Bắt buộc' : null;
     return AlertDialog(
       title: const Text('Cấp tài khoản mới (sinh MK tạm)'),
       content: SizedBox(
@@ -164,16 +157,63 @@ class _CreateAccountDialogState extends State<_CreateAccountDialog> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                ..._buildFields(),
+                TextFormField(
+                  controller: _userCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Tên đăng nhập *',
+                  ),
+                  validator: req,
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: _nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Họ và tên *'),
+                  validator: req,
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: _emailCtrl,
+                  decoration: const InputDecoration(labelText: 'Email trường'),
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: _idCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Mã định danh (GV/SV/QL)',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                QnuDropdown<String>(
+                  value: _role,
+                  labelText: 'Vai trò',
+                  items: const {
+                    'GIANG_VIEN': 'GIANG_VIEN',
+                    'QUAN_LY': 'QUAN_LY (Toàn trường)',
+                    'SINH_VIEN': 'SINH_VIEN',
+                    'ADMIN': 'ADMIN (Quản trị IT)',
+                  },
+                  onChanged: (v) => setState(() {
+                    _role = v;
+                    if (_role == 'ADMIN' || _role == 'QUAN_LY') {
+                      _maKhoa = '';
+                    } else if (_maKhoa.isEmpty) {
+                      _maKhoa = 'CNTT';
+                    }
+                  }),
+                ),
+                if (_role == 'GIANG_VIEN' || _role == 'SINH_VIEN') ...[
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    initialValue: _maKhoa,
+                    decoration: const InputDecoration(
+                      labelText: 'Mã Khoa trực thuộc (VD: CNTT, TOAN, KTKT...)',
+                    ),
+                    onChanged: (v) => _maKhoa = v.trim().toUpperCase(),
+                  ),
+                ],
                 if (widget.authViewModel.error != null) ...[
                   const SizedBox(height: 8),
-                  Text(
-                    widget.authViewModel.error!,
-                    style: const TextStyle(
-                      color: QnuColors.crimson,
-                      fontSize: 12.5,
-                    ),
-                  ),
+                  MessageBanner(error: widget.authViewModel.error),
                 ],
               ],
             ),
@@ -185,84 +225,8 @@ class _CreateAccountDialogState extends State<_CreateAccountDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Hủy'),
         ),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: QnuColors.navy),
-          onPressed: _submit,
-          child: const Text('Cấp tài khoản'),
-        ),
+        FilledButton(onPressed: _submit, child: const Text('Cấp tài khoản')),
       ],
     );
   }
-
-  List<Widget> _buildFields() => [
-    TextFormField(
-      controller: _userCtrl,
-      decoration: const InputDecoration(
-        labelText: 'Tên đăng nhập *',
-        border: OutlineInputBorder(),
-      ),
-      validator: (v) => (v == null || v.trim().isEmpty) ? 'Bắt buộc' : null,
-    ),
-    const SizedBox(height: 8),
-    TextFormField(
-      controller: _nameCtrl,
-      decoration: const InputDecoration(
-        labelText: 'Họ và tên *',
-        border: OutlineInputBorder(),
-      ),
-      validator: (v) => (v == null || v.trim().isEmpty) ? 'Bắt buộc' : null,
-    ),
-    const SizedBox(height: 8),
-    TextFormField(
-      controller: _emailCtrl,
-      decoration: const InputDecoration(
-        labelText: 'Email trường',
-        border: OutlineInputBorder(),
-      ),
-    ),
-    const SizedBox(height: 8),
-    TextFormField(
-      controller: _idCtrl,
-      decoration: const InputDecoration(
-        labelText: 'Mã định danh (GV/SV/QL)',
-        border: OutlineInputBorder(),
-      ),
-    ),
-    const SizedBox(height: 8),
-    DropdownButtonFormField<String>(
-      initialValue: _role,
-      decoration: const InputDecoration(
-        labelText: 'Vai trò',
-        border: OutlineInputBorder(),
-      ),
-      items: const [
-        DropdownMenuItem(value: 'GIANG_VIEN', child: Text('GIANG_VIEN')),
-        DropdownMenuItem(
-          value: 'QUAN_LY',
-          child: Text('QUAN_LY (Toàn trường)'),
-        ),
-        DropdownMenuItem(value: 'SINH_VIEN', child: Text('SINH_VIEN')),
-        DropdownMenuItem(value: 'ADMIN', child: Text('ADMIN (Quản trị IT)')),
-      ],
-      onChanged: (v) => setState(() {
-        _role = v ?? 'GIANG_VIEN';
-        if (_role == 'ADMIN' || _role == 'QUAN_LY') {
-          _maKhoa = '';
-        } else if (_maKhoa.isEmpty) {
-          _maKhoa = 'CNTT';
-        }
-      }),
-    ),
-    if (_role == 'GIANG_VIEN' || _role == 'SINH_VIEN') ...[
-      const SizedBox(height: 8),
-      TextFormField(
-        initialValue: _maKhoa,
-        decoration: const InputDecoration(
-          labelText: 'Mã Khoa trực thuộc (VD: CNTT, TOAN, KTKT...)',
-          border: OutlineInputBorder(),
-        ),
-        onChanged: (v) => _maKhoa = v.trim().toUpperCase(),
-      ),
-    ],
-  ];
 }

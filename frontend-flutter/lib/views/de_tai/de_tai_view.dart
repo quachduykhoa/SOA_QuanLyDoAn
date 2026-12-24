@@ -30,6 +30,15 @@ class DeTaiView extends StatefulWidget {
 }
 
 class _DeTaiViewState extends State<DeTaiView> {
+  static const _stages = {
+    '': 'Tất cả giai đoạn',
+    'CHO_DUYET': '1. Chờ duyệt ĐC',
+    'DA_DUYET': '2. Đã duyệt',
+    'DANG_THUC_HIEN': '3. Đang thực hiện',
+    'CHO_NGHIEM_THU': '4. Chờ nghiệm thu',
+    'DA_NGHIEM_THU': '5. Đã nghiệm thu',
+  };
+
   final _searchCtrl = TextEditingController();
 
   @override
@@ -46,20 +55,10 @@ class _DeTaiViewState extends State<DeTaiView> {
     super.dispose();
   }
 
-  void _openCreateDialog() => showCreateDeTaiDialog(
-    context: context,
-    viewModel: widget.viewModel,
-    authViewModel: widget.authViewModel,
-  );
-
-  Future<void> _openTopicControlDialog(DeTai dt) => showTopicControlDialog(
-    context: context,
-    dt: dt,
-    viewModel: widget.viewModel,
-    authViewModel: widget.authViewModel,
-    nghiepVuViewModel: widget.nghiepVuViewModel,
-    onNavigateTab: widget.onNavigateTab,
-  );
+  void _runSearch(DeTaiViewModel vm, {int page = 0}) {
+    vm.searchText = _searchCtrl.text;
+    vm.searchDeTai(page: page);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -74,75 +73,66 @@ class _DeTaiViewState extends State<DeTaiView> {
         title: 'DANH MỤC ĐỀ TÀI - DỰ ÁN - SÁNG KIẾN',
         trailing: (user != null && !user.isAdmin)
             ? FilledButton.icon(
-                onPressed: _openCreateDialog,
-                icon: const Icon(Icons.add),
-                label: const Text('Đề xuất đề tài mới'),
                 style: FilledButton.styleFrom(
                   backgroundColor: QnuColors.crimson,
                 ),
+                onPressed: () => showCreateDeTaiDialog(
+                  context: context,
+                  viewModel: vm,
+                  authViewModel: widget.authViewModel,
+                ),
+                icon: const Icon(Icons.add),
+                label: const Text('Đề xuất đề tài mới'),
               )
             : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (vm.activeDot != null) _buildActiveDotBanner(vm.activeDot!),
+            if (vm.activeDot != null)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FBFF),
+                  borderRadius: BorderRadius.circular(8),
+                  border: const Border(
+                    left: BorderSide(color: QnuColors.navy, width: 4),
+                  ),
+                ),
+                child: Text(
+                  '📅 ${vm.activeDot!.maDot} — ${vm.activeDot!.tenDot} (${vm.activeDot!.tenGiaiDoanHienTai})',
+                  style: QnuText.bold,
+                ),
+              ),
             MessageBanner(error: vm.error, success: vm.successMsg),
-            if (!vm.isSemanticMode) _buildStageChips(vm),
+            if (!vm.isSemanticMode)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final e in _stages.entries)
+                      ChoiceChip(
+                        label: Text(
+                          e.value,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        selected: vm.filterStatus == e.key,
+                        onSelected: (_) {
+                          vm.filterStatus = e.key;
+                          vm.searchDeTai(page: 0);
+                        },
+                      ),
+                  ],
+                ),
+              ),
             _buildFilterBar(vm, user),
             const SizedBox(height: 12),
             _buildContent(vm, user),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildActiveDotBanner(DotNghienCuu dot) {
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FBFF),
-        borderRadius: BorderRadius.circular(8),
-        border: const Border(left: BorderSide(color: QnuColors.navy, width: 4)),
-      ),
-      child: Text(
-        '📅 ${dot.maDot} — ${dot.tenDot} (${dot.tenGiaiDoanHienTai})',
-        style: const TextStyle(
-          color: QnuColors.navyDark,
-          fontWeight: FontWeight.w600,
-          fontSize: 13,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStageChips(DeTaiViewModel vm) {
-    const stages = [
-      ('', 'Tất cả giai đoạn'),
-      ('CHO_DUYET', '1. Chờ duyệt ĐC'),
-      ('DA_DUYET', '2. Đã duyệt'),
-      ('DANG_THUC_HIEN', '3. Đang thực hiện'),
-      ('CHO_NGHIEM_THU', '4. Chờ nghiệm thu'),
-      ('DA_NGHIEM_THU', '5. Đã nghiệm thu'),
-    ];
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 6,
-        children: [
-          for (final (code, label) in stages)
-            ChoiceChip(
-              label: Text(label, style: const TextStyle(fontSize: 12)),
-              selected: vm.filterStatus == code,
-              onSelected: (_) {
-                vm.filterStatus = code;
-                vm.searchDeTai(page: 0);
-              },
-            ),
-        ],
       ),
     );
   }
@@ -161,8 +151,7 @@ class _DeTaiViewState extends State<DeTaiView> {
               selected: !vm.isSemanticMode,
               onSelected: (_) {
                 vm.isSemanticMode = false;
-                vm.searchText = _searchCtrl.text;
-                vm.searchDeTai(page: 0);
+                _runSearch(vm);
               },
             ),
             if (user != null)
@@ -171,8 +160,7 @@ class _DeTaiViewState extends State<DeTaiView> {
                 selected: vm.isSemanticMode,
                 onSelected: (_) {
                   vm.isSemanticMode = true;
-                  vm.searchText = _searchCtrl.text;
-                  vm.searchDeTai(page: 0);
+                  _runSearch(vm);
                 },
               ),
             SizedBox(
@@ -181,13 +169,8 @@ class _DeTaiViewState extends State<DeTaiView> {
                 controller: _searchCtrl,
                 decoration: const InputDecoration(
                   hintText: 'Mã, tên đề tài, GVHD...',
-                  border: OutlineInputBorder(),
-                  isDense: true,
                 ),
-                onSubmitted: (v) {
-                  vm.searchText = v;
-                  vm.searchDeTai(page: 0);
-                },
+                onSubmitted: (_) => _runSearch(vm),
               ),
             ),
             if (!vm.isSemanticMode && vm.khoaList.isNotEmpty)
@@ -203,53 +186,24 @@ class _DeTaiViewState extends State<DeTaiView> {
                   },
                 ),
               ),
-            if (!vm.isSemanticMode) _buildStatusDropdown(vm),
+            if (!vm.isSemanticMode)
+              SizedBox(
+                width: 190,
+                child: QnuDropdown<String>(
+                  value: vm.filterStatus,
+                  items: _stages,
+                  onChanged: (v) {
+                    vm.filterStatus = v;
+                    vm.searchDeTai(page: 0);
+                  },
+                ),
+              ),
             FilledButton(
-              onPressed: () {
-                vm.searchText = _searchCtrl.text;
-                vm.searchDeTai(page: 0);
-              },
-              style: FilledButton.styleFrom(backgroundColor: QnuColors.navy),
+              onPressed: () => _runSearch(vm),
               child: const Text('Tìm kiếm'),
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildStatusDropdown(DeTaiViewModel vm) {
-    return SizedBox(
-      width: 170,
-      child: DropdownButtonFormField<String>(
-        key: ValueKey(vm.filterStatus),
-        initialValue: vm.filterStatus,
-        isExpanded: true,
-        decoration: const InputDecoration(
-          border: OutlineInputBorder(),
-          isDense: true,
-        ),
-        items: const [
-          DropdownMenuItem(value: '', child: Text('-- Trạng thái --')),
-          DropdownMenuItem(value: 'CHO_DUYET', child: Text('Chờ duyệt')),
-          DropdownMenuItem(value: 'DA_DUYET', child: Text('Đã duyệt')),
-          DropdownMenuItem(
-            value: 'DANG_THUC_HIEN',
-            child: Text('Đang thực hiện'),
-          ),
-          DropdownMenuItem(
-            value: 'CHO_NGHIEM_THU',
-            child: Text('Chờ nghiệm thu'),
-          ),
-          DropdownMenuItem(
-            value: 'DA_NGHIEM_THU',
-            child: Text('Đã nghiệm thu'),
-          ),
-        ],
-        onChanged: (v) {
-          vm.filterStatus = v ?? '';
-          vm.searchDeTai(page: 0);
-        },
       ),
     );
   }
@@ -269,7 +223,7 @@ class _DeTaiViewState extends State<DeTaiView> {
             child: Text('Không có đề tài nào phù hợp.'),
           ),
         ),
-        (false, false, false) => _buildDeTaiList(vm, user),
+        (false, false, false) => _buildDeTaiTable(vm, user),
       };
 
   Widget _buildSemanticList(List<SemanticSearchItem> items) {
@@ -306,14 +260,14 @@ class _DeTaiViewState extends State<DeTaiView> {
     );
   }
 
-  Widget _buildDeTaiList(DeTaiViewModel vm, AuthUser? user) {
+  Widget _buildDeTaiTable(DeTaiViewModel vm, AuthUser? user) {
     return Column(
       children: [
         Align(
           alignment: Alignment.centerLeft,
           child: Text(
             'Hiển thị ${vm.deTaiList.length} / ${vm.totalElements} đề tài (Trang ${vm.currentPage + 1}/${vm.totalPages})',
-            style: const TextStyle(fontSize: 12, color: QnuColors.textMuted),
+            style: QnuText.muted,
           ),
         ),
         const SizedBox(height: 8),
@@ -336,157 +290,137 @@ class _DeTaiViewState extends State<DeTaiView> {
             'Trạng Thái',
             'Thao Tác',
           ],
-          rows: [for (final dt in vm.deTaiList) _buildRow(dt, vm, user)],
+          cellRows: [for (final dt in vm.deTaiList) _topicCells(dt, vm, user)],
         ),
         const SizedBox(height: 12),
-        _buildPagination(vm),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            OutlinedButton(
+              onPressed: vm.currentPage > 0
+                  ? () => vm.searchDeTai(page: vm.currentPage - 1)
+                  : null,
+              child: const Text('← Trang trước'),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Text('Trang ${vm.currentPage + 1} / ${vm.totalPages}'),
+            ),
+            OutlinedButton(
+              onPressed: vm.currentPage + 1 < vm.totalPages
+                  ? () => vm.searchDeTai(page: vm.currentPage + 1)
+                  : null,
+              child: const Text('Trang sau →'),
+            ),
+          ],
+        ),
       ],
     );
   }
 
-  TableRow _buildRow(DeTai dt, DeTaiViewModel vm, AuthUser? user) {
-    return TableRow(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                dt.maDeTai,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: QnuColors.navyDark,
-                  fontSize: 13,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                dt.maKhoa,
-                style: const TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  color: QnuColors.navy,
-                ),
-              ),
-              if (dt.maDot != null)
-                Text(
-                  dt.maDot!,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: QnuColors.textMuted,
-                  ),
-                ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                dt.tenDeTai,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13.5,
-                  color: QnuColors.text,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '${dt.linhVuc} • ${dt.moTa}',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: QnuColors.textMuted,
-                ),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                dt.tenGvhd,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              Text(
-                '${dt.maGvhd}${dt.khoaGvhd != null ? " • ${dt.khoaGvhd}" : ""}',
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: QnuColors.textMuted,
-                ),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Sĩ số: ${dt.soLuongHienTai}/${dt.soLuongToiDa}',
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  color: QnuColors.textMuted,
-                ),
-              ),
-              const SizedBox(height: 4),
-              for (final tv in dt.thanhVienList)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 3),
-                  child: Text(
-                    '• ${tv.hoTen} (${tv.maSv}${tv.lop != null ? " · ${tv.lop}" : ""}${tv.khoa != null ? " · ${tv.khoa}" : ""})',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      color: Color(0xFF334155),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: statusBadge(dt.trangThai),
-        ),
-        _buildRowActions(dt, vm, user),
-      ],
-    );
-  }
-
-  Widget _buildRowActions(DeTai dt, DeTaiViewModel vm, AuthUser? user) {
+  List<Widget> _topicCells(DeTai dt, DeTaiViewModel vm, AuthUser? user) {
     final canJoin =
         user != null &&
         user.isStudent &&
         dt.soLuongHienTai < dt.soLuongToiDa &&
         dt.trangThai == 'CHO_DUYET';
-    return Padding(
-      padding: const EdgeInsets.all(12),
-      child: Wrap(
+    return [
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(dt.maDeTai, style: QnuText.bold),
+          const SizedBox(height: 2),
+          Text(
+            dt.maKhoa,
+            style: const TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: QnuColors.navy,
+            ),
+          ),
+          if (dt.maDot != null)
+            Text(
+              dt.maDot!,
+              style: const TextStyle(fontSize: 10, color: QnuColors.textMuted),
+            ),
+        ],
+      ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            dt.tenDeTai,
+            style: const TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 13.5,
+              color: QnuColors.text,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '${dt.linhVuc} • ${dt.moTa}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: QnuText.muted,
+          ),
+        ],
+      ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            dt.tenGvhd,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          Text(
+            '${dt.maGvhd}${dt.khoaGvhd != null ? " • ${dt.khoaGvhd}" : ""}',
+            style: const TextStyle(fontSize: 11, color: QnuColors.textMuted),
+          ),
+        ],
+      ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Sĩ số: ${dt.soLuongHienTai}/${dt.soLuongToiDa}',
+            style: const TextStyle(fontSize: 11.5, color: QnuColors.textMuted),
+          ),
+          const SizedBox(height: 4),
+          for (final tv in dt.thanhVienList)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 3),
+              child: Text(
+                '• ${tv.hoTen} (${tv.maSv}${tv.lop != null ? " · ${tv.lop}" : ""}${tv.khoa != null ? " · ${tv.khoa}" : ""})',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: Color(0xFF334155),
+                ),
+              ),
+            ),
+        ],
+      ),
+      statusBadge(dt.trangThai),
+      Wrap(
         spacing: 6,
         runSpacing: 6,
         children: [
           if (user != null && !user.isAdmin)
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: QnuColors.navy,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
                   vertical: 6,
                 ),
                 minimumSize: Size.zero,
               ),
-              onPressed: () => _openTopicControlDialog(dt),
+              onPressed: () => showTopicControlDialog(
+                context: context,
+                dt: dt,
+                viewModel: vm,
+                authViewModel: widget.authViewModel,
+                nghiepVuViewModel: widget.nghiepVuViewModel,
+                onNavigateTab: widget.onNavigateTab,
+              ),
               child: Text(
                 dt.dangKyChoDuyetList.isNotEmpty
                     ? 'Điều hành (${dt.dangKyChoDuyetList.length})'
@@ -508,30 +442,6 @@ class _DeTaiViewState extends State<DeTaiView> {
             ),
         ],
       ),
-    );
-  }
-
-  Widget _buildPagination(DeTaiViewModel vm) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        OutlinedButton(
-          onPressed: vm.currentPage > 0
-              ? () => vm.searchDeTai(page: vm.currentPage - 1)
-              : null,
-          child: const Text('← Trang trước'),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Text('Trang ${vm.currentPage + 1} / ${vm.totalPages}'),
-        ),
-        OutlinedButton(
-          onPressed: vm.currentPage + 1 < vm.totalPages
-              ? () => vm.searchDeTai(page: vm.currentPage + 1)
-              : null,
-          child: const Text('Trang sau →'),
-        ),
-      ],
-    );
+    ];
   }
 }

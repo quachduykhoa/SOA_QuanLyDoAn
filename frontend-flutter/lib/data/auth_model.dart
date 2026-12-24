@@ -28,18 +28,15 @@ class AuthModel {
     return user;
   }
 
-  Future<TotpSetupData> setup2fa() async {
-    final data = await client.post('/auth/2fa/setup');
-    return TotpSetupData.fromJson(data as Map<String, dynamic>);
-  }
+  Future<TotpSetupData> setup2fa() async => TotpSetupData.fromJson(
+    await client.post('/auth/2fa/setup') as Map<String, dynamic>,
+  );
 
-  Future<void> enable2fa(String code) async {
-    await client.post('/auth/2fa/enable', {'code': code});
-  }
+  Future<void> enable2fa(String code) async =>
+      client.post('/auth/2fa/enable', {'code': code});
 
-  Future<void> disable2fa(String matKhau, String code) async {
-    await client.post('/auth/2fa/disable', {'matKhau': matKhau, 'code': code});
-  }
+  Future<void> disable2fa(String matKhau, String code) async =>
+      client.post('/auth/2fa/disable', {'matKhau': matKhau, 'code': code});
 
   Future<AuthUser> register({
     required String tenDangNhap,
@@ -60,12 +57,11 @@ class AuthModel {
     return user;
   }
 
-  Future<void> doiMatKhau(String matKhauCu, String matKhauMoi) async {
-    await client.post('/auth/doi-mat-khau', {
-      'matKhauCu': matKhauCu,
-      'matKhauMoi': matKhauMoi,
-    });
-  }
+  Future<void> doiMatKhau(String matKhauCu, String matKhauMoi) async =>
+      client.post('/auth/doi-mat-khau', {
+        'matKhauCu': matKhauCu,
+        'matKhauMoi': matKhauMoi,
+      });
 
   Future<void> logout() async {
     try {
@@ -76,27 +72,14 @@ class AuthModel {
     }
   }
 
-  Future<List<ThongBao>> getThongBao(String maNguoiNhan) async {
-    final data = await client.get('/thong-bao/$maNguoiNhan');
-    if (data is! List) return [];
-    return data
-        .whereType<Map<String, dynamic>>()
-        .map(ThongBao.fromJson)
-        .toList();
-  }
+  Future<List<ThongBao>> getThongBao(String maNguoiNhan) =>
+      client.getList('/thong-bao/$maNguoiNhan', ThongBao.fromJson);
 
-  Future<void> danhDauDaDoc(int id) async {
-    await client.put('/thong-bao/$id/da-doc');
-  }
+  Future<void> danhDauDaDoc(int id) async =>
+      client.put('/thong-bao/$id/da-doc');
 
-  Future<List<AccountItem>> getAccounts() async {
-    final data = await client.get('/auth/accounts');
-    if (data is! List) return [];
-    return data
-        .whereType<Map<String, dynamic>>()
-        .map(AccountItem.fromJson)
-        .toList();
-  }
+  Future<List<AccountItem>> getAccounts() =>
+      client.getList('/auth/accounts', AccountItem.fromJson);
 
   Future<({AccountItem account, String tempPassword})> provisionAccount(
     Map<String, dynamic> payload,
@@ -116,7 +99,6 @@ class AuthModel {
     return (data['temporaryPassword'] ?? '').toString();
   }
 
-  Future<void> updateAccountStatus(int id, String trangThai) async {
-    await client.put('/auth/accounts/$id/status', {'trangThai': trangThai});
-  }
+  Future<void> updateAccountStatus(int id, String trangThai) async =>
+      client.put('/auth/accounts/$id/status', {'trangThai': trangThai});
 }

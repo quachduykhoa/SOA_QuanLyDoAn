@@ -14,14 +14,11 @@ void main() {
   final apiClient = ApiClient();
   final authViewModel = AuthViewModel(AuthModel(apiClient));
   apiClient.onUnauthorized = authViewModel.forceLogout;
-  final deTaiViewModel = DeTaiViewModel(DeTaiModel(apiClient));
-  final nghiepVuViewModel = NghiepVuViewModel(NghiepVuModel(apiClient));
-
   runApp(
     QnuNckhApp(
       authViewModel: authViewModel,
-      deTaiViewModel: deTaiViewModel,
-      nghiepVuViewModel: nghiepVuViewModel,
+      deTaiViewModel: DeTaiViewModel(DeTaiModel(apiClient)),
+      nghiepVuViewModel: NghiepVuViewModel(NghiepVuModel(apiClient)),
     ),
   );
 }
@@ -43,11 +40,7 @@ class QnuNckhApp extends StatelessWidget {
     return MaterialApp(
       title: 'Cơ sở dữ liệu KHCN — Trường Đại học Quy Nhơn',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: QnuColors.navy),
-        scaffoldBackgroundColor: QnuColors.bg,
-      ),
+      theme: qnuTheme(),
       home: QnuShell(
         authViewModel: authViewModel,
         deTaiViewModel: deTaiViewModel,

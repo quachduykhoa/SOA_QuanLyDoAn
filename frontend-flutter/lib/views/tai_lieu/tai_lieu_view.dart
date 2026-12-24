@@ -27,6 +27,13 @@ class TaiLieuView extends StatefulWidget {
 }
 
 class _TaiLieuViewState extends State<TaiLieuView> {
+  static const _loaiItems = {
+    '': 'Tất cả loại',
+    'THUYET_MINH': 'Bản Thuyết minh',
+    'BAO_CAO_TIEN_DO': 'Báo cáo tiến độ',
+    'BAO_CAO_NGHIEM_THU': 'Báo cáo nghiệm thu',
+  };
+
   final _searchCtrl = TextEditingController();
   final _maDeTaiFilterCtrl = TextEditingController();
   String _loaiFilter = '';
@@ -47,28 +54,11 @@ class _TaiLieuViewState extends State<TaiLieuView> {
     super.dispose();
   }
 
-  void _applyFilter() {
-    widget.viewModel.loadTaiLieu(
-      maDeTai: _maDeTaiFilterCtrl.text.trim().toUpperCase(),
-      q: _searchCtrl.text.trim(),
-      loaiTaiLieu: _loaiFilter,
-    );
-  }
-
-  void _openUploadDialog() {
-    showDialog(
-      context: context,
-      builder: (_) => _UploadFileDialog(
-        viewModel: widget.viewModel,
-        initialMaDeTai: _maDeTaiFilterCtrl.text.trim().isNotEmpty
-            ? _maDeTaiFilterCtrl.text.trim().toUpperCase()
-            : 'DT01',
-        filterMaDeTai: _maDeTaiFilterCtrl.text.trim().toUpperCase(),
-        filterQ: _searchCtrl.text.trim(),
-        filterLoai: _loaiFilter,
-      ),
-    );
-  }
+  void _applyFilter() => widget.viewModel.loadTaiLieu(
+    maDeTai: _maDeTaiFilterCtrl.text.trim().toUpperCase(),
+    q: _searchCtrl.text.trim(),
+    loaiTaiLieu: _loaiFilter,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -86,7 +76,18 @@ class _TaiLieuViewState extends State<TaiLieuView> {
                 style: FilledButton.styleFrom(
                   backgroundColor: QnuColors.crimson,
                 ),
-                onPressed: _openUploadDialog,
+                onPressed: () => showDialog(
+                  context: context,
+                  builder: (_) => _UploadFileDialog(
+                    viewModel: vm,
+                    initialMaDeTai: _maDeTaiFilterCtrl.text.trim().isNotEmpty
+                        ? _maDeTaiFilterCtrl.text.trim().toUpperCase()
+                        : 'DT01',
+                    filterMaDeTai: _maDeTaiFilterCtrl.text.trim().toUpperCase(),
+                    filterQ: _searchCtrl.text.trim(),
+                    filterLoai: _loaiFilter,
+                  ),
+                ),
                 icon: const Icon(Icons.upload_file),
                 label: const Text('Nộp tài liệu mới'),
               )
@@ -94,7 +95,27 @@ class _TaiLieuViewState extends State<TaiLieuView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildTabChips(vm, isLoggedIn),
+            Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('📄 Biểu mẫu chuẩn QNU (5 tệp gốc)'),
+                  selected: _activeTab == 0,
+                  onSelected: (_) => setState(() => _activeTab = 0),
+                ),
+                if (isLoggedIn)
+                  ChoiceChip(
+                    label: Text(
+                      '🗂 Hồ sơ Tài liệu Đề tài (${vm.taiLieuList.length})',
+                    ),
+                    selected: _activeTab == 1,
+                    onSelected: (_) {
+                      setState(() => _activeTab = 1);
+                      if (vm.taiLieuList.isEmpty) _applyFilter();
+                    },
+                  ),
+              ],
+            ),
             const SizedBox(height: 12),
             MessageBanner(error: vm.error, success: vm.successMsg),
             if (_activeTab == 0 || !isLoggedIn)
@@ -104,28 +125,6 @@ class _TaiLieuViewState extends State<TaiLieuView> {
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildTabChips(NghiepVuViewModel vm, bool isLoggedIn) {
-    return Wrap(
-      spacing: 8,
-      children: [
-        ChoiceChip(
-          label: const Text('📄 Biểu mẫu chuẩn QNU (5 tệp gốc)'),
-          selected: _activeTab == 0,
-          onSelected: (_) => setState(() => _activeTab = 0),
-        ),
-        if (isLoggedIn)
-          ChoiceChip(
-            label: Text('🗂 Hồ sơ Tài liệu Đề tài (${vm.taiLieuList.length})'),
-            selected: _activeTab == 1,
-            onSelected: (_) {
-              setState(() => _activeTab = 1);
-              if (vm.taiLieuList.isEmpty) _applyFilter();
-            },
-          ),
-      ],
     );
   }
 
@@ -146,76 +145,15 @@ class _TaiLieuViewState extends State<TaiLieuView> {
           ),
           child: const Text(
             'Toàn bộ 5 tệp bên dưới là văn bản Quy chế & Biểu mẫu Word (.docx) / PDF gốc tải trực tiếp từ Cổng Phòng KHCN & ĐMST Trường Đại học Quy Nhơn (pkhcn-dmst.qnu.edu.vn).',
-            style: TextStyle(
-              color: QnuColors.navyDark,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
+            style: QnuText.bold,
           ),
         ),
-        for (final t in qnuTemplates) _buildTemplateCard(t, vm),
+        for (final t in qnuTemplates)
+          TemplateTile(
+            template: t,
+            onDownload: () => vm.downloadBieuMauQnu(t.maMau, t.filename),
+          ),
       ],
-    );
-  }
-
-  Widget _buildTemplateCard(QnuTemplate t, NghiepVuViewModel vm) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: [
-            Container(
-              width: 48,
-              height: 44,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: t.color,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                t.ext,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 12,
-                ),
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    t.title,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14.5,
-                      color: QnuColors.navyDark,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    t.description,
-                    style: const TextStyle(
-                      color: QnuColors.textMuted,
-                      fontSize: 12.5,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: QnuColors.navy),
-              onPressed: () => vm.downloadBieuMauQnu(t.maMau, t.filename),
-              icon: const Icon(Icons.download_rounded, size: 18),
-              label: const Text('Tải về'),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -223,7 +161,56 @@ class _TaiLieuViewState extends State<TaiLieuView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildFilterBar(),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SizedBox(
+                  width: 150,
+                  child: TextField(
+                    controller: _maDeTaiFilterCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Mã đề tài',
+                      hintText: 'VD: DT01',
+                    ),
+                    onSubmitted: (_) => _applyFilter(),
+                  ),
+                ),
+                SizedBox(
+                  width: 210,
+                  child: QnuDropdown<String>(
+                    value: _loaiFilter,
+                    labelText: 'Loại tài liệu',
+                    items: _loaiItems,
+                    onChanged: (v) {
+                      setState(() => _loaiFilter = v);
+                      _applyFilter();
+                    },
+                  ),
+                ),
+                SizedBox(
+                  width: 260,
+                  child: TextField(
+                    controller: _searchCtrl,
+                    decoration: const InputDecoration(
+                      hintText: 'Tìm theo tên file...',
+                    ),
+                    onSubmitted: (_) => _applyFilter(),
+                  ),
+                ),
+                FilledButton.icon(
+                  onPressed: _applyFilter,
+                  icon: const Icon(Icons.search, size: 18),
+                  label: const Text('Lọc tài liệu'),
+                ),
+              ],
+            ),
+          ),
+        ),
         const SizedBox(height: 12),
         if (vm.isLoading)
           const Center(
@@ -244,189 +231,62 @@ class _TaiLieuViewState extends State<TaiLieuView> {
             ),
           )
         else
-          _buildDocsTable(vm),
-      ],
-    );
-  }
-
-  Widget _buildFilterBar() {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            SizedBox(
-              width: 150,
-              child: TextField(
-                controller: _maDeTaiFilterCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Mã đề tài',
-                  hintText: 'VD: DT01',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                onSubmitted: (_) => _applyFilter(),
-              ),
-            ),
-            SizedBox(
-              width: 210,
-              child: DropdownButtonFormField<String>(
-                initialValue: _loaiFilter,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Loại tài liệu',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                items: const [
-                  DropdownMenuItem(value: '', child: Text('Tất cả loại')),
-                  DropdownMenuItem(
-                    value: 'THUYET_MINH',
-                    child: Text('Bản Thuyết minh'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'BAO_CAO_TIEN_DO',
-                    child: Text('Báo cáo tiến độ'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'BAO_CAO_NGHIEM_THU',
-                    child: Text('Báo cáo nghiệm thu'),
-                  ),
-                ],
-                onChanged: (v) {
-                  setState(() => _loaiFilter = v ?? '');
-                  _applyFilter();
-                },
-              ),
-            ),
-            SizedBox(
-              width: 260,
-              child: TextField(
-                controller: _searchCtrl,
-                decoration: const InputDecoration(
-                  hintText: 'Tìm theo tên file...',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                onSubmitted: (_) => _applyFilter(),
-              ),
-            ),
-            FilledButton.icon(
-              onPressed: _applyFilter,
-              style: FilledButton.styleFrom(backgroundColor: QnuColors.navy),
-              icon: const Icon(Icons.search, size: 18),
-              label: const Text('Lọc tài liệu'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDocsTable(NghiepVuViewModel vm) {
-    return DataTableBox(
-      minWidth: 1020,
-      columnWidths: const {
-        0: FixedColumnWidth(105),
-        1: FlexColumnWidth(2.6),
-        2: FixedColumnWidth(145),
-        3: FixedColumnWidth(115),
-        4: FixedColumnWidth(95),
-        5: FixedColumnWidth(110),
-        6: FixedColumnWidth(170),
-      },
-      headers: const [
-        'Mã Đề tài',
-        'Tên tệp tài liệu',
-        'Loại hồ sơ',
-        'Người nộp',
-        'Dung lượng',
-        'Quyền xem',
-        'Thao tác',
-      ],
-      rows: [for (final tl in vm.taiLieuList) _buildDocRow(tl, vm)],
-    );
-  }
-
-  TableRow _buildDocRow(TaiLieu tl, NghiepVuViewModel vm) {
-    final isPdf = tl.tenFile.toLowerCase().endsWith('.pdf');
-    return TableRow(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Text(
-            tl.maDeTai,
-            style: const TextStyle(
-              fontWeight: FontWeight.w800,
-              color: QnuColors.navyDark,
-              fontSize: 13,
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              Icon(
-                isPdf
-                    ? Icons.picture_as_pdf_outlined
-                    : Icons.description_outlined,
-                color: isPdf ? const Color(0xFFDC2626) : QnuColors.navy,
-                size: 18,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  tl.tenFile,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
+          DataTableBox(
+            minWidth: 1020,
+            columnWidths: const {
+              0: FixedColumnWidth(105),
+              1: FlexColumnWidth(2.6),
+              2: FixedColumnWidth(145),
+              3: FixedColumnWidth(115),
+              4: FixedColumnWidth(95),
+              5: FixedColumnWidth(110),
+              6: FixedColumnWidth(170),
+            },
+            headers: const [
+              'Mã Đề tài',
+              'Tên tệp tài liệu',
+              'Loại hồ sơ',
+              'Người nộp',
+              'Dung lượng',
+              'Quyền xem',
+              'Thao tác',
             ],
+            cellRows: [for (final tl in vm.taiLieuList) _docCells(tl, vm)],
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: statusBadge(tl.loaiTaiLieu),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Text(
-            tl.nguoiUpload,
-            style: const TextStyle(fontSize: 12.5, color: QnuColors.textMuted),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Text(
-            _formatFileSize(tl.kichThuoc),
-            style: const TextStyle(fontSize: 12.5),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: statusBadge(tl.cheDoXem),
-        ),
-        _buildDocActions(tl, vm),
       ],
     );
   }
 
-  Widget _buildDocActions(TaiLieu tl, NghiepVuViewModel vm) {
-    return Padding(
-      padding: const EdgeInsets.all(10),
-      child: Wrap(
+  List<Widget> _docCells(TaiLieu tl, NghiepVuViewModel vm) {
+    final isPdf = tl.tenFile.toLowerCase().endsWith('.pdf');
+    return [
+      Text(tl.maDeTai, style: QnuText.bold),
+      Row(
+        children: [
+          Icon(
+            isPdf ? Icons.picture_as_pdf_outlined : Icons.description_outlined,
+            color: isPdf ? const Color(0xFFDC2626) : QnuColors.navy,
+            size: 18,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              tl.tenFile,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            ),
+          ),
+        ],
+      ),
+      statusBadge(tl.loaiTaiLieu),
+      Text(tl.nguoiUpload, style: QnuText.muted),
+      Text(_formatFileSize(tl.kichThuoc), style: QnuText.small),
+      statusBadge(tl.cheDoXem),
+      Wrap(
         spacing: 6,
         runSpacing: 4,
         children: [
           FilledButton.icon(
             style: FilledButton.styleFrom(
-              backgroundColor: QnuColors.navy,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               minimumSize: Size.zero,
             ),
@@ -452,16 +312,13 @@ class _TaiLieuViewState extends State<TaiLieuView> {
             ),
         ],
       ),
-    );
+    ];
   }
 }
 
 class _UploadFileDialog extends StatefulWidget {
   final NghiepVuViewModel viewModel;
-  final String initialMaDeTai;
-  final String filterMaDeTai;
-  final String filterQ;
-  final String filterLoai;
+  final String initialMaDeTai, filterMaDeTai, filterQ, filterLoai;
 
   const _UploadFileDialog({
     required this.viewModel,
@@ -557,56 +414,29 @@ class _UploadFileDialogState extends State<_UploadFileDialog> {
                 controller: _maCtrl,
                 decoration: const InputDecoration(
                   labelText: 'Mã đề tài * (VD: DT01)',
-                  border: OutlineInputBorder(),
-                  isDense: true,
                 ),
               ),
               const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                initialValue: _loaiTaiLieu,
-                decoration: const InputDecoration(
-                  labelText: 'Loại tài liệu *',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                items: const [
-                  DropdownMenuItem(
-                    value: 'THUYET_MINH',
-                    child: Text('Bản Thuyết minh đề tài (THUYET_MINH)'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'BAO_CAO_TIEN_DO',
-                    child: Text('Báo cáo tiến độ (BAO_CAO_TIEN_DO)'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'BAO_CAO_NGHIEM_THU',
-                    child: Text(
+              QnuDropdown<String>(
+                value: _loaiTaiLieu,
+                labelText: 'Loại tài liệu *',
+                items: const {
+                  'THUYET_MINH': 'Bản Thuyết minh đề tài (THUYET_MINH)',
+                  'BAO_CAO_TIEN_DO': 'Báo cáo tiến độ (BAO_CAO_TIEN_DO)',
+                  'BAO_CAO_NGHIEM_THU':
                       'Báo cáo tổng kết / Nghiệm thu (BAO_CAO_NGHIEM_THU)',
-                    ),
-                  ),
-                ],
-                onChanged: (v) =>
-                    setState(() => _loaiTaiLieu = v ?? 'THUYET_MINH'),
+                },
+                onChanged: (v) => setState(() => _loaiTaiLieu = v),
               ),
               const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                initialValue: _cheDoXem,
-                decoration: const InputDecoration(
-                  labelText: 'Quyền xem tài liệu',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                items: const [
-                  DropdownMenuItem(
-                    value: 'CONG_KHAI',
-                    child: Text('Công khai toàn cổng (CONG_KHAI)'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'CHI_MINH_TOI',
-                    child: Text('Nội bộ nhóm & Hội đồng (CHI_MINH_TOI)'),
-                  ),
-                ],
-                onChanged: (v) => setState(() => _cheDoXem = v ?? 'CONG_KHAI'),
+              QnuDropdown<String>(
+                value: _cheDoXem,
+                labelText: 'Quyền xem tài liệu',
+                items: const {
+                  'CONG_KHAI': 'Công khai toàn cổng (CONG_KHAI)',
+                  'CHI_MINH_TOI': 'Nội bộ nhóm & Hội đồng (CHI_MINH_TOI)',
+                },
+                onChanged: (v) => setState(() => _cheDoXem = v),
               ),
               const SizedBox(height: 14),
               OutlinedButton.icon(
@@ -620,13 +450,7 @@ class _UploadFileDialogState extends State<_UploadFileDialog> {
               ),
               if (_localErr != null) ...[
                 const SizedBox(height: 8),
-                Text(
-                  _localErr!,
-                  style: const TextStyle(
-                    color: QnuColors.crimson,
-                    fontSize: 12.5,
-                  ),
-                ),
+                MessageBanner(error: _localErr),
               ],
             ],
           ),
@@ -638,7 +462,6 @@ class _UploadFileDialogState extends State<_UploadFileDialog> {
           child: const Text('Hủy'),
         ),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: QnuColors.navy),
           onPressed: _uploading ? null : _submit,
           child: _uploading
               ? const SizedBox(

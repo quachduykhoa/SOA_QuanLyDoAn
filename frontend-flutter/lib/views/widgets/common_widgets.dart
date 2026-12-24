@@ -6,12 +6,8 @@ import '../../models/de_tai.dart';
 import '../layout/qnu_theme.dart';
 
 class QnuTemplate {
-  final String maMau;
-  final String filename;
-  final String ext;
+  final String maMau, filename, ext, title, description;
   final Color color;
-  final String title;
-  final String description;
 
   const QnuTemplate({
     required this.maMau,
@@ -66,23 +62,81 @@ const List<QnuTemplate> qnuTemplates = [
   ),
 ];
 
-class PageHeader extends StatelessWidget {
+class SectionBox extends StatelessWidget {
+  final double maxWidth;
+  final EdgeInsetsGeometry padding;
+  final Widget child;
+
+  const SectionBox({
+    super.key,
+    this.maxWidth = 1200,
+    this.padding = const EdgeInsets.fromLTRB(16, 44, 16, 0),
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: padding,
+    child: Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: child,
+      ),
+    ),
+  );
+}
+
+class ResponsiveRow extends StatelessWidget {
+  final bool isWide;
+  final List<Widget> children;
+  final double gap;
+  final List<int>? flex;
+
+  const ResponsiveRow({
+    super.key,
+    required this.isWide,
+    required this.children,
+    this.gap = 24,
+    this.flex,
+  });
+
+  @override
+  Widget build(BuildContext context) => isWide
+      ? Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: gap,
+          children: [
+            for (int i = 0; i < children.length; i++)
+              Expanded(flex: flex?[i] ?? 1, child: children[i]),
+          ],
+        )
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: gap,
+          children: children,
+        );
+}
+
+class PageBox extends StatelessWidget {
+  final double maxWidth, titleSize;
   final String? subtitle;
   final String title;
-  final double titleSize;
   final Widget? trailing;
+  final Widget child;
 
-  const PageHeader({
+  const PageBox({
     super.key,
+    this.maxWidth = 1180,
     this.subtitle,
     required this.title,
     this.titleSize = 20,
     this.trailing,
+    required this.child,
   });
 
   @override
   Widget build(BuildContext context) {
-    final titleBlock = Column(
+    final heading = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (subtitle != null)
@@ -104,69 +158,54 @@ class PageHeader extends StatelessWidget {
         ),
       ],
     );
-
-    if (trailing == null) return titleBlock;
-
-    return SizedBox(
-      width: double.infinity,
-      child: Wrap(
+    return SectionBox(
+      maxWidth: maxWidth,
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12,
-        runSpacing: 10,
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [titleBlock, trailing!],
+        children: [
+          if (trailing == null)
+            heading
+          else
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 10,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [heading, trailing!],
+              ),
+            ),
+          child,
+        ],
       ),
     );
   }
 }
 
-class PageBox extends StatelessWidget {
-  final double maxWidth;
-  final String? subtitle;
-  final String title;
-  final double titleSize;
-  final Widget? trailing;
-  final Widget child;
+class InfoCallout extends StatelessWidget {
+  final String text;
 
-  const PageBox({
-    super.key,
-    this.maxWidth = 1180,
-    this.subtitle,
-    required this.title,
-    this.titleSize = 20,
-    this.trailing,
-    required this.child,
-  });
+  const InfoCallout(this.text, {super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(20),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: maxWidth),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              PageHeader(
-                subtitle: subtitle,
-                title: title,
-                titleSize: titleSize,
-                trailing: trailing,
-              ),
-              const SizedBox(height: 12),
-              child,
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: const Color(0xFFF8FBFF),
+      borderRadius: BorderRadius.circular(8),
+      border: const Border(left: BorderSide(color: QnuColors.navy, width: 4)),
+    ),
+    child: Text(text, style: QnuText.bold),
+  );
 }
 
 class MessageBanner extends StatelessWidget {
-  final String? error;
-  final String? success;
+  final String? error, success;
   final bool selectableSuccess;
 
   const MessageBanner({
@@ -175,27 +214,6 @@ class MessageBanner extends StatelessWidget {
     this.success,
     this.selectableSuccess = false,
   });
-
-  @override
-  Widget build(BuildContext context) {
-    final hasErr = error != null && error!.isNotEmpty;
-    final hasOk = success != null && success!.isNotEmpty;
-    if (!hasErr && !hasOk) return const SizedBox.shrink();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (hasErr) _box(error!, const Color(0xFFFEF2F2), QnuColors.crimson),
-        if (hasOk)
-          _box(
-            success!,
-            const Color(0xFFDCFCE7),
-            const Color(0xFF166534),
-            selectable: selectableSuccess,
-          ),
-      ],
-    );
-  }
 
   Widget _box(String text, Color bg, Color fg, {bool selectable = false}) {
     final style = TextStyle(
@@ -216,82 +234,271 @@ class MessageBanner extends StatelessWidget {
           : Text(text, style: style),
     );
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasErr = error != null && error!.isNotEmpty;
+    final hasOk = success != null && success!.isNotEmpty;
+    if (!hasErr && !hasOk) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (hasErr) _box(error!, const Color(0xFFFEF2F2), QnuColors.crimson),
+        if (hasOk)
+          _box(
+            success!,
+            const Color(0xFFDCFCE7),
+            const Color(0xFF166534),
+            selectable: selectableSuccess,
+          ),
+      ],
+    );
+  }
 }
 
 class DataTableBox extends StatelessWidget {
-  final double minWidth;
+  final double minWidth, borderRadius;
   final Map<int, TableColumnWidth> columnWidths;
   final List<String> headers;
   final Set<int> rightAlignHeaders;
-  final List<TableRow> rows;
-  final double borderRadius;
+  final List<List<Widget>> cellRows;
 
   const DataTableBox({
     super.key,
     required this.minWidth,
     required this.columnWidths,
     required this.headers,
-    required this.rows,
+    required this.cellRows,
     this.rightAlignHeaders = const {},
     this.borderRadius = 10,
   });
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(color: QnuColors.border),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minWidth: math.max(constraints.maxWidth, minWidth),
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(borderRadius),
+      border: Border.all(color: QnuColors.border),
+    ),
+    child: LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: math.max(constraints.maxWidth, minWidth),
+          ),
+          child: Table(
+            columnWidths: columnWidths,
+            border: const TableBorder(
+              horizontalInside: BorderSide(color: Color(0xFFEDF2F7)),
             ),
-            child: Table(
-              columnWidths: columnWidths,
-              border: const TableBorder(
-                horizontalInside: BorderSide(color: Color(0xFFEDF2F7)),
-              ),
-              children: [
-                TableRow(
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFF8FAFC),
-                    border: Border(
-                      bottom: BorderSide(color: QnuColors.border, width: 2),
-                    ),
+            children: [
+              TableRow(
+                decoration: const BoxDecoration(
+                  color: Color(0xFFF8FAFC),
+                  border: Border(
+                    bottom: BorderSide(color: QnuColors.border, width: 2),
                   ),
-                  children: [
-                    for (int i = 0; i < headers.length; i++)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 12,
-                        ),
-                        child: Text(
-                          headers[i],
-                          textAlign: rightAlignHeaders.contains(i)
-                              ? TextAlign.right
-                              : TextAlign.left,
-                          style: const TextStyle(
-                            color: QnuColors.slate,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12.5,
-                          ),
+                ),
+                children: [
+                  for (int i = 0; i < headers.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        headers[i],
+                        textAlign: rightAlignHeaders.contains(i)
+                            ? TextAlign.right
+                            : TextAlign.left,
+                        style: const TextStyle(
+                          color: QnuColors.slate,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12.5,
                         ),
                       ),
+                    ),
+                ],
+              ),
+              for (final cells in cellRows)
+                TableRow(
+                  children: [
+                    for (final cell in cells)
+                      Padding(padding: const EdgeInsets.all(12), child: cell),
                   ],
                 ),
-                ...rows,
-              ],
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class QnuDropdown<T> extends StatelessWidget {
+  final T value;
+  final Map<T, String> items;
+  final ValueChanged<T> onChanged;
+  final String? labelText;
+
+  const QnuDropdown({
+    super.key,
+    required this.value,
+    required this.items,
+    required this.onChanged,
+    this.labelText,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    final selected = items.containsKey(value) ? value : items.keys.first;
+    return DropdownButtonFormField<T>(
+      key: ValueKey('${selected}_${items.length}'),
+      initialValue: selected,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: labelText),
+      items: [
+        for (final e in items.entries)
+          DropdownMenuItem<T>(
+            value: e.key,
+            child: Text(e.value, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: (v) {
+        if (v != null) onChanged(v);
+      },
+    );
+  }
+}
+
+class SearchInput extends StatelessWidget {
+  final TextEditingController controller;
+  final String hintText, query;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
+  final ValueChanged<String>? onSubmitted;
+
+  const SearchInput({
+    super.key,
+    required this.controller,
+    required this.hintText,
+    required this.query,
+    required this.onChanged,
+    required this.onClear,
+    this.onSubmitted,
+  });
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: controller,
+    decoration: InputDecoration(
+      hintText: hintText,
+      prefixIcon: const Icon(Icons.search, size: 18),
+      suffixIcon: query.isNotEmpty
+          ? IconButton(
+              icon: const Icon(Icons.clear, size: 16),
+              onPressed: () {
+                controller.clear();
+                onClear();
+              },
+            )
+          : null,
+    ),
+    onChanged: onChanged,
+    onSubmitted: onSubmitted,
+  );
+}
+
+class TemplateTile extends StatelessWidget {
+  final QnuTemplate template;
+  final VoidCallback onDownload;
+  final bool compact;
+
+  const TemplateTile({
+    super.key,
+    required this.template,
+    required this.onDownload,
+    this.compact = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final row = Row(
+      spacing: 14,
+      children: [
+        Container(
+          width: compact ? 44 : 48,
+          height: compact ? 38 : 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: template.color,
+            borderRadius: BorderRadius.circular(compact ? 6 : 8),
+          ),
+          child: Text(
+            template.ext,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: compact ? 10.5 : 12,
+              fontWeight: FontWeight.w800,
             ),
           ),
         ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [
+              Text(
+                template.title,
+                style: TextStyle(
+                  color: compact ? const Color(0xFF1E293B) : QnuColors.navyDark,
+                  fontSize: compact ? 13.5 : 14.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(template.description, style: QnuText.muted),
+            ],
+          ),
+        ),
+        if (compact)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            decoration: BoxDecoration(
+              color: const Color(0xFFE0F2FE),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: const Text('Tải về', style: QnuText.bold),
+          )
+        else
+          FilledButton.icon(
+            onPressed: onDownload,
+            icon: const Icon(Icons.download_rounded, size: 18),
+            label: const Text('Tải về'),
+          ),
+      ],
+    );
+
+    if (compact) {
+      return InkWell(
+        onTap: onDownload,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: const Color(0xFFF1F5F9)),
+          ),
+          child: row,
+        ),
+      );
+    }
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: row,
       ),
     );
   }
@@ -301,9 +508,7 @@ class KhoaDropdown extends StatelessWidget {
   final List<Khoa> khoaList;
   final String value;
   final ValueChanged<String> onChanged;
-  final String? allLabel;
-  final String? labelText;
-  final bool isDense;
+  final String? allLabel, labelText;
 
   const KhoaDropdown({
     super.key,
@@ -312,40 +517,19 @@ class KhoaDropdown extends StatelessWidget {
     required this.onChanged,
     this.allLabel,
     this.labelText,
-    this.isDense = true,
   });
 
   @override
   Widget build(BuildContext context) {
-    if (allLabel == null && khoaList.isEmpty) return const SizedBox.shrink();
-
-    final items = <DropdownMenuItem<String>>[
-      if (allLabel != null) DropdownMenuItem(value: '', child: Text(allLabel!)),
-      ...khoaList.map(
-        (k) => DropdownMenuItem(
-          value: k.maKhoa,
-          child: Text(
-            '${k.maKhoa} — ${k.tenKhoa}',
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ),
-    ];
-    final selected = items.any((it) => it.value == value)
-        ? value
-        : (items.first.value ?? '');
-
-    return DropdownButtonFormField<String>(
-      key: ValueKey('${selected}_${items.length}'),
-      initialValue: selected,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: labelText,
-        border: const OutlineInputBorder(),
-        isDense: isDense,
-      ),
+    final items = <String, String>{
+      '': ?allLabel,
+      for (final k in khoaList) k.maKhoa: '${k.maKhoa} — ${k.tenKhoa}',
+    };
+    return QnuDropdown<String>(
+      value: value,
       items: items,
-      onChanged: (v) => onChanged(v ?? selected),
+      labelText: labelText,
+      onChanged: onChanged,
     );
   }
 }

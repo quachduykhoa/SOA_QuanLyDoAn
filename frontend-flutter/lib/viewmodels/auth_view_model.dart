@@ -21,14 +21,31 @@ class AuthViewModel extends ChangeNotifier {
   bool get isWaiting2fa => pendingMfaToken != null;
   int get unreadCount => notifications.where((n) => !n.daDoc).length;
 
-  Future<bool> login(String username, String password) async {
-    isLoading = true;
+  Future<T> _run<T>(
+    Future<T> Function() task,
+    T fallback, {
+    bool showLoading = true,
+    bool clearBanner = false,
+  }) async {
+    if (showLoading) isLoading = true;
     error = null;
+    if (clearBanner) tempPasswordBanner = null;
+    notifyListeners();
+    try {
+      return await task();
+    } catch (e) {
+      error = e.toString();
+      return fallback;
+    } finally {
+      if (showLoading) isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> login(String username, String password) {
     pendingMfaToken = null;
     pendingMfaUsername = null;
-    notifyListeners();
-
-    try {
+    return _run(() async {
       final res = await model.login(username.trim(), password);
       if (res.requires2fa && res.mfaToken != null) {
         pendingMfaToken = res.mfaToken;
@@ -36,41 +53,21 @@ class AuthViewModel extends ChangeNotifier {
         return false;
       }
       currentUser = res;
-      if (currentUser!.maDinhDanh.isNotEmpty) {
-        await loadNotifications();
-      }
+      if (currentUser!.maDinhDanh.isNotEmpty) await loadNotifications();
       return true;
-    } catch (e) {
-      error = e.toString();
-      return false;
-    } finally {
-      isLoading = false;
-      notifyListeners();
-    }
+    }, false);
   }
 
   Future<bool> verify2fa(String code) async {
     final token = pendingMfaToken;
     if (token == null) return false;
-    isLoading = true;
-    error = null;
-    notifyListeners();
-
-    try {
+    return _run(() async {
       currentUser = await model.verify2fa(token, code.trim());
       pendingMfaToken = null;
       pendingMfaUsername = null;
-      if (currentUser!.maDinhDanh.isNotEmpty) {
-        await loadNotifications();
-      }
+      if (currentUser!.maDinhDanh.isNotEmpty) await loadNotifications();
       return true;
-    } catch (e) {
-      error = e.toString();
-      return false;
-    } finally {
-      isLoading = false;
-      notifyListeners();
-    }
+    }, false);
   }
 
   void cancel2fa() {
@@ -104,45 +101,23 @@ class AuthViewModel extends ChangeNotifier {
     required String hoTen,
     required String email,
     required String maSv,
-  }) async {
-    isLoading = true;
-    error = null;
-    notifyListeners();
+  }) => _run(() async {
+    currentUser = await model.register(
+      tenDangNhap: username.trim(),
+      matKhau: password,
+      hoTen: hoTen.trim(),
+      email: email.trim(),
+      maSinhVien: maSv.trim(),
+    );
+    return true;
+  }, false);
 
-    try {
-      currentUser = await model.register(
-        tenDangNhap: username.trim(),
-        matKhau: password,
-        hoTen: hoTen.trim(),
-        email: email.trim(),
-        maSinhVien: maSv.trim(),
-      );
-      return true;
-    } catch (e) {
-      error = e.toString();
-      return false;
-    } finally {
-      isLoading = false;
-      notifyListeners();
-    }
-  }
-
-  Future<bool> doiMatKhauLanDau(String matKhauCu, String matKhauMoi) async {
-    isLoading = true;
-    error = null;
-    notifyListeners();
-
-    try {
-      await model.doiMatKhau(matKhauCu, matKhauMoi);
-      await logout();
-      return true;
-    } catch (e) {
-      error = e.toString();
-      isLoading = false;
-      notifyListeners();
-      return false;
-    }
-  }
+  Future<bool> doiMatKhauLanDau(String matKhauCu, String matKhauMoi) =>
+      _run(() async {
+        await model.doiMatKhau(matKhauCu, matKhauMoi);
+        await logout();
+        return true;
+      }, false);
 
   Future<void> loadNotifications() async {
     final ma = currentUser?.maDinhDanh;
@@ -162,79 +137,47 @@ class AuthViewModel extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> loadAccounts() async {
-    isLoading = true;
-    error = null;
-    notifyListeners();
-    try {
-      accounts = await model.getAccounts();
-    } catch (e) {
-      error = e.toString();
-    } finally {
-      isLoading = false;
-      notifyListeners();
-    }
-  }
+  Future<void> loadAccounts() => _run(() async {
+    accounts = await model.getAccounts();
+  }, null);
 
-  Future<bool> provisionAccount(Map<String, dynamic> payload) async {
-    error = null;
-    tempPasswordBanner = null;
-    notifyListeners();
-    try {
+  Future<bool> provisionAccount(Map<String, dynamic> payload) => _run(
+    () async {
       final res = await model.provisionAccount(payload);
       tempPasswordBanner =
           'Đã cấp "${res.account.tenDangNhap}" — Mật khẩu tạm (1 lần): ${res.tempPassword}';
       await loadAccounts();
       return true;
-    } catch (e) {
-      error = e.toString();
-      notifyListeners();
-      return false;
-    }
-  }
+    },
+    false,
+    showLoading: false,
+    clearBanner: true,
+  );
 
-  Future<void> resetTempPassword(AccountItem acc) async {
-    error = null;
-    tempPasswordBanner = null;
-    notifyListeners();
-    try {
+  Future<void> resetTempPassword(AccountItem acc) => _run(
+    () async {
       final pwd = await model.resetTempPassword(acc.id);
       tempPasswordBanner = 'Mật khẩu tạm mới cho "${acc.tenDangNhap}": $pwd';
       await loadAccounts();
-    } catch (e) {
-      error = e.toString();
-      notifyListeners();
-    }
-  }
+    },
+    null,
+    showLoading: false,
+    clearBanner: true,
+  );
 
-  Future<void> toggleAccountStatus(AccountItem acc) async {
-    error = null;
-    notifyListeners();
-    try {
+  Future<void> toggleAccountStatus(AccountItem acc) => _run(
+    () async {
       await model.updateAccountStatus(
         acc.id,
         acc.trangThai == 'HOAT_DONG' ? 'BI_KHOA' : 'HOAT_DONG',
       );
       await loadAccounts();
-    } catch (e) {
-      error = e.toString();
-      notifyListeners();
-    }
-  }
+    },
+    null,
+    showLoading: false,
+  );
 
-  Future<void> logout() async {
-    await model.logout();
-    currentUser = null;
-    notifications = [];
-    accounts = [];
-    error = null;
-    tempPasswordBanner = null;
-    isLoading = false;
-    notifyListeners();
-  }
-
-  void forceLogout(String reason) {
-    model.client.accessToken = null;
+  void _clearState([String? reason]) {
     currentUser = null;
     notifications = [];
     accounts = [];
@@ -242,5 +185,15 @@ class AuthViewModel extends ChangeNotifier {
     tempPasswordBanner = null;
     isLoading = false;
     notifyListeners();
+  }
+
+  Future<void> logout() async {
+    await model.logout();
+    _clearState();
+  }
+
+  void forceLogout(String reason) {
+    model.client.accessToken = null;
+    _clearState(reason);
   }
 }

@@ -6,25 +6,14 @@ class DeTaiModel {
 
   DeTaiModel(this.client);
 
-  Future<List<Khoa>> getKhoaList() async {
-    final data = await client.get('/khoa');
-    if (data is! List) return [];
-    return data.whereType<Map<String, dynamic>>().map(Khoa.fromJson).toList();
-  }
+  Future<List<Khoa>> getKhoaList() => client.getList('/khoa', Khoa.fromJson);
 
-  Future<List<DotNghienCuu>> getDotList() async {
-    final data = await client.get('/dot-nckh');
-    if (data is! List) return [];
-    return data
-        .whereType<Map<String, dynamic>>()
-        .map(DotNghienCuu.fromJson)
-        .toList();
-  }
+  Future<List<DotNghienCuu>> getDotList() =>
+      client.getList('/dot-nckh', DotNghienCuu.fromJson);
 
   Future<DotNghienCuu?> getDotHienTai() async {
     final data = await client.get('/dot-nckh/hien-tai');
-    if (data is Map<String, dynamic>) return DotNghienCuu.fromJson(data);
-    return null;
+    return data is Map<String, dynamic> ? DotNghienCuu.fromJson(data) : null;
   }
 
   Future<({List<DeTai> items, int totalElements, int totalPages})>
@@ -35,33 +24,25 @@ class DeTaiModel {
     int page = 0,
     int size = 20,
   }) async {
-    final params = <String, String>{
-      'page': '$page',
-      'size': '$size',
-      if (q.trim().isNotEmpty) 'q': q.trim(),
-      if (trangThai.isNotEmpty) 'trangThai': trangThai,
-      if (maKhoa.isNotEmpty) 'maKhoa': maKhoa,
-    };
     final data = await client.get(
       '/detai/tim-kiem',
-      query: params,
+      query: {
+        'page': '$page',
+        'size': '$size',
+        if (q.trim().isNotEmpty) 'q': q.trim(),
+        if (trangThai.isNotEmpty) 'trangThai': trangThai,
+        if (maKhoa.isNotEmpty) 'maKhoa': maKhoa,
+      },
     ) as Map<String, dynamic>;
-    final rawList = data['content'] as List? ?? [];
     return (
-      items: rawList
-          .whereType<Map<String, dynamic>>()
-          .map(DeTai.fromJson)
-          .toList(),
+      items: ApiClient.parseList(data['content'], DeTai.fromJson),
       totalElements: (data['totalElements'] as num?)?.toInt() ?? 0,
       totalPages: (data['totalPages'] as num?)?.toInt() ?? 1,
     );
   }
 
-  Future<List<DeTai>> getDeTaiCuaToi() async {
-    final data = await client.get('/detai/cua-toi');
-    if (data is! List) return [];
-    return data.whereType<Map<String, dynamic>>().map(DeTai.fromJson).toList();
-  }
+  Future<List<DeTai>> getDeTaiCuaToi() =>
+      client.getList('/detai/cua-toi', DeTai.fromJson);
 
   Future<List<SemanticSearchItem>> semanticSearch(String query) async {
     final data = await client.post('/ai/semantic-search', {
@@ -69,17 +50,12 @@ class DeTaiModel {
       'loai': 'ALL',
       'topK': 12,
     });
-    if (data is! List) return [];
-    return data
-        .whereType<Map<String, dynamic>>()
-        .map(SemanticSearchItem.fromJson)
-        .toList();
+    return ApiClient.parseList(data, SemanticSearchItem.fromJson);
   }
 
-  Future<DeTai> taoDeTai(Map<String, dynamic> payload) async {
-    final data = await client.post('/detai', payload);
-    return DeTai.fromJson(data as Map<String, dynamic>);
-  }
+  Future<DeTai> taoDeTai(Map<String, dynamic> payload) async => DeTai.fromJson(
+    await client.post('/detai', payload) as Map<String, dynamic>,
+  );
 
   Future<Map<String, dynamic>> kiemTraTrung(
     String tenDeTai,
@@ -89,33 +65,23 @@ class DeTaiModel {
       'tenDeTai': tenDeTai,
       'moTa': moTa,
     });
-    return (data is Map<String, dynamic>) ? data : <String, dynamic>{};
+    return data is Map<String, dynamic> ? data : {};
   }
 
-  Future<void> dangKyThamGia(String maDeTai, String maSv) async {
-    await client.post('/detai/dang-ky', {'maDeTai': maDeTai, 'maSv': maSv});
-  }
+  Future<void> dangKyThamGia(String maDeTai, String maSv) async =>
+      client.post('/detai/dang-ky', {'maDeTai': maDeTai, 'maSv': maSv});
 
-  Future<void> duyetThanhVien(
-    String maDeTai,
-    int dangKyId,
-    bool chapNhan,
-  ) async {
-    await client.put('/detai/$maDeTai/dang-ky/$dangKyId/duyet', {
-      'chapNhan': chapNhan,
-    });
-  }
+  Future<void> duyetThanhVien(String maDeTai, int id, bool chapNhan) async =>
+      client.put('/detai/$maDeTai/dang-ky/$id/duyet', {'chapNhan': chapNhan});
 
   Future<void> xetDuyetThuyetMinh(
     String maDeTai,
     bool chapNhan, {
     String? lyDo,
-  }) async {
-    await client.post('/detai/$maDeTai/xet-duyet-thuyet-minh', {
-      'chapNhan': chapNhan,
-      if (lyDo != null && lyDo.trim().isNotEmpty) 'lyDo': lyDo.trim(),
-    });
-  }
+  }) async => client.post('/detai/$maDeTai/xet-duyet-thuyet-minh', {
+    'chapNhan': chapNhan,
+    if (lyDo != null && lyDo.trim().isNotEmpty) 'lyDo': lyDo.trim(),
+  });
 
   Future<void> giaHanDeTai(String maDeTai) async =>
       client.post('/detai/$maDeTai/gia-han');
@@ -131,12 +97,12 @@ class DeTaiModel {
       client.delete('/detai/$maDeTai');
   Future<void> phanCongDaiDien(String maDeTai, String maSv) async =>
       client.put('/detai/$maDeTai/phan-cong-dai-dien', {'maSv': maSv});
-  Future<void> kickThanhVien(String maDeTai, int dangKyId) async =>
-      client.delete('/detai/$maDeTai/thanh-vien/$dangKyId');
+  Future<void> kickThanhVien(String maDeTai, int id) async =>
+      client.delete('/detai/$maDeTai/thanh-vien/$id');
 
   Future<Map<String, dynamic>> getHoSoStatus(String maDeTai) async {
     final data = await client.get('/tai-lieu/trang-thai-ho-so/$maDeTai');
-    return data is Map<String, dynamic> ? data : <String, dynamic>{};
+    return data is Map<String, dynamic> ? data : {};
   }
 
   Future<void> taoDot(Map<String, dynamic> payload) async =>

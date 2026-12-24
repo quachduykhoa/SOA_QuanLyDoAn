@@ -1,6 +1,6 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 class ApiException implements Exception {
@@ -14,17 +14,11 @@ class ApiException implements Exception {
 }
 
 class ApiClient {
-  static String get baseUrl {
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:5001/api/v1';
-    }
-    return 'http://localhost:5001/api/v1';
-  }
+  static const baseUrl = 'http://localhost:5001/api/v1';
+  static const _timeout = Duration(seconds: 15);
 
   String? accessToken;
   void Function(String reason)? onUnauthorized;
-
-  static const Duration _timeout = Duration(seconds: 15);
 
   Map<String, String> _authHeader() =>
       (accessToken != null && accessToken!.isNotEmpty)
@@ -37,11 +31,23 @@ class ApiClient {
     ..._authHeader(),
   };
 
+  static List<T> parseList<T>(
+    dynamic raw,
+    T Function(Map<String, dynamic>) fromJson,
+  ) => raw is List
+      ? raw.whereType<Map<String, dynamic>>().map(fromJson).toList()
+      : [];
+
   Future<dynamic> get(String path, {Map<String, String>? query}) async {
     final uri = Uri.parse('$baseUrl$path').replace(queryParameters: query);
-    final res = await http.get(uri, headers: _headers()).timeout(_timeout);
-    return _decode(res);
+    return _decode(await http.get(uri, headers: _headers()).timeout(_timeout));
   }
+
+  Future<List<T>> getList<T>(
+    String path,
+    T Function(Map<String, dynamic>) fromJson, {
+    Map<String, String>? query,
+  }) async => parseList(await get(path, query: query), fromJson);
 
   Future<dynamic> post(String path, [Object? body]) async {
     final uri = Uri.parse('$baseUrl$path');
@@ -69,8 +75,9 @@ class ApiClient {
 
   Future<dynamic> delete(String path) async {
     final uri = Uri.parse('$baseUrl$path');
-    final res = await http.delete(uri, headers: _headers()).timeout(_timeout);
-    return _decode(res);
+    return _decode(
+      await http.delete(uri, headers: _headers()).timeout(_timeout),
+    );
   }
 
   Future<Uint8List> getBytes(String path, {Map<String, String>? query}) async {
@@ -78,10 +85,10 @@ class ApiClient {
     final res = await http.get(uri, headers: _authHeader()).timeout(_timeout);
     if (res.statusCode < 200 || res.statusCode >= 300) {
       final json = _parseJson(res.bodyBytes);
-      final msg =
-          json['message']?.toString() ??
-          'Không thể tải tệp (${res.statusCode})';
-      _throwHttpError(res.statusCode, msg);
+      _throwHttpError(
+        res.statusCode,
+        json['message']?.toString() ?? 'Không thể tải tệp (${res.statusCode})',
+      );
     }
     return res.bodyBytes;
   }
@@ -92,16 +99,14 @@ class ApiClient {
     required String filename,
     required Uint8List bytes,
   }) async {
-    final uri = Uri.parse('$baseUrl$path');
-    final req = http.MultipartRequest('POST', uri)
+    final req = http.MultipartRequest('POST', Uri.parse('$baseUrl$path'))
       ..fields.addAll(fields)
       ..headers.addAll(_authHeader())
       ..files.add(
         http.MultipartFile.fromBytes('file', bytes, filename: filename),
       );
     final streamed = await req.send().timeout(const Duration(seconds: 30));
-    final res = await http.Response.fromStream(streamed);
-    return _decode(res);
+    return _decode(await http.Response.fromStream(streamed));
   }
 
   Map<String, dynamic> _parseJson(Uint8List bodyBytes) {
@@ -127,9 +132,10 @@ class ApiClient {
     if (res.statusCode < 200 ||
         res.statusCode >= 300 ||
         json['success'] == false) {
-      final msg =
-          json['message']?.toString() ?? 'Lỗi máy chủ (${res.statusCode})';
-      _throwHttpError(res.statusCode, msg);
+      _throwHttpError(
+        res.statusCode,
+        json['message']?.toString() ?? 'Lỗi máy chủ (${res.statusCode})',
+      );
     }
     return json['data'];
   }
