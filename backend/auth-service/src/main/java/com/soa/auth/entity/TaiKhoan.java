@@ -24,22 +24,37 @@ public class TaiKhoan {
     private String email;
 
     @Column(name = "vai_tro", nullable = false, length = 30)
-    private String vaiTro; // ADMIN, SINH_VIEN, GIANG_VIEN, QUAN_LY
+    private String vaiTro;
 
     @Column(name = "ma_dinh_danh", length = 50)
     private String maDinhDanh;
 
+    @Column(name = "ma_khoa", length = 20)
+    private String maKhoa;
+
     @Column(name = "trang_thai", length = 20)
     private String trangThai = "HOAT_DONG";
+
+    @Column(name = "must_change_password")
+    private Boolean mustChangePassword = false;
+
+    @Column(name = "failed_login_attempts")
+    private Integer failedLoginAttempts = 0;
+
+    @Column(name = "locked_until")
+    private LocalDateTime lockedUntil;
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
-    @Column(name = "reset_otp", length = 10)
+    @Column(name = "reset_otp", length = 64)
     private String resetOtp;
 
     @Column(name = "reset_otp_expiry")
     private LocalDateTime resetOtpExpiry;
+
+    @Column(name = "reset_otp_attempts")
+    private Integer resetOtpAttempts = 0;
 
     public TaiKhoan() {}
 
@@ -71,8 +86,20 @@ public class TaiKhoan {
     public String getMaDinhDanh() { return maDinhDanh; }
     public void setMaDinhDanh(String maDinhDanh) { this.maDinhDanh = maDinhDanh; }
 
+    public String getMaKhoa() { return maKhoa; }
+    public void setMaKhoa(String maKhoa) { this.maKhoa = maKhoa; }
+
     public String getTrangThai() { return trangThai; }
     public void setTrangThai(String trangThai) { this.trangThai = trangThai; }
+
+    public boolean isMustChangePassword() { return Boolean.TRUE.equals(mustChangePassword); }
+    public void setMustChangePassword(Boolean mustChangePassword) { this.mustChangePassword = mustChangePassword; }
+
+    public Integer getFailedLoginAttempts() { return failedLoginAttempts != null ? failedLoginAttempts : 0; }
+    public void setFailedLoginAttempts(Integer failedLoginAttempts) { this.failedLoginAttempts = failedLoginAttempts; }
+
+    public LocalDateTime getLockedUntil() { return lockedUntil; }
+    public void setLockedUntil(LocalDateTime lockedUntil) { this.lockedUntil = lockedUntil; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
@@ -82,4 +109,7 @@ public class TaiKhoan {
 
     public LocalDateTime getResetOtpExpiry() { return resetOtpExpiry; }
     public void setResetOtpExpiry(LocalDateTime resetOtpExpiry) { this.resetOtpExpiry = resetOtpExpiry; }
+
+    public Integer getResetOtpAttempts() { return resetOtpAttempts != null ? resetOtpAttempts : 0; }
+    public void setResetOtpAttempts(Integer resetOtpAttempts) { this.resetOtpAttempts = resetOtpAttempts; }
 }

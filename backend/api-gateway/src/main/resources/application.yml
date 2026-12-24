@@ -1,9 +1,22 @@
 server:
-  port: 8080
+  port: ${SERVER_PORT:8080}
+  compression:
+    enabled: true
+    mime-types: application/json,text/plain,text/csv
 
 spring:
   application:
     name: api-gateway
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${SSO_JWKS_URI:${AUTH_SERVICE_URL:http://localhost:8084}/api/v1/auth/.well-known/jwks.json}
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      timeout: 1500ms
   cloud:
     gateway:
       globalcors:
@@ -12,16 +25,34 @@ spring:
             allowedOrigins:
               - "http://localhost:4200"
               - "http://127.0.0.1:4200"
+              - "http://localhost:4201"
+              - "http://127.0.0.1:4201"
+              - "http://localhost:4202"
+              - "http://127.0.0.1:4202"
             allowedMethods:
-              - "*"
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
             allowedHeaders:
-              - "*"
+              - Authorization
+              - Content-Type
+              - X-Requested-With
+              - Accept
+              - Origin
             allowCredentials: true
       routes:
         - id: auth-service
           uri: ${AUTH_SERVICE_URL:http://localhost:8084}
           predicates:
             - Path=/api/v1/auth/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 10
+                redis-rate-limiter.burstCapacity: 60
+                key-resolver: "#{@clientIpKeyResolver}"
 
         - id: user-service-sv
           uri: ${USER_SERVICE_URL:http://localhost:8081}
@@ -31,7 +62,7 @@ spring:
         - id: detai-service
           uri: ${DETAI_SERVICE_URL:http://localhost:8082}
           predicates:
-            - Path=/api/v1/detai/**, /api/v1/dot-nckh/**
+            - Path=/api/v1/detai/**, /api/v1/dot-nckh/**, /api/v1/audit-log/**
 
         - id: council-service
           uri: ${COUNCIL_SERVICE_URL:http://localhost:8083}
@@ -57,6 +88,12 @@ spring:
           uri: ${STORAGE_SERVICE_URL:http://localhost:8088}
           predicates:
             - Path=/api/v1/tai-lieu/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 5
+                redis-rate-limiter.burstCapacity: 30
+                key-resolver: "#{@clientIpKeyResolver}"
 
         - id: task-service
           uri: ${TASK_SERVICE_URL:http://localhost:8089}
@@ -77,7 +114,14 @@ spring:
           uri: ${AI_SERVICE_URL:http://localhost:8091}
           predicates:
             - Path=/api/v1/ai/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 5
+                redis-rate-limiter.burstCapacity: 30
+                key-resolver: "#{@clientIpKeyResolver}"
 
 app:
-  jwt:
-    secret: ${JWT_SECRET:U09BX0pXVF9TZWNyZXRfU09BX0RvQW5fMjAyNl9Tb2FfVG9UbmdOb2doaXBfU2VjcmV0}
+  security:
+    internal-secret: ${INTERNAL_GATEWAY_SECRET:QNU_NCKH_Internal_ZeroTrust_HMAC_2026}
+    trust-proxy-headers: ${TRUST_PROXY_HEADERS:false}

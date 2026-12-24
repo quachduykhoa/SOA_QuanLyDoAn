@@ -1,0 +1,2 @@
+com.soa.common.security.InternalSecurityAutoConfiguration
+com.soa.common.security.FeignHmacSignerAutoConfiguration

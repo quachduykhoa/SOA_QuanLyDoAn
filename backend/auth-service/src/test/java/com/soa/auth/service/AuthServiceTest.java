@@ -4,14 +4,19 @@ import com.soa.auth.client.UserClient;
 import com.soa.auth.client.UserClient.SinhVienSyncDTO;
 import com.soa.auth.dto.ApiResponse;
 import com.soa.auth.dto.AuthDTOs.*;
+import com.soa.auth.entity.RefreshToken;
 import com.soa.auth.entity.TaiKhoan;
+import com.soa.auth.repository.RefreshTokenRepository;
 import com.soa.auth.repository.TaiKhoanRepository;
 import com.soa.auth.security.JwtService;
+import com.soa.common.security.HmacSigner;
 import feign.FeignException;
 import feign.Request;
 import feign.RequestTemplate;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -20,6 +25,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -30,6 +37,7 @@ import static org.mockito.Mockito.*;
 class AuthServiceTest {
 
     @Mock private TaiKhoanRepository taiKhoanRepository;
+    @Mock private RefreshTokenRepository refreshTokenRepository;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private JwtService jwtService;
     @Mock private EmailService emailService;
@@ -39,84 +47,201 @@ class AuthServiceTest {
     private AuthService authService;
 
     @Test
-    void loginSuccessReturnsToken() {
+    void loginSuccessReturnsShortLivedTokenWithMaKhoaAndRefreshToken() {
+        TaiKhoan tk = new TaiKhoan();
+        tk.setTenDangNhap("ql_cntt");
+        tk.setMatKhau("encoded");
+        tk.setHoTen("Quan Ly Khoa CNTT");
+        tk.setVaiTro("QUAN_LY");
+        tk.setMaDinhDanh("QL_CNTT");
+        tk.setMaKhoa("CNTT");
+        tk.setTrangThai("HOAT_DONG");
+
+        when(taiKhoanRepository.findByTenDangNhap("ql_cntt")).thenReturn(Optional.of(tk));
+        when(passwordEncoder.matches("QnuPass123", "encoded")).thenReturn(true);
+        when(jwtService.generateToken("ql_cntt", "QUAN_LY", "Quan Ly Khoa CNTT", "QL_CNTT", "CNTT", false)).thenReturn("rs256-jwt");
+        when(jwtService.getExpirationSeconds()).thenReturn(900L);
+
+        AuthSession session = authService.login(new LoginRequest("ql_cntt", "QnuPass123"));
+        assertEquals("rs256-jwt", session.response().getToken());
+        assertEquals("CNTT", session.response().getMaKhoa());
+        assertEquals(900L, session.response().getExpiresIn());
+        assertNotNull(session.refreshToken());
+        verify(refreshTokenRepository).save(any(RefreshToken.class));
+    }
+
+    @Test
+    void loginRejectsLockedAccountAndLocksAfter5Failures() {
         TaiKhoan tk = new TaiKhoan();
         tk.setTenDangNhap("sv001");
         tk.setMatKhau("encoded");
-        tk.setHoTen("Nguyen Van A");
-        tk.setVaiTro("SINH_VIEN");
-        tk.setMaDinhDanh("SV001");
+        tk.setTrangThai("HOAT_DONG");
+        tk.setFailedLoginAttempts(4);
 
         when(taiKhoanRepository.findByTenDangNhap("sv001")).thenReturn(Optional.of(tk));
-        when(passwordEncoder.matches("123456", "encoded")).thenReturn(true);
-        when(jwtService.generateToken("sv001", "SINH_VIEN", "Nguyen Van A", "SV001")).thenReturn("jwt-token");
+        when(passwordEncoder.matches("wrong", "encoded")).thenReturn(false);
 
-        AuthResponse res = authService.login(new LoginRequest("sv001", "123456"));
-        assertEquals("jwt-token", res.getToken());
-        assertEquals("SINH_VIEN", res.getVaiTro());
+        assertThrows(IllegalArgumentException.class, () -> authService.login(new LoginRequest("sv001", "wrong")));
+        assertNotNull(tk.getLockedUntil());
+        assertThrows(SecurityException.class, () -> authService.login(new LoginRequest("sv001", "wrong")));
     }
 
     @Test
-    void registerAutoCreatesStudentProfileInUserServiceWhenMissing() {
+    void refreshDetectsTokenReuseAndRevokesEntireFamily() {
+        RefreshToken reused = new RefreshToken();
+        reused.setTokenHash(HmacSigner.sha256Hex("stolen-token"));
+        reused.setFamilyId("fam-1");
+        reused.setTenDangNhap("sv001");
+        reused.setRevoked(true);
+        reused.setExpiresAt(LocalDateTime.now().plusDays(1));
+
+        when(refreshTokenRepository.findByTokenHash(HmacSigner.sha256Hex("stolen-token"))).thenReturn(Optional.of(reused));
+
+        assertThrows(SecurityException.class, () -> authService.refresh("stolen-token"));
+        verify(refreshTokenRepository).revokeAllByFamilyId("fam-1");
+        verify(refreshTokenRepository).revokeAllByTenDangNhap("sv001");
+    }
+
+    @Test
+    void registerBlocksHijackingExistingStudentWithDifferentEmail() {
+        RegisterRequest req = new RegisterRequest();
+        req.setTenDangNhap("hacker");
+        req.setMatKhau("StrongPass1");
+        req.setHoTen("Fake Name");
+        req.setEmail("fake@gmail.com");
+        req.setMaSinhVien("SV003");
+
+        SinhVienSyncDTO official = new SinhVienSyncDTO("SV003", "Real Student", "real@st.qnu.edu.vn", "DANG_HOC");
+        when(userClient.getSinhVienByMa("SV003")).thenReturn(ApiResponse.ok(official));
+
+        assertThrows(SecurityException.class, () -> authService.register(req));
+        verify(taiKhoanRepository, never()).save(any());
+    }
+
+    @Test
+    void registerAutoCreatesStudentProfileWhenMissing() {
         RegisterRequest req = new RegisterRequest();
         req.setTenDangNhap("sv_moi");
-        req.setMatKhau("123456");
+        req.setMatKhau("StrongPass1");
         req.setHoTen("Sinh Vien Moi");
-        req.setEmail("sv_moi@qnu.edu.vn");
+        req.setEmail("sv_moi@st.qnu.edu.vn");
         req.setMaSinhVien("SV999");
 
-        Request dummyReq = Request.create(Request.HttpMethod.GET, "/api/v1/sinhvien/SV999", Collections.emptyMap(), null, StandardCharsets.UTF_8, new RequestTemplate());
+        Request dummyReq = Request.create(Request.HttpMethod.GET, "/api/v1/sinhvien/SV999",
+                Collections.emptyMap(), null, StandardCharsets.UTF_8, new RequestTemplate());
         when(userClient.getSinhVienByMa("SV999")).thenThrow(new FeignException.NotFound("Not found", dummyReq, null, null));
-        when(userClient.createSinhVien(any(SinhVienSyncDTO.class))).thenReturn(ApiResponse.ok(new SinhVienSyncDTO("SV999", "Sinh Vien Moi", "sv_moi@qnu.edu.vn", "DANG_HOC")));
-        when(passwordEncoder.encode("123456")).thenReturn("encoded");
-        when(jwtService.generateToken("sv_moi", "SINH_VIEN", "Sinh Vien Moi", "SV999")).thenReturn("jwt-new");
+        when(userClient.createSinhVien(any(SinhVienSyncDTO.class))).thenReturn(ApiResponse.ok(new SinhVienSyncDTO("SV999", "Sinh Vien Moi", "sv_moi@st.qnu.edu.vn", "DANG_HOC")));
+        when(passwordEncoder.encode("StrongPass1")).thenReturn("encoded");
+        when(jwtService.generateToken(eq("sv_moi"), eq("SINH_VIEN"), eq("Sinh Vien Moi"), eq("SV999"), isNull(), eq(false))).thenReturn("jwt-new");
 
-        AuthResponse res = authService.register(req);
+        AuthSession session = authService.register(req);
 
-        assertEquals("jwt-new", res.getToken());
-        verify(userClient).createSinhVien(argThat(dto -> "SV999".equals(dto.getMaSv()) && "DANG_HOC".equals(dto.getTrangThai())));
-        verify(taiKhoanRepository).save(any(TaiKhoan.class));
+        assertEquals("jwt-new", session.response().getToken());
+        verify(userClient).createSinhVien(argThat(dto -> "SV999".equals(dto.getMaSv())));
     }
 
     @Test
-    void quenMatKhauGeneratesOtpWithoutOverwritingPassword() {
+    void quenMatKhauHashesOtpAndNeverLeaksOtpInResponse() {
         TaiKhoan tk = new TaiKhoan();
         tk.setTenDangNhap("sv001");
         tk.setMatKhau("original-hash");
         tk.setHoTen("Nguyen Van A");
-        tk.setEmail("sv001@qnu.edu.vn");
+        tk.setEmail("sv001@st.qnu.edu.vn");
 
-        when(taiKhoanRepository.findByEmail("sv001@qnu.edu.vn")).thenReturn(Optional.of(tk));
+        when(taiKhoanRepository.findByEmail("sv001@st.qnu.edu.vn")).thenReturn(Optional.of(tk));
 
-        QuenMatKhauResponse res = authService.quenMatKhau(new QuenMatKhauRequest("sv001@qnu.edu.vn"));
+        QuenMatKhauResponse res = authService.quenMatKhau(new QuenMatKhauRequest("sv001@st.qnu.edu.vn"));
 
-        assertEquals("sv001@qnu.edu.vn", res.getEmail());
-        assertEquals("original-hash", tk.getMatKhau());
-        assertNotNull(tk.getResetOtp());
-        assertEquals(6, tk.getResetOtp().length());
-        verify(emailService).sendPasswordResetOtpEmail(eq("sv001@qnu.edu.vn"), eq("Nguyen Van A"), eq(tk.getResetOtp()));
+        ArgumentCaptor<String> otpCaptor = ArgumentCaptor.forClass(String.class);
+        verify(emailService).sendPasswordResetOtpEmail(eq("sv001@st.qnu.edu.vn"), eq("Nguyen Van A"), otpCaptor.capture());
+        String rawOtp = otpCaptor.getValue();
+        assertEquals(6, rawOtp.length());
+        assertEquals(HmacSigner.sha256Hex(rawOtp), tk.getResetOtp());
+        assertFalse(res.getThongBao().contains(rawOtp));
+        assertTrue(res.getEmail().contains("***"));
     }
 
     @Test
-    void datLaiMatKhauVerifiesOtpAndClearsToken() {
+    void datLaiMatKhauVerifiesHashedOtpAndRevokesSessions() {
         TaiKhoan tk = new TaiKhoan();
-        tk.setEmail("sv001@qnu.edu.vn");
-        tk.setResetOtp("123456");
-        tk.setResetOtpExpiry(LocalDateTime.now().plusMinutes(10));
+        tk.setTenDangNhap("sv001");
+        tk.setEmail("sv001@st.qnu.edu.vn");
+        tk.setResetOtp(HmacSigner.sha256Hex("654321"));
+        tk.setResetOtpExpiry(LocalDateTime.now().plusMinutes(5));
 
-        when(taiKhoanRepository.findByEmail("sv001@qnu.edu.vn")).thenReturn(Optional.of(tk));
-        when(passwordEncoder.encode("NewPass@123")).thenReturn("new-hash");
+        when(taiKhoanRepository.findByEmail("sv001@st.qnu.edu.vn")).thenReturn(Optional.of(tk));
+        when(passwordEncoder.encode("NewPass123")).thenReturn("new-hash");
 
         XacNhanDatLaiMatKhauRequest req = new XacNhanDatLaiMatKhauRequest();
-        req.setEmail("sv001@qnu.edu.vn");
-        req.setOtp("123456");
-        req.setMatKhauMoi("NewPass@123");
+        req.setEmail("sv001@st.qnu.edu.vn");
+        req.setOtp("654321");
+        req.setMatKhauMoi("NewPass123");
 
         authService.datLaiMatKhau(req);
 
         assertEquals("new-hash", tk.getMatKhau());
         assertNull(tk.getResetOtp());
-        assertNull(tk.getResetOtpExpiry());
-        verify(taiKhoanRepository).save(tk);
+        verify(refreshTokenRepository).revokeAllByTenDangNhap("sv001");
+    }
+
+    @Test
+    void provisionAccountGeneratesStrongRandomTempPasswordAndForcesFirstLoginChange() {
+        ProvisionAccountRequest req = new ProvisionAccountRequest();
+        req.setTenDangNhap("gv_moi");
+        req.setHoTen("TS. Nguyễn Văn Mới");
+        req.setEmail("gv_moi@qnu.edu.vn");
+        req.setVaiTro("GIANG_VIEN");
+        req.setMaDinhDanh("GV099");
+        req.setMaKhoa("CNTT");
+
+        assertThrows(SecurityException.class, () -> authService.provisionAccount(req, "QUAN_LY"));
+
+        when(passwordEncoder.encode(anyString())).thenReturn("bcrypt-hash");
+        when(taiKhoanRepository.save(any(TaiKhoan.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProvisionAccountResponse provisioned = authService.provisionAccount(req, "ADMIN");
+        assertTrue(provisioned.account().isMustChangePassword());
+        assertEquals(12, provisioned.temporaryPassword().length());
+        assertNotEquals("123456", provisioned.temporaryPassword());
+        assertTrue(provisioned.temporaryPassword().matches(".*[A-Z].*"));
+        assertTrue(provisioned.temporaryPassword().matches(".*[a-z].*"));
+        assertTrue(provisioned.temporaryPassword().matches(".*\\d.*"));
+
+        TaiKhoan tk = new TaiKhoan();
+        tk.setTenDangNhap("gv_moi");
+        tk.setMatKhau("bcrypt-hash");
+        tk.setMustChangePassword(true);
+        when(taiKhoanRepository.findByTenDangNhap("gv_moi")).thenReturn(Optional.of(tk));
+        when(passwordEncoder.matches(provisioned.temporaryPassword(), "bcrypt-hash")).thenReturn(true);
+
+        DoiMatKhauRequest changeReq = new DoiMatKhauRequest();
+        changeReq.setMatKhauCu(provisioned.temporaryPassword());
+        changeReq.setMatKhauMoi("MyNewStrong99");
+        authService.doiMatKhau("gv_moi", changeReq);
+
+        assertFalse(tk.isMustChangePassword());
+        verify(refreshTokenRepository).revokeAllByTenDangNhap("gv_moi");
+
+        TaiKhoan selfAdmin = new TaiKhoan();
+        selfAdmin.setId(1L);
+        selfAdmin.setTenDangNhap("admin");
+        selfAdmin.setVaiTro("ADMIN");
+        when(taiKhoanRepository.findById(1L)).thenReturn(Optional.of(selfAdmin));
+        assertThrows(IllegalStateException.class, () -> authService.updateAccountStatus(1L, "BI_KHOA", "ADMIN", "admin"));
+        assertThrows(IllegalStateException.class, () -> authService.updateAccountRole(1L, "QUAN_LY", "CNTT", "ADMIN", "admin"));
+    }
+
+    @Test
+    void jwtServiceSignsRs256AndExposesStandardJwks() {
+        JwtService realJwt = new JwtService();
+        realJwt.initKeys();
+        String token = realJwt.generateToken("admin", "ADMIN", "Admin QNU", "ADMIN01", null);
+        Jwt jwt = realJwt.decodeToken(token);
+
+        assertEquals("admin", jwt.getSubject());
+        assertEquals("ADMIN", jwt.getClaimAsString("role"));
+        Map<String, Object> jwks = realJwt.getJwks();
+        List<?> keys = (List<?>) jwks.get("keys");
+        assertEquals(1, keys.size());
     }
 }

@@ -28,7 +28,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiResponse<Void>> handleIllegalArgument(IllegalArgumentException ex) {
         String msg = safeMessage(ex.getMessage(), "Thông tin đăng nhập hoặc đăng ký không hợp lệ.");
-        if (msg.toLowerCase().contains("mật khẩu không đúng") || msg.toLowerCase().contains("không tồn tại")) {
+        String lower = msg.toLowerCase();
+        if (lower.contains("mật khẩu không đúng") || lower.contains("không chính xác") || lower.contains("không tồn tại")) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.error(msg));
         }
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(msg));
