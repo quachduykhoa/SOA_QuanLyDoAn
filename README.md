@@ -4,11 +4,10 @@ Hệ thống web quản lý toàn bộ vòng đời đề tài Nghiên cứu kho
 
 ---
 
-## 1. Phạm vi bài toán và dữ liệu thực tế
+## 1. Phạm vi bài toán
 
-- Quản lý tập trung đề tài NCKH theo từng **Đợt NCKH** trên quy mô toàn trường (**12 Khoa QNU**).
-- Hỗ trợ các nghiệp vụ chính: mở đợt NCKH theo mốc thời gian, đề xuất và kiểm tra trùng lặp đề tài, lập nhóm sinh viên (chủ nhiệm & thành viên), nộp hồ sơ theo biểu mẫu chuẩn QNU, thành lập hội đồng xét duyệt đề cương & hội đồng nghiệm thu, chấm điểm độc lập có kiểm tra xung đột lợi ích (COI), theo dõi tiến độ Kanban, trao đổi nhóm, thông báo, thống kê và kiểm toán thao tác.
-- Dữ liệu khởi tạo trong `init.sql`: **12 khoa**, **601 giảng viên**, **697 đề tài**, **9 tài liệu đính kèm** và **5 biểu mẫu `.docx`/`.pdf`** lấy từ nguồn công khai của Trường ĐH Quy Nhơn (`qnu.edu.vn`, `csdlkh.qnu.edu.vn`, `pkhcn-dmst.qnu.edu.vn`); cùng **154 sinh viên mẫu** mô phỏng danh sách sinh viên đa khoa phục vụ kiểm thử nghiệp vụ (trùng họ tên, phân quyền, đăng ký đề tài).
+- Quản lý tập trung đề tài NCKH theo từng **Đợt NCKH** trên quy mô toàn trường (nhiều khoa).
+- Hỗ trợ các nghiệp vụ chính: mở đợt NCKH theo mốc thời gian, đề xuất và kiểm tra trùng lặp đề tài, lập nhóm sinh viên (chủ nhiệm & thành viên), nộp hồ sơ theo biểu mẫu, thành lập hội đồng xét duyệt đề cương & hội đồng nghiệm thu, chấm điểm độc lập có kiểm tra xung đột lợi ích (COI), theo dõi tiến độ Kanban, trao đổi nhóm, thông báo, thống kê và kiểm toán thao tác.
 
 ---
 
@@ -56,7 +55,7 @@ Nguyên tắc thiết kế SOA áp dụng trong dự án:
 | Thành phần | Đường dẫn | Vai trò |
 | :--- | :--- | :--- |
 | **Flutter Web MVVM** | `frontend-flutter/` | Giao diện người dùng (port `4202`), tổ chức theo 4 lớp `models/`, `data/`, `viewmodels/`, `views/`. |
-| **Shared Security & Utils** | `backend/soa-security-common/` | Thư viện chung cho các service Java: `GatewayTrustFilter` (kiểm tra HMAC nội bộ), `FeignHmacSignerAutoConfiguration` (ký Feign), `AuthHeaderUtils`, `TextNormalizer`. |
+| **Shared Security & Utils** | `backend/soa-security-common/` | Thư viện chung cho các service Java: `GatewayTrustFilter`, `FeignHmacSignerAutoConfiguration`, `ApiResponse`, `GlobalExceptionHandler`, `FeignGlobalExceptionHandler`, `TopicAuthUtils`, `AuthHeaderUtils`, `TextNormalizer`. |
 | **API Gateway** | `backend/api-gateway/` | Cổng vào duy nhất (port `5001`, nội bộ `8080`), định tuyến tới 11 service, xác thực JWT qua JWKS, phân quyền RBAC, giới hạn tần suất (Redis) và ký HMAC chuyển tiếp. |
 
 ### 3.2. Danh sách 11 Microservices nghiệp vụ
@@ -185,14 +184,16 @@ SOA_QuanLyDoAn/
 ### Các bước chạy hệ thống
 
 ```bash
-# 1. Build và chạy toàn bộ 59 unit test Backend (14 module)
+# 1. Build và chạy toàn bộ 58 unit test Backend (14 module)
 mvn -f backend/pom.xml -B package
 
 # 2. Khởi chạy 15 container (MySQL, Redis, RabbitMQ, API Gateway và 11 Microservices)
+# (Nếu máy đã chạy phiên bản DB cũ trước đó, chạy `docker compose down -v` trước)
 docker compose up -d --build
 
-# 3. Kiểm tra và build Flutter Web
+# 3. Cài package, kiểm tra và build Flutter Web
 cd frontend-flutter
+flutter pub get
 flutter analyze
 flutter test
 flutter build web
@@ -202,21 +203,5 @@ python3 -m http.server 4202 --directory build/web
 ```
 
 ### Chạy riêng bộ kiểm thử
-- Backend (59 unit tests): `mvn -f backend/pom.xml -B test`
+- Backend (58 unit tests): `mvn -f backend/pom.xml -B test`
 - Frontend Flutter: `cd frontend-flutter && flutter analyze && flutter test`
-
----
-
-## 8. Địa chỉ truy cập và tài khoản mẫu
-
-- **Giao diện Web (Flutter):** `http://localhost:4202`
-- **API Gateway:** `http://localhost:5001`
-- **JWKS Public Key:** `http://localhost:5001/api/v1/auth/.well-known/jwks.json`
-- **RabbitMQ Management:** `http://localhost:15672` (`guest` / `guest`)
-
-| Vai trò | Tên đăng nhập | Mật khẩu | Mã định danh |
-| :--- | :--- | :--- | :--- |
-| `ADMIN` | `admin` | `123456` | `ADMIN01` |
-| `QUAN_LY` | `quanly` | `123456` | `QL01` |
-| `GIANG_VIEN` | `gv_hung` | `123456` | `GV001` |
-| `SINH_VIEN` | `sv_loc` | `123456` | `SV001` |

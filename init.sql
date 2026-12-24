@@ -58,9 +58,9 @@ INSERT INTO tai_khoan (ten_dang_nhap, mat_khau, ho_ten, email, vai_tro, ma_dinh_
 ('gv_vinh', '$2a$12$fDNsgNBLY4cX1i3WJPbdu.2psJHglcm0mcB6fyaIDS1v99nukBOfm', 'PGS.TS. Ngô Quang Vinh', 'nqvinh@qnu.edu.vn', 'GIANG_VIEN', 'GV013', 'KHTN'),
 ('gv_ngoc', '$2a$12$fDNsgNBLY4cX1i3WJPbdu.2psJHglcm0mcB6fyaIDS1v99nukBOfm', 'PGS.TS. Lâm Thị Bích Ngọc', 'ltbngoc@qnu.edu.vn', 'GIANG_VIEN', 'GV017', 'KTKT'),
 ('gv_binh', '$2a$12$fDNsgNBLY4cX1i3WJPbdu.2psJHglcm0mcB6fyaIDS1v99nukBOfm', 'PGS.TS. Dương Văn Bình', 'dvbinh@qnu.edu.vn', 'GIANG_VIEN', 'GV029', 'SP'),
-('sv_loc', '$2a$12$fDNsgNBLY4cX1i3WJPbdu.2psJHglcm0mcB6fyaIDS1v99nukBOfm', 'Võ Đại Lộc', 'vodailoc@gmail.com', 'SINH_VIEN', 'SV001', 'CNTT'),
-('sv_khoa', '$2a$12$fDNsgNBLY4cX1i3WJPbdu.2psJHglcm0mcB6fyaIDS1v99nukBOfm', 'Quách Duy Khoa', 'khoa@gmail.com', 'SINH_VIEN', 'SV002', 'CNTT'),
-('sv_chien', '$2a$12$fDNsgNBLY4cX1i3WJPbdu.2psJHglcm0mcB6fyaIDS1v99nukBOfm', 'Hồ Đoàn Chiến', 'chien@gmail.com', 'SINH_VIEN', 'SV003', 'CNTT'),
+('sv001', '$2a$12$fDNsgNBLY4cX1i3WJPbdu.2psJHglcm0mcB6fyaIDS1v99nukBOfm', 'Nguyễn Minh Quân', 'sv001@st.qnu.edu.vn', 'SINH_VIEN', 'SV001', 'CNTT'),
+('sv002', '$2a$12$fDNsgNBLY4cX1i3WJPbdu.2psJHglcm0mcB6fyaIDS1v99nukBOfm', 'Trần Hoàng Nam', 'sv002@st.qnu.edu.vn', 'SINH_VIEN', 'SV002', 'CNTT'),
+('sv003', '$2a$12$fDNsgNBLY4cX1i3WJPbdu.2psJHglcm0mcB6fyaIDS1v99nukBOfm', 'Lê Quốc Bảo', 'sv003@st.qnu.edu.vn', 'SINH_VIEN', 'SV003', 'CNTT'),
 ('sv004', '$2a$12$fDNsgNBLY4cX1i3WJPbdu.2psJHglcm0mcB6fyaIDS1v99nukBOfm', 'Huỳnh Minh Hiếu', 'sv004@st.qnu.edu.vn', 'SINH_VIEN', 'SV004', 'CNTT'),
 ('sv005', '$2a$12$fDNsgNBLY4cX1i3WJPbdu.2psJHglcm0mcB6fyaIDS1v99nukBOfm', 'Võ Thị Thanh Nhi', 'sv005@st.qnu.edu.vn', 'SINH_VIEN', 'SV005', 'TOAN')
 ON DUPLICATE KEY UPDATE id=id;
@@ -280,9 +280,9 @@ INSERT INTO lop (ma_lop, ten_lop, ma_khoa) VALUES
 ON DUPLICATE KEY UPDATE id=id;
 
 INSERT INTO sinhvien (ma_sv, ho_ten, email, so_dien_thoai, chuyen_nganh, khoa, lop, gpa, trang_thai) VALUES
-('SV001', 'Võ Đại Lộc', 'vodailoc@gmail.com', '0912345678', 'Kỹ thuật phần mềm', 'Khoa Công nghệ thông tin', 'KTPM_K46', 3.55, 'DANG_HOC'),
-('SV002', 'Quách Duy Khoa', 'khoa@gmail.com', '0912345679', 'Kỹ thuật phần mềm', 'Khoa Công nghệ thông tin', 'KTPM_K46', 3.6, 'DANG_HOC'),
-('SV003', 'Hồ Đoàn Chiến', 'chien@gmail.com', '0912345680', 'Kỹ thuật phần mềm', 'Khoa Công nghệ thông tin', 'KTPM_K46', 3.4, 'DANG_HOC'),
+('SV001', 'Nguyễn Minh Quân', 'sv001@st.qnu.edu.vn', '0912345678', 'Kỹ thuật phần mềm', 'Khoa Công nghệ thông tin', 'KTPM_K46', 3.55, 'DANG_HOC'),
+('SV002', 'Trần Hoàng Nam', 'sv002@st.qnu.edu.vn', '0912345679', 'Kỹ thuật phần mềm', 'Khoa Công nghệ thông tin', 'KTPM_K46', 3.6, 'DANG_HOC'),
+('SV003', 'Lê Quốc Bảo', 'sv003@st.qnu.edu.vn', '0912345680', 'Kỹ thuật phần mềm', 'Khoa Công nghệ thông tin', 'KTPM_K46', 3.4, 'DANG_HOC'),
 ('SV004', 'Huỳnh Minh Hiếu', 'sv004@st.qnu.edu.vn', '0914104152', 'Công nghệ thông tin', 'Khoa Công nghệ thông tin', 'CNTT_K46', 3.21, 'DANG_HOC'),
 ('SV005', 'Võ Thị Thanh Nhi', 'sv005@st.qnu.edu.vn', '0914105165', 'Toán học', 'Khoa Toán và Thống kê', 'TOAN_K46', 3.84, 'DANG_HOC'),
 ('SV006', 'Đặng Thành Tuấn', 'sv006@st.qnu.edu.vn', '0914106178', 'Kỹ thuật xây dựng', 'Khoa Kỹ thuật và Công nghệ', 'KTXD_K46', 3.39, 'DANG_HOC'),
@@ -1718,11 +1718,11 @@ CREATE TABLE IF NOT EXISTS binh_luan_cong_viec (
 );
 
 INSERT INTO cong_viec (ma_detai, tieu_de, mo_ta, cot_trang_thai, thu_tu, ma_sv_phu_trach, ten_sv_phu_trach, do_uu_tien, han_hoan_thanh, tien_do_phan_tram, nguoi_tao) VALUES
-('DT01', 'Thu thập và làm sạch 5.000 ảnh biển số xe Việt Nam', 'Chuẩn hóa nhãn YOLO format và kiểm định chất lượng tập train/val', 'HOAN_THANH', 0, 'SV001', 'Võ Đại Lộc', 'CAO', '2026-12-10', 100, 'GV001'),
-('DT01', 'Huấn luyện mô hình nhận diện tự động YOLOv8 + OCR', 'Đánh giá độ chính xác mAP@0.5 và tốc độ suy luận thực tế', 'DANG_LAM', 0, 'SV002', 'Quách Duy Khoa', 'CAO', '2026-12-28', 65, 'SV001'),
-('DT01', 'Hoàn thiện giao diện gắn nhãn bán tự động (Auto-Labeling)', 'Xuất file JSON/COCO và viết chương 3 báo cáo thực nghiệm', 'CAN_LAM', 0, 'SV001', 'Võ Đại Lộc', 'TRUNG_BINH', '2027-01-15', 10, 'SV001'),
-('DT03', 'Thiết kế sandbox biên dịch mã nguồn an toàn cho sinh viên', 'Giới hạn CPU/RAM khi chấm bài tự động C++/Java/Python', 'DANG_LAM', 0, 'SV003', 'Hồ Đoàn Chiến', 'CAO', '2027-01-10', 55, 'GV001'),
-('DT03', 'Xây dựng ngân hàng 100 bài tập lập trình cơ bản QNU', 'Phân loại theo môn học Nhập môn lập trình và CTDL & Giải thuật', 'CHO_DUYET', 0, 'SV003', 'Hồ Đoàn Chiến', 'TRUNG_BINH', '2027-01-20', 90, 'SV003')
+('DT01', 'Thu thập và làm sạch 5.000 ảnh biển số xe Việt Nam', 'Chuẩn hóa nhãn YOLO format và kiểm định chất lượng tập train/val', 'HOAN_THANH', 0, 'SV001', 'Nguyễn Minh Quân', 'CAO', '2026-12-10', 100, 'GV001'),
+('DT01', 'Huấn luyện mô hình nhận diện tự động YOLOv8 + OCR', 'Đánh giá độ chính xác mAP@0.5 và tốc độ suy luận thực tế', 'DANG_LAM', 0, 'SV002', 'Trần Hoàng Nam', 'CAO', '2026-12-28', 65, 'SV001'),
+('DT01', 'Hoàn thiện giao diện gắn nhãn bán tự động (Auto-Labeling)', 'Xuất file JSON/COCO và viết chương 3 báo cáo thực nghiệm', 'CAN_LAM', 0, 'SV001', 'Nguyễn Minh Quân', 'TRUNG_BINH', '2027-01-15', 10, 'SV001'),
+('DT03', 'Thiết kế sandbox biên dịch mã nguồn an toàn cho sinh viên', 'Giới hạn CPU/RAM khi chấm bài tự động C++/Java/Python', 'DANG_LAM', 0, 'SV003', 'Lê Quốc Bảo', 'CAO', '2027-01-10', 55, 'GV001'),
+('DT03', 'Xây dựng ngân hàng 100 bài tập lập trình cơ bản QNU', 'Phân loại theo môn học Nhập môn lập trình và CTDL & Giải thuật', 'CHO_DUYET', 0, 'SV003', 'Lê Quốc Bảo', 'TRUNG_BINH', '2027-01-20', 90, 'SV003')
 ON DUPLICATE KEY UPDATE id=id;
 
 -- 10. CHAT SERVICE DATABASE
@@ -1750,10 +1750,10 @@ CREATE TABLE IF NOT EXISTS chat_da_doc (
 
 INSERT INTO tin_nhan (ma_detai, ma_nguoi_gui, ten_nguoi_gui, vai_tro, noi_dung) VALUES
 ('DT01', 'GV001', 'TS. Nguyễn Văn Hùng', 'GIANG_VIEN', 'Chào nhóm DT01, tuần này hai em chốt bộ dữ liệu chú thích ảnh biển số và báo cáo kết quả mAP nhé.'),
-('DT01', 'SV001', 'Võ Đại Lộc', 'SINH_VIEN', 'Dạ thầy, em đã chuẩn hóa xong 5.000 ảnh và cập nhật thẻ Kanban sang Hoàn thành ạ.'),
-('DT01', 'SV002', 'Quách Duy Khoa', 'SINH_VIEN', 'Em đang fine-tune OCR cho biển số 2 dòng, thứ 6 này em sẽ đẩy báo cáo tiến độ lên hệ thống ạ.'),
-('DT03', 'GV001', 'TS. Nguyễn Văn Hùng', 'GIANG_VIEN', 'Chiến nhớ giới hạn bộ nhớ container chấm bài để tránh vòng lặp vô hạn nhé.'),
-('DT03', 'SV003', 'Hồ Đoàn Chiến', 'SINH_VIEN', 'Dạ thầy, em đã cấu hình timeout 2 giây và giới hạn RAM 256MB cho mỗi lần chạy ạ.')
+('DT01', 'SV001', 'Nguyễn Minh Quân', 'SINH_VIEN', 'Dạ thầy, em đã chuẩn hóa xong 5.000 ảnh và cập nhật thẻ Kanban sang Hoàn thành ạ.'),
+('DT01', 'SV002', 'Trần Hoàng Nam', 'SINH_VIEN', 'Em đang fine-tune OCR cho biển số 2 dòng, thứ 6 này em sẽ đẩy báo cáo tiến độ lên hệ thống ạ.'),
+('DT03', 'GV001', 'TS. Nguyễn Văn Hùng', 'GIANG_VIEN', 'Bảo nhớ giới hạn bộ nhớ container chấm bài để tránh vòng lặp vô hạn nhé.'),
+('DT03', 'SV003', 'Lê Quốc Bảo', 'SINH_VIEN', 'Dạ thầy, em đã cấu hình timeout 2 giây và giới hạn RAM 256MB cho mỗi lần chạy ạ.')
 ON DUPLICATE KEY UPDATE id=id;
 
 -- 11. AI SERVICE DATABASE
