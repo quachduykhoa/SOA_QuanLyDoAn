@@ -45,9 +45,9 @@ class TopicDuplicateServiceTest {
                 "Nghiên cứu ứng dụng học sâu nhận diện bệnh lá lúa tại Bình Định",
                 "Sử dụng mạng CNN ResNet phân loại 4 loại bệnh trên lá lúa.", null);
 
-        assertEquals("TRUNG_LAP_CAO", res.getMucDo());
-        assertTrue(res.isBiChan());
-        assertTrue(res.getTyLeCaoNhat() >= 85.0);
+        assertEquals("TRUNG_LAP_CAO", res.mucDo());
+        assertTrue(res.biChan());
+        assertTrue(res.tyLeCaoNhat() >= 85.0);
     }
 
     @Test
@@ -61,9 +61,9 @@ class TopicDuplicateServiceTest {
                 "Nhận diện bệnh lá lúa bằng mạng CNN kết hợp cảm biến IoT",
                 "Mở rộng mô hình phân loại bệnh lá lúa bằng cảnh báo sớm cho nông dân Quy Nhơn.", null);
 
-        assertEquals("CANH_BAO_KE_THUA", res.getMucDo());
-        assertFalse(res.isBiChan());
-        assertFalse(res.getDanhSachTrung().isEmpty());
+        assertEquals("CANH_BAO_KE_THUA", res.mucDo());
+        assertFalse(res.biChan());
+        assertFalse(res.danhSachTrung().isEmpty());
     }
 
     @Test
@@ -79,8 +79,8 @@ class TopicDuplicateServiceTest {
                 "Nghiên cứu xây dựng hệ thống phân tích chuỗi cung ứng du lịch biển Quy Nhơn",
                 "Khảo sát hành vi du khách và tối ưu tour du lịch.", null);
 
-        assertEquals("AN_TOAN", res.getMucDo());
-        assertFalse(res.isBiChan());
-        assertTrue(res.getTyLeCaoNhat() < 55.0);
+        assertEquals("AN_TOAN", res.mucDo());
+        assertFalse(res.biChan());
+        assertTrue(res.tyLeCaoNhat() < 55.0);
     }
 }

@@ -1,8 +1,8 @@
 package com.soa.council.controller;
 
-import com.soa.council.dto.ApiResponse;
+import com.soa.common.dto.ApiResponse;
 import com.soa.council.dto.CouncilDTOs.*;
-import com.soa.council.service.interfaces.ICouncilService;
+import com.soa.council.service.CouncilService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -13,9 +13,9 @@ import java.util.List;
 @RequestMapping("/api/v1/hoi-dong")
 public class CouncilController {
 
-    private final ICouncilService councilService;
+    private final CouncilService councilService;
 
-    public CouncilController(ICouncilService councilService) {
+    public CouncilController(CouncilService councilService) {
         this.councilService = councilService;
     }
 
@@ -28,13 +28,13 @@ public class CouncilController {
     }
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<HoiDongDTO>>> getAllHoiDong() {
-        return ResponseEntity.ok(ApiResponse.ok(councilService.getAllHoiDong()));
+    public ApiResponse<List<HoiDongDTO>> getAllHoiDong() {
+        return ApiResponse.ok(councilService.getAllHoiDong());
     }
 
     @GetMapping("/{ma}")
-    public ResponseEntity<ApiResponse<HoiDongDTO>> getHoiDongByMa(@PathVariable String ma) {
-        return ResponseEntity.ok(ApiResponse.ok(councilService.getHoiDongByMa(ma)));
+    public ApiResponse<HoiDongDTO> getHoiDongByMa(@PathVariable String ma) {
+        return ApiResponse.ok(councilService.getHoiDongByMa(ma));
     }
 
     @PostMapping("/{ma}/phan-cong")
@@ -58,28 +58,26 @@ public class CouncilController {
     }
 
     @DeleteMapping("/{ma}")
-    public ResponseEntity<ApiResponse<Void>> xoaHoiDong(
+    public ApiResponse<Void> xoaHoiDong(
             @PathVariable String ma,
             @RequestHeader(value = "X-Auth-Role", required = false) String authRole) {
         councilService.xoaHoiDong(ma, authRole);
-        return ResponseEntity.ok(ApiResponse.ok("Đã xóa hội đồng " + ma + " khỏi hệ thống", null));
+        return ApiResponse.ok("Đã xóa hội đồng " + ma + " khỏi hệ thống", null);
     }
 
     @DeleteMapping("/{ma}/thanh-vien/{id}")
-    public ResponseEntity<ApiResponse<Void>> xoaThanhVien(
-            @PathVariable String ma,
-            @PathVariable Long id,
+    public ApiResponse<Void> xoaThanhVien(
+            @PathVariable String ma, @PathVariable Long id,
             @RequestHeader(value = "X-Auth-Role", required = false) String authRole) {
         councilService.xoaThanhVien(ma, id, authRole);
-        return ResponseEntity.ok(ApiResponse.ok("Đã gỡ giảng viên khỏi hội đồng " + ma, null));
+        return ApiResponse.ok("Đã gỡ giảng viên khỏi hội đồng " + ma, null);
     }
 
     @DeleteMapping("/{ma}/de-tai/{id}")
-    public ResponseEntity<ApiResponse<Void>> goDeTai(
-            @PathVariable String ma,
-            @PathVariable Long id,
+    public ApiResponse<Void> goDeTai(
+            @PathVariable String ma, @PathVariable Long id,
             @RequestHeader(value = "X-Auth-Role", required = false) String authRole) {
         councilService.goDeTai(ma, id, authRole);
-        return ResponseEntity.ok(ApiResponse.ok("Đã gỡ đề tài khỏi hội đồng " + ma, null));
+        return ApiResponse.ok("Đã gỡ đề tài khỏi hội đồng " + ma, null);
     }
 }

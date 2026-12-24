@@ -1,6 +1,6 @@
 package com.soa.detai.client;
 
-import com.soa.detai.dto.ApiResponse;
+import com.soa.common.dto.ApiResponse;
 import com.soa.detai.dto.DeTaiDTOs.DiemClientDTO;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;

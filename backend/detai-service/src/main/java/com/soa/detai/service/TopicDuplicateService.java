@@ -40,25 +40,18 @@ public class TopicDuplicateService {
         List<DuplicateMatchDTO> matches = deTaiRepository.findAll().stream()
                 .filter(dt -> !IGNORED_STATUSES.contains(dt.getTrangThai()))
                 .filter(dt -> excludeMaDeTai == null || !excludeMaDeTai.equalsIgnoreCase(dt.getMaDeTai()))
-                .map(dt -> {
-                    double score = computeScore(normTitle, titleVec, descVec, dt);
-                    return new DuplicateMatchDTO(dt.getMaDeTai(), dt.getTenDeTai(), dt.getMaDot(),
-                            dt.getMaKhoa(), dt.getTrangThai(), Math.round(score * 10.0) / 10.0);
-                })
-                .filter(m -> m.getTyLeTrung() >= 35.0)
-                .sorted(Comparator.comparingDouble(DuplicateMatchDTO::getTyLeTrung).reversed())
+                .map(dt -> new DuplicateMatchDTO(dt.getMaDeTai(), dt.getTenDeTai(), dt.getMaDot(),
+                        dt.getMaKhoa(), dt.getTrangThai(), Math.round(computeScore(normTitle, titleVec, descVec, dt) * 10.0) / 10.0))
+                .filter(m -> m.tyLeTrung() >= 35.0)
+                .sorted(Comparator.comparingDouble(DuplicateMatchDTO::tyLeTrung).reversed())
                 .limit(5)
                 .toList();
 
-        return phanLoaiKetQua(matches);
-    }
-
-    private DuplicateCheckResult phanLoaiKetQua(List<DuplicateMatchDTO> matches) {
-        double max = matches.isEmpty() ? 0.0 : matches.get(0).getTyLeTrung();
+        double max = matches.isEmpty() ? 0.0 : matches.get(0).tyLeTrung();
         if (max >= 85.0) {
             DuplicateMatchDTO top = matches.get(0);
-            String msg = "Trùng lặp rất cao (" + max + "%) với đề tài " + top.getMaDeTai()
-                    + " (Đợt " + (top.getMaDot() != null ? top.getMaDot() : "trước") + "). Vui lòng đổi hướng nghiên cứu hoặc nêu rõ điểm mới.";
+            String msg = "Trùng lặp rất cao (" + max + "%) với đề tài " + top.maDeTai()
+                    + " (Đợt " + (top.maDot() != null ? top.maDot() : "trước") + "). Vui lòng đổi hướng nghiên cứu hoặc nêu rõ điểm mới.";
             return new DuplicateCheckResult("TRUNG_LAP_CAO", true, max, msg, matches);
         }
         if (max >= 50.0) {
@@ -72,14 +65,10 @@ public class TopicDuplicateService {
     private double computeScore(String normTitle, Map<CharSequence, Integer> titleVec,
                                 Map<CharSequence, Integer> descVec, DeTai candidate) {
         String candTitle = normalize(candidate.getTenDeTai());
-        if (!normTitle.isEmpty() && normTitle.equals(candTitle)) {
-            return 100.0;
-        }
+        if (!normTitle.isEmpty() && normTitle.equals(candTitle)) return 100.0;
         double titleSim = cosine(titleVec, toFrequencyMap(candTitle));
         Map<CharSequence, Integer> candDescVec = toFrequencyMap(normalize(candidate.getMoTa()));
-        if (descVec.isEmpty() || candDescVec.isEmpty()) {
-            return titleSim * 100.0;
-        }
+        if (descVec.isEmpty() || candDescVec.isEmpty()) return titleSim * 100.0;
         return Math.max(titleSim, 0.75 * titleSim + 0.25 * cosine(descVec, candDescVec)) * 100.0;
     }
 
@@ -95,21 +84,16 @@ public class TopicDuplicateService {
                 .filter(w -> w.length() >= 2 && !STOP_WORDS.contains(w))
                 .toList();
         if (words.isEmpty()) return Map.of();
-
         Map<CharSequence, Integer> freq = new HashMap<>();
         for (int i = 0; i < words.size(); i++) {
             freq.merge(words.get(i), 1, Integer::sum);
-            if (i + 1 < words.size()) {
-                freq.merge(words.get(i) + "_" + words.get(i + 1), 1, Integer::sum);
-            }
+            if (i + 1 < words.size()) freq.merge(words.get(i) + "_" + words.get(i + 1), 1, Integer::sum);
         }
         return freq;
     }
 
     private String normalize(String input) {
-        if (input == null || input.isBlank()) return "";
-        return TextNormalizer.normalizeVietnamese(input)
-                .replaceAll("[^a-z0-9\\s]", " ")
-                .trim();
+        return (input == null || input.isBlank()) ? ""
+                : TextNormalizer.normalizeVietnamese(input).replaceAll("[^a-z0-9\\s]", " ").trim();
     }
 }

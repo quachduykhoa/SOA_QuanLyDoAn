@@ -1,6 +1,6 @@
 package com.soa.detai.client;
 
-import com.soa.detai.dto.ApiResponse;
+import com.soa.common.dto.ApiResponse;
 import com.soa.detai.dto.DeTaiDTOs.GiangVienClientDTO;
 import com.soa.detai.dto.DeTaiDTOs.SinhVienClientDTO;
 import org.springframework.cloud.openfeign.FeignClient;
