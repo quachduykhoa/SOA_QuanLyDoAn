@@ -31,6 +31,7 @@ HELP.md
 # Documents
 *.doc
 *.docx
+!backend/storage-service/src/main/resources/templates/*.docx
 
 # Environment secrets
 .env
