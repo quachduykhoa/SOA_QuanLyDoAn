@@ -1,12 +1,12 @@
 package com.soa.chat.service;
 
 import com.soa.chat.client.DeTaiClient;
-import com.soa.chat.dto.ApiResponse;
 import com.soa.chat.dto.ChatDTOs.*;
 import com.soa.chat.entity.ChatDaDoc;
 import com.soa.chat.entity.TinNhan;
 import com.soa.chat.repository.ChatDaDocRepository;
 import com.soa.chat.repository.TinNhanRepository;
+import com.soa.common.dto.ApiResponse;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -30,25 +30,14 @@ class ChatServiceTest {
     @InjectMocks
     private ChatService chatService;
 
-    private DeTaiClientDTO sampleTopic() {
-        DeTaiClientDTO dt = new DeTaiClientDTO();
-        dt.setMaDeTai("DT01");
-        dt.setTenDeTai("IoT Smart Farm");
-        dt.setMaGvhd("GV001");
-        dt.setMaSvChuNhiem("SV001");
-        dt.setMaKhoa("CNTT");
-        dt.setTrangThai("DA_DUYET");
-
-        ThanhVienClientDTO tv = new ThanhVienClientDTO();
-        tv.setMaSv("SV001");
-        tv.setHoTen("Võ Đại Lộc");
-        dt.setThanhVienList(List.of(tv));
-        return dt;
+    private DeTaiClientDTO sampleTopic(String status) {
+        return new DeTaiClientDTO("DT01", "IoT Smart Farm", "SV001", "GV001", null, "CNTT", status,
+                List.of(new ThanhVienClientDTO("SV001", "Nguyễn Minh Quân", null)));
     }
 
     @Test
     void groupMemberAndAdvisorCanSendAndReadUnreadMessages() {
-        when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(sampleTopic()));
+        when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(sampleTopic("DA_DUYET")));
 
         TinNhan saved = new TinNhan();
         saved.setId(5L);
@@ -62,7 +51,7 @@ class ChatServiceTest {
         when(chatDaDocRepository.findByMaDeTaiAndMaNguoiDung(any(), any())).thenReturn(Optional.empty());
 
         TinNhanDTO dto = chatService.sendMessage("DT01", "Kiểm tra tiến độ nhé", "GIANG_VIEN", "GV001", "TS. Hùng");
-        assertEquals(5L, dto.getId());
+        assertEquals(5L, dto.id());
 
         ChatDaDoc readStatus = new ChatDaDoc();
         readStatus.setLastReadMsgId(2L);
@@ -71,12 +60,12 @@ class ChatServiceTest {
 
         List<TinNhanDTO> unread = chatService.getUnreadMessages("DT01", "SINH_VIEN", "SV001");
         assertEquals(1, unread.size());
-        assertEquals(5L, unread.get(0).getId());
+        assertEquals(5L, unread.get(0).id());
     }
 
     @Test
     void outsiderBlockedAndUniversityManagerAllowedInGroupChat() {
-        when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(sampleTopic()));
+        when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(sampleTopic("DA_DUYET")));
         when(tinNhanRepository.findByMaDeTaiOrderByIdAsc("DT01")).thenReturn(List.of());
         assertThrows(SecurityException.class,
                 () -> chatService.getChatHistory("DT01", "SINH_VIEN", "SV999"));
@@ -85,8 +74,7 @@ class ChatServiceTest {
 
     @Test
     void unapprovedTopicBlockedAndFilteredFromChatRooms() {
-        DeTaiClientDTO pending = sampleTopic();
-        pending.setTrangThai("CHO_DUYET");
+        DeTaiClientDTO pending = sampleTopic("CHO_DUYET");
         when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(pending));
         assertThrows(IllegalStateException.class,
                 () -> chatService.getChatHistory("DT01", "SINH_VIEN", "SV001"));

@@ -1,9 +1,9 @@
 package com.soa.grading.controller;
 
+import com.soa.common.dto.ApiResponse;
 import com.soa.common.util.AuthHeaderUtils;
-import com.soa.grading.dto.ApiResponse;
 import com.soa.grading.dto.GradingDTOs.*;
-import com.soa.grading.service.interfaces.IGradingService;
+import com.soa.grading.service.GradingService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -15,9 +15,9 @@ import java.util.List;
 @RequestMapping("/api/v1/diem")
 public class GradingController {
 
-    private final IGradingService gradingService;
+    private final GradingService gradingService;
 
-    public GradingController(IGradingService gradingService) {
+    public GradingController(GradingService gradingService) {
         this.gradingService = gradingService;
     }
 
@@ -39,7 +39,8 @@ public class GradingController {
             @RequestBody NhapDiemRequest req,
             @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
             @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh) {
-        return ResponseEntity.ok(ApiResponse.ok("Cập nhật điểm thành công", gradingService.suaDiem(id, req, authRole, authMaDinhDanh)));
+        return ResponseEntity.ok(ApiResponse.ok("Cập nhật điểm thành công",
+                gradingService.suaDiem(id, req, authRole, authMaDinhDanh)));
     }
 
     @DeleteMapping("/{id}")

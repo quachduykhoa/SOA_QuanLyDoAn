@@ -10,11 +10,11 @@ class WsTicketServiceTest {
 
     @Test
     void ticketIsSingleUseAndRequiresAuthentication() {
-        WsTicketService service = new WsTicketService();
+        WsTicketService service = new WsTicketService(null, null);
 
         assertThrows(SecurityException.class, () -> service.issueTicket("SINH_VIEN", "", "No Id"));
 
-        String ticket = service.issueTicket("SINH_VIEN", "SV001", "Võ Đại Lộc");
+        String ticket = service.issueTicket("SINH_VIEN", "SV001", "Nguyễn Minh Quân");
         assertNotNull(ticket);
         assertTrue(ticket.length() >= 32);
 
@@ -22,7 +22,7 @@ class WsTicketServiceTest {
         assertTrue(first.isPresent());
         assertEquals("SV001", first.get().authMaDinhDanh());
         assertEquals("SINH_VIEN", first.get().authRole());
-        assertEquals("Võ Đại Lộc", first.get().authName());
+        assertEquals("Nguyễn Minh Quân", first.get().authName());
 
         assertTrue(service.consumeTicket(ticket).isEmpty());
         assertTrue(service.consumeTicket("invalid-ticket").isEmpty());

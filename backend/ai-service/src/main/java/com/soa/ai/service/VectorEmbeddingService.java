@@ -1,13 +1,16 @@
 package com.soa.ai.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.soa.common.util.TextNormalizer;
-import dev.langchain4j.data.embedding.Embedding;
-import dev.langchain4j.model.embedding.EmbeddingModel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
 
 import java.util.*;
 
@@ -16,6 +19,8 @@ public class VectorEmbeddingService {
 
     private static final Logger log = LoggerFactory.getLogger(VectorEmbeddingService.class);
     private static final int LOCAL_DIM = 256;
+    private static final String GEMINI_EMBED_URL =
+            "https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent";
 
     private static final Map<String, List<String>> SYNONYM_GROUPS = Map.ofEntries(
             Map.entry("ai", List.of("ai", "tri tue nhan tao", "artificial intelligence", "hoc may", "machine learning", "hoc sau", "deep learning", "cnn", "neural", "no ron")),
@@ -26,115 +31,96 @@ public class VectorEmbeddingService {
             Map.entry("cv", List.of("xu ly anh", "thi giac may tinh", "computer vision", "phan loai", "nhan dien"))
     );
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
-    private final Optional<EmbeddingModel> geminiEmbeddingModel;
-
-    public VectorEmbeddingService() {
-        this.geminiEmbeddingModel = Optional.empty();
-    }
+    private final String geminiApiKey;
+    private final ObjectMapper objectMapper;
+    private final RestClient restClient;
 
     @Autowired
-    public VectorEmbeddingService(Optional<EmbeddingModel> geminiEmbeddingModel) {
-        this.geminiEmbeddingModel = geminiEmbeddingModel != null ? geminiEmbeddingModel : Optional.empty();
+    public VectorEmbeddingService(@Value("${app.ai.gemini-api-key:}") String geminiApiKey,
+                                  @Autowired(required = false) ObjectMapper objectMapper) {
+        this.geminiApiKey = geminiApiKey != null ? geminiApiKey.trim() : "";
+        this.objectMapper = objectMapper != null ? objectMapper : new ObjectMapper();
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(5000);
+        factory.setReadTimeout(15000);
+        this.restClient = RestClient.builder().requestFactory(factory).build();
     }
 
     public double[] embedText(String text) {
         String safe = text != null ? text.trim() : "";
-        if (safe.isEmpty()) {
-            return new double[LOCAL_DIM];
-        }
-        if (geminiEmbeddingModel.isPresent()) {
-            double[] remote = tryGeminiEmbedding(geminiEmbeddingModel.get(), safe);
-            if (remote != null && remote.length > 0) {
-                return remote;
-            }
+        if (safe.isEmpty()) return new double[LOCAL_DIM];
+        if (!geminiApiKey.isEmpty()) {
+            double[] remote = tryGeminiEmbedding(safe);
+            if (remote != null && remote.length > 0) return remote;
         }
         return computeLocalSemanticVector(safe);
     }
 
-    private double[] tryGeminiEmbedding(EmbeddingModel model, String text) {
+    private double[] tryGeminiEmbedding(String text) {
         try {
-            Embedding emb = model.embed(text).content();
-            if (emb != null && emb.vector() != null && emb.vector().length > 0) {
-                float[] raw = emb.vector();
-                double[] vec = new double[raw.length];
-                for (int i = 0; i < raw.length; i++) {
-                    vec[i] = raw[i];
-                }
-                return l2Normalize(vec);
-            }
+            Map<String, Object> body = Map.of(
+                    "model", "models/text-embedding-004",
+                    "content", Map.of("parts", List.of(Map.of("text", text))));
+            String responseBody = restClient.post()
+                    .uri(GEMINI_EMBED_URL)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("x-goog-api-key", geminiApiKey)
+                    .body(body)
+                    .retrieve()
+                    .body(String.class);
+            JsonNode values = objectMapper.readTree(responseBody).path("embedding").path("values");
+            if (!values.isArray() || values.isEmpty()) return null;
+            double[] vec = new double[values.size()];
+            for (int i = 0; i < values.size(); i++) vec[i] = values.get(i).asDouble();
+            return l2Normalize(vec);
         } catch (Exception e) {
-            log.warn("LangChain4j Gemini embedding fallback to local semantic vector: {}", e.getMessage());
+            log.warn("Gemini embedding fallback to local semantic vector: {}", e.getMessage());
+            return null;
         }
-        return null;
     }
 
     public double[] computeLocalSemanticVector(String text) {
-        String normalized = TextNormalizer.normalizeVietnamese(text);
+        List<String> tokens = Arrays.stream(TextNormalizer.normalizeVietnamese(text).split("[^a-z0-9]+"))
+                .filter(s -> !s.isEmpty()).toList();
         double[] vec = new double[LOCAL_DIM];
 
-        List<String> validTokens = new ArrayList<>();
-        for (String tok : normalized.split("[^a-z0-9]+")) {
-            if (!tok.isEmpty()) validTokens.add(tok);
-        }
-
-        themTuDon(vec, validTokens);
-        themCumHaiTu(vec, validTokens);
-        themNhomTuDongNghia(vec, validTokens);
-        return l2Normalize(vec);
-    }
-
-    private void themTuDon(double[] vec, List<String> validTokens) {
-        for (String tok : validTokens) {
+        for (String tok : tokens) {
             addHashedFeature(vec, "u:" + tok, 1.5);
             for (int i = 0; i <= tok.length() - 3; i++) {
                 addHashedFeature(vec, "c:" + tok.substring(i, i + 3), 0.4);
             }
         }
-    }
-
-    private void themCumHaiTu(double[] vec, List<String> validTokens) {
-        for (int i = 0; i < validTokens.size() - 1; i++) {
-            addHashedFeature(vec, "b:" + validTokens.get(i) + "_" + validTokens.get(i + 1), 2.0);
+        for (int i = 0; i < tokens.size() - 1; i++) {
+            addHashedFeature(vec, "b:" + tokens.get(i) + "_" + tokens.get(i + 1), 2.0);
         }
-    }
-
-    private void themNhomTuDongNghia(double[] vec, List<String> validTokens) {
-        String padded = " " + String.join(" ", validTokens) + " ";
-        for (Map.Entry<String, List<String>> entry : SYNONYM_GROUPS.entrySet()) {
+        String padded = " " + String.join(" ", tokens) + " ";
+        for (var entry : SYNONYM_GROUPS.entrySet()) {
             for (String phrase : entry.getValue()) {
                 if (padded.contains(" " + phrase + " ")) {
                     addHashedFeature(vec, "concept:" + entry.getKey(), 3.2);
                 }
             }
         }
+        return l2Normalize(vec);
     }
 
     private void addHashedFeature(double[] vec, String feature, double weight) {
         int h = feature.hashCode();
-        int idx = Math.floorMod(h, vec.length);
-        double sign = ((h >>> 31) == 0) ? 1.0 : -1.0;
-        vec[idx] += sign * weight;
+        vec[Math.floorMod(h, vec.length)] += ((h >>> 31) == 0 ? 1.0 : -1.0) * weight;
     }
 
     private double[] l2Normalize(double[] vec) {
         double norm = 0.0;
-        for (double v : vec) {
-            norm += v * v;
-        }
+        for (double v : vec) norm += v * v;
         norm = Math.sqrt(norm);
         if (norm == 0.0) return vec;
         double[] out = new double[vec.length];
-        for (int i = 0; i < vec.length; i++) {
-            out[i] = vec[i] / norm;
-        }
+        for (int i = 0; i < vec.length; i++) out[i] = vec[i] / norm;
         return out;
     }
 
     public double cosineSimilarity(double[] a, double[] b) {
-        if (a == null || b == null || a.length == 0 || a.length != b.length) {
-            return 0.0;
-        }
+        if (a == null || b == null || a.length == 0 || a.length != b.length) return 0.0;
         double dot = 0.0, normA = 0.0, normB = 0.0;
         for (int i = 0; i < a.length; i++) {
             dot += a[i] * b[i];
@@ -142,8 +128,7 @@ public class VectorEmbeddingService {
             normB += b[i] * b[i];
         }
         double denom = Math.sqrt(normA) * Math.sqrt(normB);
-        if (denom == 0.0) return 0.0;
-        return Math.max(0.0, Math.min(1.0, dot / denom));
+        return denom == 0.0 ? 0.0 : Math.max(0.0, Math.min(1.0, dot / denom));
     }
 
     public String toJson(double[] vector) {

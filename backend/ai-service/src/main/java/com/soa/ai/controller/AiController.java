@@ -1,8 +1,8 @@
 package com.soa.ai.controller;
 
 import com.soa.ai.dto.AiDTOs.*;
-import com.soa.ai.dto.ApiResponse;
-import com.soa.ai.service.interfaces.IAiService;
+import com.soa.ai.service.AiService;
+import com.soa.common.dto.ApiResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -12,9 +12,9 @@ import java.util.List;
 @RequestMapping("/api/v1/ai")
 public class AiController {
 
-    private final IAiService aiService;
+    private final AiService aiService;
 
-    public AiController(IAiService aiService) {
+    public AiController(AiService aiService) {
         this.aiService = aiService;
     }
 

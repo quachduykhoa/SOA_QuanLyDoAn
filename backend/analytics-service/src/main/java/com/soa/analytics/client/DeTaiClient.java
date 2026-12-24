@@ -1,7 +1,7 @@
 package com.soa.analytics.client;
 
 import com.soa.analytics.dto.AnalyticsDTOs.DeTaiClientDTO;
-import com.soa.analytics.dto.ApiResponse;
+import com.soa.common.dto.ApiResponse;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 

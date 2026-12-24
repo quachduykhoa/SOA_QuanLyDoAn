@@ -1,15 +1,14 @@
 package com.soa.storage.service;
 
+import com.soa.common.dto.ApiResponse;
 import com.soa.common.util.TextNormalizer;
 import com.soa.storage.client.CouncilClient;
 import com.soa.storage.client.DeTaiClient;
-import com.soa.storage.dto.ApiResponse;
 import com.soa.storage.dto.StorageDTOs.*;
 import com.soa.storage.entity.TaiLieu;
 import com.soa.storage.entity.TaiLieuQuyenXem;
 import com.soa.storage.repository.TaiLieuQuyenXemRepository;
 import com.soa.storage.repository.TaiLieuRepository;
-import com.soa.storage.service.interfaces.IStorageService;
 import feign.FeignException;
 import jakarta.annotation.PostConstruct;
 import org.apache.tika.Tika;
@@ -32,7 +31,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
-public class StorageService implements IStorageService {
+public class StorageService {
 
     private static final Logger log = LoggerFactory.getLogger(StorageService.class);
     private static final Tika TIKA = new Tika();
@@ -45,12 +44,22 @@ public class StorageService implements IStorageService {
             "rar", Set.of("application/x-rar-compressed", "application/vnd.rar"),
             "txt", Set.of("text/plain")
     );
-    private static final Set<String> ALLOWED_EXTENSIONS = ALLOWED_MIME_BY_EXT.keySet();
     private static final Set<String> ALLOWED_VISIBILITY = Set.of("CHI_MINH_TOI", "CHI_DINH", "CONG_KHAI");
     private static final Set<String> ALLOWED_DOC_TYPES = Set.of("THUYET_MINH", "BAO_CAO_TIEN_DO", "BAO_CAO_NGHIEM_THU");
     private static final Set<String> CLOSED_TOPIC_STATUSES = Set.of("DA_HUY", "TU_CHOI", "DA_NGHIEM_THU", "CHO_HUY");
     private static final Set<String> LOCKED_DELETE_STATUSES = Set.of("DA_NGHIEM_THU", "CHO_HUY");
     private static final Set<String> CLEANABLE_TOPIC_STATUSES = Set.of("TU_CHOI", "DA_HUY");
+    private static final Map<String, String> SEED_TEMPLATES = Map.of(
+            "DT01_Thuyet_Minh.docx", "templates/mau-01-thuyet-minh.docx",
+            "DT02_Thuyet_Minh.docx", "templates/mau-01-thuyet-minh.docx",
+            "DT03_Thuyet_Minh.docx", "templates/mau-01-thuyet-minh.docx",
+            "DT03_Bao_Cao_Tien_Do.docx", "templates/mau-02-phieu-de-xuat.docx",
+            "DT04_Thuyet_Minh.docx", "templates/mau-01-thuyet-minh.docx",
+            "DT04_Bao_Cao_Nghiem_Thu.docx", "templates/mau-03-bao-cao-tong-ket.docx",
+            "DT05_Thuyet_Minh.docx", "templates/mau-01-thuyet-minh.docx",
+            "DT05_Bao_Cao_Nghiem_Thu.docx", "templates/mau-03-bao-cao-tong-ket.docx",
+            "Quy_Che_NCKH_QNU_845.pdf", "templates/quy-che-nckh.pdf"
+    );
 
     private final TaiLieuRepository taiLieuRepository;
     private final TaiLieuQuyenXemRepository quyenXemRepository;
@@ -77,40 +86,21 @@ public class StorageService implements IStorageService {
         try {
             rootPath = Paths.get(uploadDir).toAbsolutePath().normalize();
             Files.createDirectories(rootPath);
-            seedRealBinaryFilesIfMissing();
+            for (var entry : SEED_TEMPLATES.entrySet()) {
+                try {
+                    Path target = resolveFilePath(entry.getKey());
+                    ClassPathResource src = new ClassPathResource(entry.getValue());
+                    if (!Files.exists(target) && src.exists()) {
+                        try (var in = src.getInputStream()) {
+                            Files.copy(in, target);
+                        }
+                    }
+                } catch (Exception ex) {
+                    log.debug("Skip seed file {}: {}", entry.getKey(), ex.getMessage());
+                }
+            }
         } catch (IOException e) {
             log.error("Could not initialize storage directory", e);
-        }
-    }
-
-    private void seedRealBinaryFilesIfMissing() {
-        Map<String, String> seeds = Map.of(
-                "DT01_Thuyet_Minh.docx", "templates/mau-01-thuyet-minh.docx",
-                "DT02_Thuyet_Minh.docx", "templates/mau-01-thuyet-minh.docx",
-                "DT03_Thuyet_Minh.docx", "templates/mau-01-thuyet-minh.docx",
-                "DT03_Bao_Cao_Tien_Do.docx", "templates/mau-02-phieu-de-xuat.docx",
-                "DT04_Thuyet_Minh.docx", "templates/mau-01-thuyet-minh.docx",
-                "DT04_Bao_Cao_Nghiem_Thu.docx", "templates/mau-03-bao-cao-tong-ket.docx",
-                "DT05_Thuyet_Minh.docx", "templates/mau-01-thuyet-minh.docx",
-                "DT05_Bao_Cao_Nghiem_Thu.docx", "templates/mau-03-bao-cao-tong-ket.docx",
-                "Quy_Che_NCKH_QNU_845.pdf", "templates/quy-che-nckh.pdf"
-        );
-        for (Map.Entry<String, String> e : seeds.entrySet()) {
-            copySeedFile(e.getKey(), e.getValue());
-        }
-    }
-
-    private void copySeedFile(String targetName, String templatePath) {
-        try {
-            Path target = resolveFilePath(targetName);
-            if (Files.exists(target)) return;
-            ClassPathResource src = new ClassPathResource(templatePath);
-            if (!src.exists()) return;
-            try (var in = src.getInputStream()) {
-                Files.copy(in, target);
-            }
-        } catch (Exception ex) {
-            log.debug("Skip seed file {}: {}", targetName, ex.getMessage());
         }
     }
 
@@ -121,59 +111,25 @@ public class StorageService implements IStorageService {
         }
         try {
             ApiResponse<DeTaiClientDTO> res = deTaiClient.getDeTaiByMa(maDeTai);
-            if (res != null && res.getData() != null) {
-                return res.getData();
-            }
+            if (res != null && res.data() != null) return res.data();
         } catch (FeignException.NotFound e) {
-            if (throwIfNotFound) {
-                throw new IllegalArgumentException("Không tìm thấy đề tài: " + maDeTai);
-            }
+            if (throwIfNotFound) throw new IllegalArgumentException("Không tìm thấy đề tài: " + maDeTai);
         } catch (Exception e) {
             log.warn("Không thể truy vấn detai-service cho đề tài {}: {}", maDeTai, e.getMessage());
-            if (throwIfNotFound) {
-                throw new IllegalStateException("Không thể kết nối đến detai-service để xác thực quyền đề tài");
-            }
+            if (throwIfNotFound) throw new IllegalStateException("Không thể kết nối đến detai-service để xác thực quyền đề tài");
         }
         return null;
     }
 
-    private boolean isAdminOrManager(String authRole) {
-        return "ADMIN".equals(authRole) || "QUAN_LY".equals(authRole);
-    }
-
     private boolean canManage(DeTaiClientDTO dt, String authRole, String authMaDinhDanh) {
-        if (isAdminOrManager(authRole)) {
-            return true;
-        }
-        if (dt == null || authMaDinhDanh == null || authMaDinhDanh.isBlank()) {
-            return false;
-        }
-        if ("GIANG_VIEN".equals(authRole)) {
-            return authMaDinhDanh.equals(dt.getMaGvhd());
-        }
+        if ("ADMIN".equals(authRole) || "QUAN_LY".equals(authRole)) return true;
+        if (dt == null || authMaDinhDanh == null || authMaDinhDanh.isBlank()) return false;
+        if ("GIANG_VIEN".equals(authRole)) return authMaDinhDanh.equals(dt.maGvhd());
         if ("SINH_VIEN".equals(authRole)) {
-            if (authMaDinhDanh.equals(dt.getMaSvChuNhiem())) {
-                return true;
-            }
-            if (dt.getThanhVienList() != null) {
-                return dt.getThanhVienList().stream().anyMatch(tv ->
-                        authMaDinhDanh.equals(tv.getMaSv())
-                                && ("DAI_DIEN".equals(tv.getVaiTroThanhVien())
-                                || "CHU_NHIEM".equals(tv.getVaiTroThanhVien())));
-            }
-        }
-        return false;
-    }
-
-    private boolean isGroupMemberOrAdvisor(DeTaiClientDTO dt, String authRole, String authMaDinhDanh) {
-        if (canManage(dt, authRole, authMaDinhDanh)) {
-            return true;
-        }
-        if (dt == null || authMaDinhDanh == null || authMaDinhDanh.isBlank()) {
-            return false;
-        }
-        if ("SINH_VIEN".equals(authRole) && dt.getThanhVienList() != null) {
-            return dt.getThanhVienList().stream().anyMatch(tv -> authMaDinhDanh.equals(tv.getMaSv()));
+            if (authMaDinhDanh.equals(dt.maSvChuNhiem())) return true;
+            return dt.thanhVienList() != null && dt.thanhVienList().stream().anyMatch(tv ->
+                    authMaDinhDanh.equals(tv.maSv())
+                            && ("DAI_DIEN".equals(tv.vaiTroThanhVien()) || "CHU_NHIEM".equals(tv.vaiTroThanhVien())));
         }
         return false;
     }
@@ -182,104 +138,67 @@ public class StorageService implements IStorageService {
         if (councilClient == null) return List.of();
         try {
             ApiResponse<List<HoiDongClientDTO>> res = councilClient.getAllHoiDong();
-            return (res != null && res.getData() != null) ? res.getData() : List.of();
+            return (res != null && res.data() != null) ? res.data() : List.of();
         } catch (Exception e) {
             log.debug("Không thể truy vấn council-service: {}", e.getMessage());
             return List.of();
         }
     }
 
-    private boolean isAssignedCouncilMember(String maDeTai, String authRole, String authMaDinhDanh, List<HoiDongClientDTO> councils) {
-        if (!"GIANG_VIEN".equals(authRole) || authMaDinhDanh == null || authMaDinhDanh.isBlank() || maDeTai == null) {
-            return false;
-        }
-        return councils.stream().anyMatch(hd -> {
-            boolean hasTopic = hd.getDeTaiList() != null
-                    && hd.getDeTaiList().stream().anyMatch(dt -> maDeTai.equals(dt.getMaDeTai()));
-            boolean hasLecturer = hd.getThanhVienList() != null
-                    && hd.getThanhVienList().stream().anyMatch(tv -> authMaDinhDanh.equals(tv.getMaGv()));
-            return hasTopic && hasLecturer;
-        });
+    private boolean matchesCouncil(List<HoiDongClientDTO> councils, String maDeTai, String expectedType, String maGv) {
+        if (maDeTai == null) return false;
+        return councils.stream()
+                .filter(hd -> expectedType == null || expectedType.equalsIgnoreCase(hd.loaiHoiDong()))
+                .anyMatch(hd -> {
+                    boolean hasTopic = hd.deTaiList() != null
+                            && hd.deTaiList().stream().anyMatch(dt -> maDeTai.equals(dt.maDeTai()));
+                    if (!hasTopic) return false;
+                    return maGv == null || (hd.thanhVienList() != null
+                            && hd.thanhVienList().stream().anyMatch(tv -> maGv.equals(tv.maGv())));
+                });
     }
 
     private boolean canView(TaiLieu tl, DeTaiClientDTO dt, String authRole, String authMaDinhDanh, List<HoiDongClientDTO> councils) {
-        if (isAdminOrManager(authRole)) {
-            return true;
-        }
+        if (canManage(dt, authRole, authMaDinhDanh)) return true;
         String mode = tl.getCheDoXem() != null ? tl.getCheDoXem().toUpperCase(Locale.ROOT) : "CHI_MINH_TOI";
-        if ("CONG_KHAI".equals(mode)) {
-            return true;
-        }
-        if (isGroupMemberOrAdvisor(dt, authRole, authMaDinhDanh)) {
-            return true;
-        }
-        if (isAssignedCouncilMember(tl.getMaDeTai(), authRole, authMaDinhDanh, councils)) {
-            return true;
-        }
-        if ("CHI_DINH".equals(mode) && authMaDinhDanh != null && !authMaDinhDanh.isBlank()) {
-            return quyenXemRepository.existsByTaiLieuIdAndMaNguoiDung(tl.getId(), authMaDinhDanh);
-        }
-        return false;
+        if ("CONG_KHAI".equals(mode)) return true;
+        if (authMaDinhDanh == null || authMaDinhDanh.isBlank()) return false;
+        boolean isMember = "SINH_VIEN".equals(authRole) && dt != null && dt.thanhVienList() != null
+                && dt.thanhVienList().stream().anyMatch(tv -> authMaDinhDanh.equals(tv.maSv()));
+        if (isMember) return true;
+        if ("GIANG_VIEN".equals(authRole) && matchesCouncil(councils, tl.getMaDeTai(), null, authMaDinhDanh)) return true;
+        return "CHI_DINH".equals(mode) && quyenXemRepository.existsByTaiLieuIdAndMaNguoiDung(tl.getId(), authMaDinhDanh);
     }
 
-    private String normalizeVisibility(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return "CHI_MINH_TOI";
-        }
+    private String normalizeOption(String raw, String defaultVal, Set<String> allowed, String label) {
+        if (raw == null || raw.isBlank()) return defaultVal;
         String normalized = raw.trim().toUpperCase(Locale.ROOT);
-        if (!ALLOWED_VISIBILITY.contains(normalized)) {
-            throw new IllegalArgumentException("Chế độ xem không hợp lệ. Chỉ chấp nhận: " + ALLOWED_VISIBILITY);
+        if (!allowed.contains(normalized)) {
+            throw new IllegalArgumentException(label + " không hợp lệ. Chỉ chấp nhận: " + allowed);
         }
         return normalized;
     }
 
-    private void saveAllowedViewers(Long taiLieuId, String cheDoXem, List<String> danhSachNguoiXem) {
-        quyenXemRepository.deleteByTaiLieuId(taiLieuId);
-        if (!"CHI_DINH".equals(cheDoXem) || danhSachNguoiXem == null) {
-            return;
-        }
-        Set<String> uniqueUsers = danhSachNguoiXem.stream()
-                .filter(Objects::nonNull)
-                .map(String::trim)
-                .filter(s -> !s.isEmpty())
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-
-        for (String maUser : uniqueUsers) {
-            quyenXemRepository.save(new TaiLieuQuyenXem(taiLieuId, maUser));
-        }
-    }
-
-    private TaiLieuDTO toDto(TaiLieu tl, boolean canEdit) {
-        List<String> viewers = "CHI_DINH".equals(tl.getCheDoXem())
-                ? quyenXemRepository.findByTaiLieuId(tl.getId()).stream()
-                        .map(TaiLieuQuyenXem::getMaNguoiDung)
-                        .collect(Collectors.toList())
-                : List.of();
-        return new TaiLieuDTO(
-                tl.getId(),
-                tl.getMaDeTai(),
-                tl.getTenFile(),
-                tl.getDuongDan(),
-                tl.getLoaiTaiLieu(),
-                tl.getKichThuoc(),
-                tl.getNguoiUpload(),
-                tl.getCheDoXem() != null ? tl.getCheDoXem() : "CHI_MINH_TOI",
-                viewers,
-                canEdit,
-                tl.getNgayUpload()
-        );
-    }
-
-    private String sanitizeAndValidateFilename(String rawFilename) {
-        String cleaned = StringUtils.cleanPath(rawFilename != null ? rawFilename : "");
+    private String validateUploadedFile(MultipartFile file) {
+        String cleaned = StringUtils.cleanPath(file.getOriginalFilename() != null ? file.getOriginalFilename() : "");
         String baseName = Paths.get(cleaned).getFileName().toString();
         if (baseName.isBlank() || baseName.contains("..")) {
             throw new IllegalArgumentException("Tên tệp không hợp lệ");
         }
         int dotIdx = baseName.lastIndexOf('.');
-        String ext = dotIdx >= 0 ? baseName.substring(dotIdx + 1).toLowerCase() : "";
-        if (!ALLOWED_EXTENSIONS.contains(ext)) {
-            throw new IllegalArgumentException("Định dạng tệp không được hỗ trợ. Chỉ chấp nhận: " + ALLOWED_EXTENSIONS);
+        String ext = dotIdx >= 0 ? baseName.substring(dotIdx + 1).toLowerCase(Locale.ROOT) : "";
+        Set<String> allowedMimes = ALLOWED_MIME_BY_EXT.get(ext);
+        if (allowedMimes == null) {
+            throw new IllegalArgumentException("Định dạng tệp không được hỗ trợ. Chỉ chấp nhận: " + ALLOWED_MIME_BY_EXT.keySet());
+        }
+        String detectedMime;
+        try (var is = file.getInputStream()) {
+            detectedMime = TIKA.detect(is, baseName);
+        } catch (IOException e) {
+            throw new IllegalArgumentException("Không thể đọc nội dung tệp tải lên");
+        }
+        if (detectedMime == null || !allowedMimes.contains(detectedMime.toLowerCase(Locale.ROOT))) {
+            throw new IllegalArgumentException("Nội dung tệp (" + detectedMime + ") không khớp định dạng ." + ext + " (phát hiện giả mạo Magic Bytes)");
         }
         return baseName;
     }
@@ -293,147 +212,96 @@ public class StorageService implements IStorageService {
             normalizedRaw = normalizedRaw.substring("/uploads/".length());
         }
         Path candidate = Paths.get(normalizedRaw);
-        Path resolved = candidate.isAbsolute()
-                ? candidate.normalize()
-                : rootPath.resolve(candidate).normalize();
+        Path resolved = candidate.isAbsolute() ? candidate.normalize() : rootPath.resolve(candidate).normalize();
         if (!resolved.startsWith(rootPath)) {
             throw new SecurityException("Đường dẫn tệp vượt ra ngoài thư mục lưu trữ được phép");
         }
         return resolved;
     }
 
-    private void verifyMagicBytes(MultipartFile file, String originalFilename) {
-        int dotIdx = originalFilename.lastIndexOf('.');
-        String ext = dotIdx >= 0 ? originalFilename.substring(dotIdx + 1).toLowerCase(Locale.ROOT) : "";
-        Set<String> allowedMimes = ALLOWED_MIME_BY_EXT.getOrDefault(ext, Set.of());
-        String detectedMime;
-        try (var is = file.getInputStream()) {
-            detectedMime = TIKA.detect(is, originalFilename);
-        } catch (IOException e) {
-            throw new IllegalArgumentException("Không thể đọc nội dung tệp tải lên");
-        }
-        if (detectedMime == null || !allowedMimes.contains(detectedMime.toLowerCase(Locale.ROOT))) {
-            throw new IllegalArgumentException("Nội dung tệp (" + detectedMime + ") không khớp định dạng ." + ext + " (phát hiện giả mạo Magic Bytes)");
-        }
-    }
-
-    @Override
-    public boolean checkUploadPermission(String maDeTai, String authRole, String authMaDinhDanh) {
-        DeTaiClientDTO dt = fetchDeTaiInfo(maDeTai, false);
-        return canManage(dt, authRole, authMaDinhDanh);
-    }
-
-    private String normalizeDocType(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return "THUYET_MINH";
-        }
-        String normalized = raw.trim().toUpperCase(Locale.ROOT);
-        if (!ALLOWED_DOC_TYPES.contains(normalized)) {
-            throw new IllegalArgumentException("Loại tài liệu không hợp lệ. Chỉ chấp nhận: " + ALLOWED_DOC_TYPES);
-        }
-        return normalized;
-    }
-
-    private void checkTrongKhoangNgay(LocalDate today, LocalDate from, LocalDate to, String errMsg) {
-        if ((from != null && today.isBefore(from)) || (to != null && today.isAfter(to))) {
-            throw new IllegalStateException(errMsg);
-        }
-    }
-
     private void verifyUploadDeadlineForTopic(DeTaiClientDTO dt, String docType) {
-        if (dt == null || dt.getMaDot() == null || dt.getMaDot().isBlank()) {
-            return;
-        }
+        if (dt == null || dt.maDot() == null || dt.maDot().isBlank()) return;
         DotNghienCuuClientDTO dot;
         try {
-            ApiResponse<DotNghienCuuClientDTO> res = deTaiClient.getDotByMa(dt.getMaDot());
-            dot = (res != null) ? res.getData() : null;
+            ApiResponse<DotNghienCuuClientDTO> res = deTaiClient.getDotByMa(dt.maDot());
+            dot = res != null ? res.data() : null;
         } catch (Exception e) {
-            log.warn("Không thể kiểm tra hạn nộp Đợt {}: {}", dt.getMaDot(), e.getMessage());
+            log.warn("Không thể kiểm tra hạn nộp Đợt {}: {}", dt.maDot(), e.getMessage());
             throw new IllegalStateException("Không thể kết nối đến detai-service để kiểm tra hạn nộp của Đợt NCKH.");
         }
-        if (dot == null) {
-            return;
+        if (dot == null) return;
+        if ("DONG".equalsIgnoreCase(dot.trangThai())) {
+            throw new IllegalStateException("Đợt NCKH " + dot.maDot() + " đã đóng, không thể tải lên tài liệu mới.");
         }
-        if ("DONG".equalsIgnoreCase(dot.getTrangThai())) {
-            throw new IllegalStateException("Đợt NCKH " + dot.getMaDot() + " đã đóng, không thể tải lên tài liệu mới.");
-        }
-        if (!"DANG_MO".equalsIgnoreCase(dot.getTrangThai())) {
-            throw new IllegalStateException("Đợt NCKH " + dot.getMaDot() + " hiện chưa mở (" + dot.getTrangThai() + ").");
+        if (!"DANG_MO".equalsIgnoreCase(dot.trangThai())) {
+            throw new IllegalStateException("Đợt NCKH " + dot.maDot() + " hiện chưa mở (" + dot.trangThai() + ").");
         }
         LocalDate today = LocalDate.now();
-        checkTrongKhoangNgay(today, dot.getNgayMoDangKy(), null,
-                "Đợt NCKH " + dot.getMaDot() + " chưa bắt đầu (mở từ ngày " + dot.getNgayMoDangKy() + ").");
-        if ("THUYET_MINH".equals(docType)) {
-            checkTrongKhoangNgay(today, null, dot.getHanNopThuyetMinh(),
-                    "Đã quá hạn nộp Bản thuyết minh của Đợt " + dot.getMaDot()
-                            + " (hạn nộp: " + dot.getHanNopThuyetMinh() + ").");
+        if (dot.ngayMoDangKy() != null && today.isBefore(dot.ngayMoDangKy())) {
+            throw new IllegalStateException("Đợt NCKH " + dot.maDot() + " chưa bắt đầu (mở từ ngày " + dot.ngayMoDangKy() + ").");
         }
-        if ("BAO_CAO_NGHIEM_THU".equals(docType)) {
-            checkTrongKhoangNgay(today, null, dot.getHanNopBaoCao(),
-                    "Đã quá hạn nộp Báo cáo hoàn thành của Đợt " + dot.getMaDot()
-                            + " (hạn nộp: " + dot.getHanNopBaoCao() + ").");
+        if ("THUYET_MINH".equals(docType) && dot.hanNopThuyetMinh() != null && today.isAfter(dot.hanNopThuyetMinh())) {
+            throw new IllegalStateException("Đã quá hạn nộp Bản thuyết minh của Đợt " + dot.maDot() + " (hạn nộp: " + dot.hanNopThuyetMinh() + ").");
+        }
+        if ("BAO_CAO_NGHIEM_THU".equals(docType) && dot.hanNopBaoCao() != null && today.isAfter(dot.hanNopBaoCao())) {
+            throw new IllegalStateException("Đã quá hạn nộp Báo cáo hoàn thành của Đợt " + dot.maDot() + " (hạn nộp: " + dot.hanNopBaoCao() + ").");
         }
     }
 
-    private boolean isTopicAssignedToCouncilType(String maDeTai, String expectedCouncilType) {
-        return fetchAllCouncilsSafe().stream()
-                .filter(hd -> expectedCouncilType.equalsIgnoreCase(hd.getLoaiHoiDong()))
-                .anyMatch(hd -> hd.getDeTaiList() != null
-                        && hd.getDeTaiList().stream().anyMatch(dt -> maDeTai.equals(dt.getMaDeTai())));
+    private void saveAllowedViewers(Long taiLieuId, String cheDoXem, List<String> danhSachNguoiXem) {
+        quyenXemRepository.deleteByTaiLieuId(taiLieuId);
+        if (!"CHI_DINH".equals(cheDoXem) || danhSachNguoiXem == null) return;
+        danhSachNguoiXem.stream()
+                .filter(Objects::nonNull).map(String::trim).filter(s -> !s.isEmpty()).distinct()
+                .forEach(maUser -> quyenXemRepository.save(new TaiLieuQuyenXem(taiLieuId, maUser)));
     }
 
-    private DeTaiClientDTO checkQuyenUpload(String maDeTai, String authRole, String authMaDinhDanh) {
+    private TaiLieuDTO toDto(TaiLieu tl, boolean canEdit) {
+        List<String> viewers = "CHI_DINH".equals(tl.getCheDoXem())
+                ? quyenXemRepository.findByTaiLieuId(tl.getId()).stream().map(TaiLieuQuyenXem::getMaNguoiDung).toList()
+                : List.of();
+        return new TaiLieuDTO(
+                tl.getId(), tl.getMaDeTai(), tl.getTenFile(), tl.getDuongDan(), tl.getLoaiTaiLieu(),
+                tl.getKichThuoc(), tl.getNguoiUpload(), tl.getCheDoXem() != null ? tl.getCheDoXem() : "CHI_MINH_TOI",
+                viewers, canEdit, tl.getNgayUpload());
+    }
+
+    public boolean checkUploadPermission(String maDeTai, String authRole, String authMaDinhDanh) {
+        return canManage(fetchDeTaiInfo(maDeTai, false), authRole, authMaDinhDanh);
+    }
+
+    @Transactional
+    public TaiLieuDTO uploadFile(String maDeTai, String loaiTaiLieu, String cheDoXem, List<String> danhSachNguoiXem,
+                                 String authRole, String authMaDinhDanh, String authUser, MultipartFile file) {
+        if (file == null || file.isEmpty()) throw new IllegalArgumentException("Không thể tải lên file rỗng");
         DeTaiClientDTO dt = fetchDeTaiInfo(maDeTai, true);
         if (!canManage(dt, authRole, authMaDinhDanh)) {
             throw new SecurityException("Chỉ giảng viên hướng dẫn, sinh viên đại diện hoặc cán bộ Quản lý NCKH mới được upload tài liệu");
         }
-        if (dt.getTrangThai() != null && CLOSED_TOPIC_STATUSES.contains(dt.getTrangThai())) {
-            throw new IllegalStateException("Đề tài " + maDeTai + " đang ở trạng thái " + dt.getTrangThai() + " nên không thể tải lên tài liệu mới");
+        if (dt.trangThai() != null && CLOSED_TOPIC_STATUSES.contains(dt.trangThai())) {
+            throw new IllegalStateException("Đề tài " + maDeTai + " đang ở trạng thái " + dt.trangThai() + " nên không thể tải lên tài liệu mới");
         }
-        return dt;
-    }
+        String docType = normalizeOption(loaiTaiLieu, "THUYET_MINH", ALLOWED_DOC_TYPES, "Loại tài liệu");
+        verifyUploadDeadlineForTopic(dt, docType);
+        String visibility = normalizeOption(cheDoXem, "CHI_MINH_TOI", ALLOWED_VISIBILITY, "Chế độ xem");
+        String originalFilename = validateUploadedFile(file);
+        String savedFilename = UUID.randomUUID() + "_" + originalFilename;
+        String uploader = (authMaDinhDanh != null && !authMaDinhDanh.isBlank())
+                ? authMaDinhDanh : (authUser != null && !authUser.isBlank() ? authUser : "SYSTEM");
 
-    private void luuFileLenDia(MultipartFile file, String savedFilename) {
         try {
-            Path targetLocation = resolveFilePath(savedFilename);
-            Files.copy(file.getInputStream(), targetLocation, StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(file.getInputStream(), resolveFilePath(savedFilename), StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             throw new IllegalStateException("Không thể lưu trữ tệp lên máy chủ. Vui lòng thử lại sau.", e);
         }
-    }
-
-    @Override
-    @Transactional
-    public TaiLieuDTO uploadFile(String maDeTai, String loaiTaiLieu, String cheDoXem, List<String> danhSachNguoiXem,
-                                 String authRole, String authMaDinhDanh, String authUser, MultipartFile file) {
-        if (file == null || file.isEmpty()) {
-            throw new IllegalArgumentException("Không thể tải lên file rỗng");
-        }
-        DeTaiClientDTO dt = checkQuyenUpload(maDeTai, authRole, authMaDinhDanh);
-        String docType = normalizeDocType(loaiTaiLieu);
-        verifyUploadDeadlineForTopic(dt, docType);
-
-        String visibility = normalizeVisibility(cheDoXem);
-        String originalFilename = sanitizeAndValidateFilename(file.getOriginalFilename());
-        verifyMagicBytes(file, originalFilename);
-        String savedFilename = UUID.randomUUID() + "_" + originalFilename;
-        String uploader = (authMaDinhDanh != null && !authMaDinhDanh.isBlank())
-                ? authMaDinhDanh
-                : (authUser != null && !authUser.isBlank() ? authUser : "SYSTEM");
-
-        luuFileLenDia(file, savedFilename);
         TaiLieu saved = taiLieuRepository.save(new TaiLieu(
                 maDeTai, originalFilename, savedFilename, docType, file.getSize(), uploader, visibility));
         saveAllowedViewers(saved.getId(), visibility, danhSachNguoiXem);
         return toDto(saved, true);
     }
 
-    @Override
     public HoSoDeTaiStatusDTO getHoSoStatus(String maDeTai) {
-        if (maDeTai == null || maDeTai.isBlank()) {
-            throw new IllegalArgumentException("Mã đề tài không được để trống");
-        }
+        if (maDeTai == null || maDeTai.isBlank()) throw new IllegalArgumentException("Mã đề tài không được để trống");
         String code = maDeTai.trim();
         List<TaiLieu> docs = taiLieuRepository.findByMaDeTaiOrderByNgayUploadDesc(code);
         long thuyetMinh = docs.stream().filter(d -> "THUYET_MINH".equalsIgnoreCase(d.getLoaiTaiLieu())).count();
@@ -442,30 +310,6 @@ public class StorageService implements IStorageService {
         return new HoSoDeTaiStatusDTO(code, thuyetMinh, baoCaoTienDo, baoCaoNghiemThu);
     }
 
-    @Override
-    public List<TaiLieuDTO> getTaiLieuByDeTai(String maDeTai, String authRole, String authMaDinhDanh) {
-        DeTaiClientDTO dt = fetchDeTaiInfo(maDeTai, false);
-        List<HoiDongClientDTO> councils = "GIANG_VIEN".equals(authRole) ? fetchAllCouncilsSafe() : List.of();
-        boolean canEdit = canManage(dt, authRole, authMaDinhDanh);
-        return taiLieuRepository.findByMaDeTaiOrderByNgayUploadDesc(maDeTai).stream()
-                .filter(tl -> canView(tl, dt, authRole, authMaDinhDanh, councils))
-                .map(tl -> toDto(tl, canEdit))
-                .collect(Collectors.toList());
-    }
-
-    private boolean khopTuKhoa(TaiLieu tl, String[] tokens) {
-        if (tokens.length == 0) return true;
-        String searchable = (TextNormalizer.normalizeVietnamese(tl.getTenFile()) + " "
-                + TextNormalizer.normalizeVietnamese(tl.getMaDeTai()) + " "
-                + TextNormalizer.normalizeVietnamese(tl.getNguoiUpload()) + " "
-                + TextNormalizer.normalizeVietnamese(tl.getLoaiTaiLieu())).replace('_', ' ');
-        for (String tok : tokens) {
-            if (!tok.isEmpty() && !searchable.contains(tok)) return false;
-        }
-        return true;
-    }
-
-    @Override
     public List<TaiLieuDTO> getAllTaiLieu(String q, String loaiTaiLieu, String maDeTai, String authRole, String authMaDinhDanh) {
         List<TaiLieu> source = (maDeTai != null && !maDeTai.isBlank())
                 ? taiLieuRepository.findByMaDeTaiOrderByNgayUploadDesc(maDeTai.trim())
@@ -478,104 +322,79 @@ public class StorageService implements IStorageService {
 
         return source.stream()
                 .filter(tl -> loaiTaiLieu == null || loaiTaiLieu.isBlank() || loaiTaiLieu.equalsIgnoreCase(tl.getLoaiTaiLieu()))
-                .filter(tl -> khopTuKhoa(tl, tokens))
                 .filter(tl -> {
-                    DeTaiClientDTO dt = topicCache.computeIfAbsent(tl.getMaDeTai(), code -> fetchDeTaiInfo(code, false));
-                    return canView(tl, dt, authRole, authMaDinhDanh, councils);
+                    if (tokens.length == 0) return true;
+                    String searchable = (TextNormalizer.normalizeVietnamese(tl.getTenFile()) + " "
+                            + TextNormalizer.normalizeVietnamese(tl.getMaDeTai()) + " "
+                            + TextNormalizer.normalizeVietnamese(tl.getNguoiUpload()) + " "
+                            + TextNormalizer.normalizeVietnamese(tl.getLoaiTaiLieu())).replace('_', ' ');
+                    return Arrays.stream(tokens).allMatch(searchable::contains);
                 })
-                .map(tl -> {
-                    DeTaiClientDTO dt = topicCache.get(tl.getMaDeTai());
-                    return toDto(tl, canManage(dt, authRole, authMaDinhDanh));
-                })
+                .filter(tl -> canView(tl, topicCache.computeIfAbsent(tl.getMaDeTai(), c -> fetchDeTaiInfo(c, false)), authRole, authMaDinhDanh, councils))
+                .map(tl -> toDto(tl, canManage(topicCache.get(tl.getMaDeTai()), authRole, authMaDinhDanh)))
                 .collect(Collectors.toList());
     }
 
-    @Override
     @Transactional
     public TaiLieuDTO updateVisibility(Long id, CapNhatQuyenXemRequest req, String authRole, String authMaDinhDanh) {
         TaiLieu tl = taiLieuRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy tài liệu: " + id));
-
-        DeTaiClientDTO dt = fetchDeTaiInfo(tl.getMaDeTai(), false);
-        if (!canManage(dt, authRole, authMaDinhDanh)) {
+        if (!canManage(fetchDeTaiInfo(tl.getMaDeTai(), false), authRole, authMaDinhDanh)) {
             throw new SecurityException("Bạn không có quyền thay đổi chế độ xem của tài liệu này");
         }
-
-        String visibility = normalizeVisibility(req != null ? req.getCheDoXem() : null);
+        String visibility = normalizeOption(req != null ? req.cheDoXem() : null, "CHI_MINH_TOI", ALLOWED_VISIBILITY, "Chế độ xem");
         tl.setCheDoXem(visibility);
         TaiLieu saved = taiLieuRepository.save(tl);
-        saveAllowedViewers(saved.getId(), visibility, req != null ? req.getDanhSachNguoiXem() : List.of());
-
+        saveAllowedViewers(saved.getId(), visibility, req != null ? req.danhSachNguoiXem() : List.of());
         return toDto(saved, true);
     }
 
-    @Override
     public FileDownload downloadFile(Long id, String authRole, String authMaDinhDanh) {
         TaiLieu tl = taiLieuRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy tài liệu: " + id));
-
         DeTaiClientDTO dt = fetchDeTaiInfo(tl.getMaDeTai(), false);
         List<HoiDongClientDTO> councils = "GIANG_VIEN".equals(authRole) ? fetchAllCouncilsSafe() : List.of();
         if (!canView(tl, dt, authRole, authMaDinhDanh, councils)) {
             throw new SecurityException("Bạn không có quyền tải tài liệu này");
         }
-
         try {
-            Path filePath = resolveFilePath(tl.getDuongDan());
-            Resource resource = new UrlResource(filePath.toUri());
-            if (resource.exists() && resource.isReadable()) {
-                return new FileDownload(tl.getTenFile(), resource);
-            }
-            throw new java.util.NoSuchElementException("Tệp tài liệu không tồn tại trên hệ thống lưu trữ.");
+            Resource resource = new UrlResource(resolveFilePath(tl.getDuongDan()).toUri());
+            if (resource.exists() && resource.isReadable()) return new FileDownload(tl.getTenFile(), resource);
+            throw new NoSuchElementException("Tệp tài liệu không tồn tại trên hệ thống lưu trữ.");
         } catch (MalformedURLException e) {
             throw new IllegalArgumentException("Đường dẫn tệp tài liệu không hợp lệ.", e);
         }
     }
 
-    private void checkXoaTaiLieuBatBuoc(TaiLieu tl, String topicStatus) {
-        if (topicStatus != null && CLEANABLE_TOPIC_STATUSES.contains(topicStatus)) {
-            return;
-        }
-        List<TaiLieu> allTopicDocs = taiLieuRepository.findByMaDeTaiOrderByNgayUploadDesc(tl.getMaDeTai());
-        if ("THUYET_MINH".equalsIgnoreCase(tl.getLoaiTaiLieu())) {
-            long sameTypeCount = allTopicDocs.stream().filter(d -> "THUYET_MINH".equalsIgnoreCase(d.getLoaiTaiLieu())).count();
-            boolean approvedOrLater = topicStatus != null && !"CHO_DUYET".equals(topicStatus);
-            if (sameTypeCount <= 1 && (approvedOrLater || isTopicAssignedToCouncilType(tl.getMaDeTai(), "DE_CUONG"))) {
-                throw new IllegalStateException("Không thể xóa bản thuyết minh duy nhất sau khi đề tài đã đưa ra Hội đồng hoặc đã được duyệt (hãy upload bản mới trước nếu cần thay thế)");
-            }
-        } else if ("BAO_CAO_NGHIEM_THU".equalsIgnoreCase(tl.getLoaiTaiLieu())) {
-            long sameTypeCount = allTopicDocs.stream().filter(d -> "BAO_CAO_NGHIEM_THU".equalsIgnoreCase(d.getLoaiTaiLieu())).count();
-            boolean awaitingAcceptance = "CHO_NGHIEM_THU".equals(topicStatus);
-            if (sameTypeCount <= 1 && (awaitingAcceptance || isTopicAssignedToCouncilType(tl.getMaDeTai(), "BAO_VE_CHINH_THUC"))) {
-                throw new IllegalStateException("Không thể xóa báo cáo hoàn thành duy nhất khi đề tài đang chờ nghiệm thu hoặc đã gán Hội đồng bảo vệ (hãy upload bản mới trước nếu cần thay thế)");
-            }
-        }
-    }
-
-    private void xoaFileVatLy(String duongDan) {
-        try {
-            Files.deleteIfExists(resolveFilePath(duongDan));
-        } catch (IOException e) {
-            log.warn("Không thể xóa file vật lý: {}", e.getMessage());
-        }
-    }
-
-    @Override
     @Transactional
     public void deleteFile(Long id, String authRole, String authMaDinhDanh) {
         TaiLieu tl = taiLieuRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy tài liệu: " + id));
-
         DeTaiClientDTO dt = fetchDeTaiInfo(tl.getMaDeTai(), false);
         if (!canManage(dt, authRole, authMaDinhDanh)) {
             throw new SecurityException("Bạn không có quyền xóa tài liệu này");
         }
-        String topicStatus = dt != null ? dt.getTrangThai() : null;
-        if (topicStatus != null && LOCKED_DELETE_STATUSES.contains(topicStatus)) {
-            throw new IllegalStateException("Đề tài " + tl.getMaDeTai() + " đang ở trạng thái " + topicStatus + " nên hồ sơ đã khóa, không thể xóa");
+        String status = dt != null ? dt.trangThai() : null;
+        if (status != null && LOCKED_DELETE_STATUSES.contains(status)) {
+            throw new IllegalStateException("Đề tài " + tl.getMaDeTai() + " đang ở trạng thái " + status + " nên hồ sơ đã khóa, không thể xóa");
         }
-        checkXoaTaiLieuBatBuoc(tl, topicStatus);
-        xoaFileVatLy(tl.getDuongDan());
+        if (status == null || !CLEANABLE_TOPIC_STATUSES.contains(status)) {
+            List<TaiLieu> topicDocs = taiLieuRepository.findByMaDeTaiOrderByNgayUploadDesc(tl.getMaDeTai());
+            long sameTypeCount = topicDocs.stream().filter(d -> tl.getLoaiTaiLieu().equalsIgnoreCase(d.getLoaiTaiLieu())).count();
+            if ("THUYET_MINH".equalsIgnoreCase(tl.getLoaiTaiLieu()) && sameTypeCount <= 1
+                    && ((status != null && !"CHO_DUYET".equals(status)) || matchesCouncil(fetchAllCouncilsSafe(), tl.getMaDeTai(), "DE_CUONG", null))) {
+                throw new IllegalStateException("Không thể xóa bản thuyết minh duy nhất sau khi đề tài đã đưa ra Hội đồng hoặc đã được duyệt (hãy upload bản mới trước nếu cần thay thế)");
+            }
+            if ("BAO_CAO_NGHIEM_THU".equalsIgnoreCase(tl.getLoaiTaiLieu()) && sameTypeCount <= 1
+                    && ("CHO_NGHIEM_THU".equals(status) || matchesCouncil(fetchAllCouncilsSafe(), tl.getMaDeTai(), "BAO_VE_CHINH_THUC", null))) {
+                throw new IllegalStateException("Không thể xóa báo cáo hoàn thành duy nhất khi đề tài đang chờ nghiệm thu hoặc đã gán Hội đồng bảo vệ (hãy upload bản mới trước nếu cần thay thế)");
+            }
+        }
+        try {
+            Files.deleteIfExists(resolveFilePath(tl.getDuongDan()));
+        } catch (IOException e) {
+            log.warn("Không thể xóa file vật lý: {}", e.getMessage());
+        }
         quyenXemRepository.deleteByTaiLieuId(id);
         taiLieuRepository.delete(tl);
     }

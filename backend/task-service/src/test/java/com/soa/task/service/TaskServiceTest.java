@@ -1,7 +1,7 @@
 package com.soa.task.service;
 
+import com.soa.common.dto.ApiResponse;
 import com.soa.task.client.DeTaiClient;
-import com.soa.task.dto.ApiResponse;
 import com.soa.task.dto.TaskDTOs.*;
 import com.soa.task.entity.CongViec;
 import com.soa.task.repository.BinhLuanRepository;
@@ -29,29 +29,15 @@ class TaskServiceTest {
     @InjectMocks
     private TaskService taskService;
 
-    private DeTaiClientDTO sampleTopic() {
-        DeTaiClientDTO dt = new DeTaiClientDTO();
-        dt.setMaDeTai("DT01");
-        dt.setMaGvhd("GV001");
-        dt.setMaSvChuNhiem("SV001");
-        dt.setMaKhoa("CNTT");
-        dt.setTrangThai("DA_DUYET");
-
-        ThanhVienClientDTO tv1 = new ThanhVienClientDTO();
-        tv1.setMaSv("SV001");
-        tv1.setHoTen("Võ Đại Lộc");
-
-        ThanhVienClientDTO tv2 = new ThanhVienClientDTO();
-        tv2.setMaSv("SV002");
-        tv2.setHoTen("Quách Duy Khoa");
-
-        dt.setThanhVienList(List.of(tv1, tv2));
-        return dt;
+    private DeTaiClientDTO sampleTopic(String status) {
+        return new DeTaiClientDTO("DT01", null, "SV001", "GV001", "CNTT", status, List.of(
+                new ThanhVienClientDTO("SV001", "Nguyễn Minh Quân", null),
+                new ThanhVienClientDTO("SV002", "Trần Hoàng Nam", null)));
     }
 
     @Test
     void moveTaskToDoneSetsProgressTo100AndComputesMemberStats() {
-        when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(sampleTopic()));
+        when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(sampleTopic("DA_DUYET")));
 
         CongViec cv1 = new CongViec();
         cv1.setId(1L);
@@ -64,13 +50,9 @@ class TaskServiceTest {
         when(congViecRepository.findById(1L)).thenReturn(Optional.of(cv1));
         when(congViecRepository.save(any(CongViec.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        DiChuyenCongViecRequest moveReq = new DiChuyenCongViecRequest();
-        moveReq.setCotTrangThai("HOAN_THANH");
-        moveReq.setThuTu(0);
-
-        CongViecDTO moved = taskService.moveTask(1L, moveReq, "SINH_VIEN", "SV001");
-        assertEquals("HOAN_THANH", moved.getCotTrangThai());
-        assertEquals(100, moved.getTienDoPhanTram());
+        CongViecDTO moved = taskService.moveTask(1L, new DiChuyenCongViecRequest("HOAN_THANH", 0), "SINH_VIEN", "SV001");
+        assertEquals("HOAN_THANH", moved.cotTrangThai());
+        assertEquals(100, moved.tienDoPhanTram());
 
         CongViec cv2 = new CongViec();
         cv2.setId(2L);
@@ -83,14 +65,14 @@ class TaskServiceTest {
         when(congViecRepository.findByMaDeTaiOrderByCotTrangThaiAscThuTuAscIdAsc("DT01")).thenReturn(List.of(cv1, cv2));
         TienDoDeTaiDTO stats = taskService.getTienDoByDeTai("DT01", "GIANG_VIEN", "GV001");
 
-        assertEquals(2, stats.getTongCongViec());
-        assertEquals(70.0, stats.getPhanTramTongThe());
-        assertEquals(2, stats.getTheoThanhVien().size());
+        assertEquals(2, stats.tongCongViec());
+        assertEquals(70.0, stats.phanTramTongThe());
+        assertEquals(2, stats.theoThanhVien().size());
     }
 
     @Test
     void nonMemberBlockedAndUniversityManagerAllowedOnTaskBoard() {
-        when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(sampleTopic()));
+        when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(sampleTopic("DA_DUYET")));
         when(congViecRepository.findByMaDeTaiOrderByCotTrangThaiAscThuTuAscIdAsc("DT01")).thenReturn(List.of());
         assertThrows(SecurityException.class,
                 () -> taskService.getTasksByDeTai("DT01", "SINH_VIEN", "SV999"));
@@ -99,9 +81,7 @@ class TaskServiceTest {
 
     @Test
     void unapprovedTopicBlockedFromTaskBoard() {
-        DeTaiClientDTO pending = sampleTopic();
-        pending.setTrangThai("CHO_DUYET");
-        when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(pending));
+        when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(sampleTopic("CHO_DUYET")));
         assertThrows(IllegalStateException.class,
                 () -> taskService.getTasksByDeTai("DT01", "SINH_VIEN", "SV001"));
     }

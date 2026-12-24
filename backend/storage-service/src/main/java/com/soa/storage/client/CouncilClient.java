@@ -1,6 +1,6 @@
 package com.soa.storage.client;
 
-import com.soa.storage.dto.ApiResponse;
+import com.soa.common.dto.ApiResponse;
 import com.soa.storage.dto.StorageDTOs.HoiDongClientDTO;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;

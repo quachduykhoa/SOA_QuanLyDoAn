@@ -1,8 +1,8 @@
 package com.soa.analytics.controller;
 
-import com.soa.analytics.dto.ApiResponse;
 import com.soa.analytics.dto.AnalyticsDTOs.*;
-import com.soa.analytics.service.interfaces.IAnalyticsService;
+import com.soa.analytics.service.AnalyticsService;
+import com.soa.common.dto.ApiResponse;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -17,9 +17,9 @@ import java.util.Map;
 @RequestMapping("/api/v1/thong-ke")
 public class AnalyticsController {
 
-    private final IAnalyticsService analyticsService;
+    private final AnalyticsService analyticsService;
 
-    public AnalyticsController(IAnalyticsService analyticsService) {
+    public AnalyticsController(AnalyticsService analyticsService) {
         this.analyticsService = analyticsService;
     }
 
@@ -35,14 +35,8 @@ public class AnalyticsController {
         return ResponseEntity.ok(ApiResponse.ok(analyticsService.getThongKeTheoKhoa(khoa)));
     }
 
-    @GetMapping("/ket-qua")
+    @GetMapping({"/ket-qua", "/ti-le"})
     public ResponseEntity<ApiResponse<TiLeKetQuaDTO>> getTiLeKetQua(
-            @RequestParam(required = false) String khoa) {
-        return ResponseEntity.ok(ApiResponse.ok(analyticsService.getTiLeKetQua(khoa)));
-    }
-
-    @GetMapping("/ti-le")
-    public ResponseEntity<ApiResponse<TiLeKetQuaDTO>> getTiLeAlias(
             @RequestParam(required = false) String khoa) {
         return ResponseEntity.ok(ApiResponse.ok(analyticsService.getTiLeKetQua(khoa)));
     }
@@ -60,10 +54,7 @@ public class AnalyticsController {
         byte[] data = analyticsService.xuatBaoCao(khoa);
         String safeKhoa = khoa != null ? khoa.replaceAll("[^A-Za-z0-9_\\-]", "") : "";
         String filename = "Bao_Cao_Thong_Ke_NCKH" + (!safeKhoa.isEmpty() ? "_" + safeKhoa : "") + ".csv";
-        String disposition = ContentDisposition.attachment()
-                .filename(filename, StandardCharsets.UTF_8)
-                .build()
-                .toString();
+        String disposition = ContentDisposition.attachment().filename(filename, StandardCharsets.UTF_8).build().toString();
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
                 .header("X-Content-Type-Options", "nosniff")

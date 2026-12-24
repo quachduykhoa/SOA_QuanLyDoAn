@@ -4,12 +4,16 @@ import com.soa.ai.client.ChatClient;
 import com.soa.ai.client.DeTaiClient;
 import com.soa.ai.client.StorageClient;
 import com.soa.ai.dto.AiDTOs.*;
-import com.soa.ai.dto.ApiResponse;
 import com.soa.ai.entity.TomTatChat;
 import com.soa.ai.entity.VectorIndex;
 import com.soa.ai.repository.TomTatChatRepository;
 import com.soa.ai.repository.VectorIndexRepository;
-import com.soa.ai.service.interfaces.IAiService;
+import com.soa.common.dto.ApiResponse;
+import dev.langchain4j.data.document.Document;
+import dev.langchain4j.data.document.DocumentParser;
+import dev.langchain4j.data.document.DocumentSplitter;
+import dev.langchain4j.data.document.parser.apache.tika.ApacheTikaDocumentParser;
+import dev.langchain4j.data.document.splitter.DocumentSplitters;
 import dev.langchain4j.data.segment.TextSegment;
 import feign.FeignException;
 import org.slf4j.Logger;
@@ -17,18 +21,24 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.ByteArrayInputStream;
 import java.time.LocalDateTime;
 import java.util.*;
 
 @Service
-public class AiService implements IAiService {
+public class AiService {
 
     private static final Logger log = LoggerFactory.getLogger(AiService.class);
+    private static final int MAX_PARSE_BYTES = 15 * 1024 * 1024;
+    private static final int MAX_EXTRACTED_CHARS = 100_000;
+    private static final int MAX_CHUNKS_PER_DOC = 30;
+
+    private final DocumentParser documentParser = new ApacheTikaDocumentParser();
+    private final DocumentSplitter documentSplitter = DocumentSplitters.recursive(500, 100);
 
     private final VectorIndexRepository vectorIndexRepository;
     private final TomTatChatRepository tomTatChatRepository;
     private final VectorEmbeddingService embeddingService;
-    private final DocumentChunkingService chunkingService;
     private final ChatSummaryService chatSummaryService;
     private final DeTaiClient deTaiClient;
     private final StorageClient storageClient;
@@ -37,7 +47,6 @@ public class AiService implements IAiService {
     public AiService(VectorIndexRepository vectorIndexRepository,
                      TomTatChatRepository tomTatChatRepository,
                      VectorEmbeddingService embeddingService,
-                     DocumentChunkingService chunkingService,
                      ChatSummaryService chatSummaryService,
                      DeTaiClient deTaiClient,
                      StorageClient storageClient,
@@ -45,7 +54,6 @@ public class AiService implements IAiService {
         this.vectorIndexRepository = vectorIndexRepository;
         this.tomTatChatRepository = tomTatChatRepository;
         this.embeddingService = embeddingService;
-        this.chunkingService = chunkingService;
         this.chatSummaryService = chatSummaryService;
         this.deTaiClient = deTaiClient;
         this.storageClient = storageClient;
@@ -57,56 +65,29 @@ public class AiService implements IAiService {
         if (existingOpt.isPresent()) {
             VectorIndex existing = existingOpt.get();
             double[] existingVec = embeddingService.fromJson(existing.getEmbeddingJson());
-            boolean sameDim = expectedDim <= 0 || existingVec.length == expectedDim;
-            if (sourceText.equals(existing.getVanBanNguon()) && sameDim) {
+            if (sourceText.equals(existing.getVanBanNguon()) && (expectedDim <= 0 || existingVec.length == expectedDim)) {
                 return existing;
             }
-            existing.setMaDeTai(maDeTai);
-            existing.setTieuDe(tieuDe);
-            existing.setVanBanNguon(sourceText);
-            existing.setEmbeddingJson(embeddingService.toJson(embeddingService.embedText(sourceText)));
-            return vectorIndexRepository.save(existing);
         }
-        VectorIndex created = new VectorIndex();
-        created.setLoaiDoiTuong(loai);
-        created.setMaDoiTuong(maDoiTuong);
-        created.setMaDeTai(maDeTai);
-        created.setTieuDe(tieuDe);
-        created.setVanBanNguon(sourceText);
-        created.setEmbeddingJson(embeddingService.toJson(embeddingService.embedText(sourceText)));
-        return vectorIndexRepository.save(created);
+        VectorIndex entity = existingOpt.orElseGet(() -> {
+            VectorIndex created = new VectorIndex();
+            created.setLoaiDoiTuong(loai);
+            created.setMaDoiTuong(maDoiTuong);
+            return created;
+        });
+        entity.setMaDeTai(maDeTai);
+        entity.setTieuDe(tieuDe);
+        entity.setVanBanNguon(sourceText);
+        entity.setEmbeddingJson(embeddingService.toJson(embeddingService.embedText(sourceText)));
+        return vectorIndexRepository.save(entity);
     }
 
-    private String buildTopicSourceText(DeTaiClientDTO dt) {
-        return String.join(" | ",
-                safe(dt.getMaDeTai()),
-                safe(dt.getTenDeTai()),
-                safe(dt.getMoTa()),
-                safe(dt.getLinhVuc()),
-                safe(dt.getTenGvhd()));
-    }
-
-    private String buildDocumentSourceText(TaiLieuClientDTO tl, DeTaiClientDTO topic) {
-        String topicTitle = topic != null ? safe(topic.getTenDeTai()) : "";
-        String topicField = topic != null ? safe(topic.getLinhVuc()) : "";
-        return String.join(" | ",
-                safe(tl.getTenFile()).replace('_', ' '),
-                safe(tl.getLoaiTaiLieu()).replace('_', ' '),
-                safe(tl.getMaDeTai()),
-                topicTitle,
-                topicField);
-    }
-
-    private record KetQuaDoanVan(double diemCaoNhat, String doanKhop) {}
-
-    private Map<String, DeTaiClientDTO> layMapDeTai() {
+    private Map<String, DeTaiClientDTO> fetchTopicMap() {
         Map<String, DeTaiClientDTO> topicMap = new LinkedHashMap<>();
         try {
-            ApiResponse<List<DeTaiClientDTO>> dtRes = deTaiClient.getAllDeTai();
-            if (dtRes != null && dtRes.getData() != null) {
-                for (DeTaiClientDTO dt : dtRes.getData()) {
-                    topicMap.put(dt.getMaDeTai(), dt);
-                }
+            ApiResponse<List<DeTaiClientDTO>> res = deTaiClient.getAllDeTai();
+            if (res != null && res.data() != null) {
+                for (DeTaiClientDTO dt : res.data()) topicMap.put(dt.maDeTai(), dt);
             }
         } catch (Exception e) {
             log.warn("Lỗi lấy danh sách đề tài từ detai-service: {}", e.getMessage());
@@ -114,27 +95,73 @@ public class AiService implements IAiService {
         return topicMap;
     }
 
-    private int reindexDeTai(Map<String, DeTaiClientDTO> topicMap, int expectedDim) {
-        int count = 0;
-        for (DeTaiClientDTO dt : topicMap.values()) {
-            upsertVector("DETAI", dt.getMaDeTai(), dt.getMaDeTai(), dt.getTenDeTai(), buildTopicSourceText(dt), expectedDim);
-            count++;
+    List<TextSegment> parseAndSplitDocument(byte[] fileBytes, String fileName) {
+        if (fileBytes == null || fileBytes.length == 0 || fileBytes.length > MAX_PARSE_BYTES) {
+            if (fileBytes != null && fileBytes.length > MAX_PARSE_BYTES) {
+                log.warn("Bỏ qua file '{}' vì vượt giới hạn 15MB chống Zip-Bomb ({} bytes)", fileName, fileBytes.length);
+            }
+            return List.of();
         }
-        return count;
+        try (ByteArrayInputStream in = new ByteArrayInputStream(fileBytes)) {
+            Document doc = documentParser.parse(in);
+            if (doc == null || doc.text() == null || doc.text().isBlank()) return List.of();
+            if (doc.text().length() > MAX_EXTRACTED_CHARS) {
+                doc = Document.from(doc.text().substring(0, MAX_EXTRACTED_CHARS));
+            }
+            List<TextSegment> segments = documentSplitter.split(doc);
+            return segments.size() > MAX_CHUNKS_PER_DOC ? segments.subList(0, MAX_CHUNKS_PER_DOC) : segments;
+        } catch (Exception e) {
+            log.warn("Không thể trích xuất nội dung file '{}' để tách chunk: {}", fileName, e.getMessage());
+            return List.of();
+        }
     }
 
-    private int reindexTaiLieu(Map<String, DeTaiClientDTO> topicMap, String authRole, String authMaDinhDanh, int expectedDim) {
+    private int indexDocumentChunks(TaiLieuClientDTO tl, String authRole, String authMaDinhDanh, int expectedDim) {
+        if (tl == null || tl.id() == null) return 0;
+        try {
+            byte[] fileBytes = storageClient.downloadFileBytes(tl.id(), authRole, authMaDinhDanh);
+            List<TextSegment> chunks = parseAndSplitDocument(fileBytes, tl.tenFile());
+            int indexed = 0;
+            for (int i = 0; i < chunks.size(); i++) {
+                String chunkText = chunks.get(i).text();
+                if (chunkText != null && !chunkText.isBlank()) {
+                    upsertVector("TAILIEU_CHUNK", tl.id() + "#chunk_" + (i + 1), tl.maDeTai(), tl.tenFile(), chunkText, expectedDim);
+                    indexed++;
+                }
+            }
+            return indexed;
+        } catch (Exception e) {
+            log.warn("Không thể tải nội dung file {} từ storage-service: {}", tl.id(), e.getMessage());
+            return 0;
+        }
+    }
+
+    @Transactional
+    public int reindexAll(String authRole, String authMaDinhDanh) {
+        if (!"ADMIN".equals(authRole)) {
+            throw new SecurityException("Chỉ Quản trị viên (ADMIN) mới có quyền kích hoạt đồng bộ lại chỉ mục vector AI");
+        }
+        int expectedDim = embeddingService.embedText("qnu").length;
+        Map<String, DeTaiClientDTO> topicMap = fetchTopicMap();
         int count = 0;
+
+        for (DeTaiClientDTO dt : topicMap.values()) {
+            String sourceText = String.join(" | ", safe(dt.maDeTai()), safe(dt.tenDeTai()), safe(dt.moTa()), safe(dt.linhVuc()), safe(dt.tenGvhd()));
+            upsertVector("DETAI", dt.maDeTai(), dt.maDeTai(), dt.tenDeTai(), sourceText, expectedDim);
+            count++;
+        }
+
         try {
             ApiResponse<List<TaiLieuClientDTO>> tlRes = storageClient.getVisibleDocuments(authRole, authMaDinhDanh);
-            if (tlRes == null || tlRes.getData() == null) return 0;
-            for (TaiLieuClientDTO tl : tlRes.getData()) {
-                if ("CHI_MINH_TOI".equalsIgnoreCase(tl.getCheDoXem())) continue;
-                DeTaiClientDTO topic = topicMap.get(tl.getMaDeTai());
-                upsertVector("TAILIEU", String.valueOf(tl.getId()), tl.getMaDeTai(), tl.getTenFile(),
-                        buildDocumentSourceText(tl, topic), expectedDim);
-                count++;
-                count += indexDocumentChunks(tl, authRole, authMaDinhDanh, expectedDim);
+            if (tlRes != null && tlRes.data() != null) {
+                for (TaiLieuClientDTO tl : tlRes.data()) {
+                    if ("CHI_MINH_TOI".equalsIgnoreCase(tl.cheDoXem())) continue;
+                    DeTaiClientDTO topic = topicMap.get(tl.maDeTai());
+                    String docText = String.join(" | ", safe(tl.tenFile()).replace('_', ' '), safe(tl.loaiTaiLieu()).replace('_', ' '),
+                            safe(tl.maDeTai()), topic != null ? safe(topic.tenDeTai()) : "", topic != null ? safe(topic.linhVuc()) : "");
+                    upsertVector("TAILIEU", String.valueOf(tl.id()), tl.maDeTai(), tl.tenFile(), docText, expectedDim);
+                    count += 1 + indexDocumentChunks(tl, authRole, authMaDinhDanh, expectedDim);
+                }
             }
         } catch (Exception e) {
             log.warn("Không thể đồng bộ tài liệu khi reindex: {}", e.getMessage());
@@ -142,120 +169,82 @@ public class AiService implements IAiService {
         return count;
     }
 
-    @Override
-    @Transactional
-    public int reindexAll(String authRole, String authMaDinhDanh) {
-        if (!"ADMIN".equals(authRole)) {
-            throw new SecurityException("Chỉ Quản trị viên (ADMIN) mới có quyền kích hoạt đồng bộ lại chỉ mục vector AI");
-        }
-        int expectedDim = embeddingService.embedText("qnu").length;
-        Map<String, DeTaiClientDTO> topicMap = layMapDeTai();
-        int count = reindexDeTai(topicMap, expectedDim);
-        count += reindexTaiLieu(topicMap, authRole, authMaDinhDanh, expectedDim);
-        return count;
-    }
-
-    private List<SemanticSearchItem> timDeTai(Collection<DeTaiClientDTO> topics, double[] queryVec, int expectedDim) {
-        List<SemanticSearchItem> items = new ArrayList<>();
-        for (DeTaiClientDTO dt : topics) {
-            VectorIndex idx = upsertVector("DETAI", dt.getMaDeTai(), dt.getMaDeTai(), dt.getTenDeTai(),
-                    buildTopicSourceText(dt), expectedDim);
-            double score = embeddingService.cosineSimilarity(queryVec, embeddingService.fromJson(idx.getEmbeddingJson()));
-            if (score > 0.05) {
-                SemanticSearchItem item = new SemanticSearchItem();
-                item.setLoaiDoiTuong("DETAI");
-                item.setMaDoiTuong(dt.getMaDeTai());
-                item.setMaDeTai(dt.getMaDeTai());
-                item.setTieuDe(dt.getTenDeTai());
-                item.setMoTaNgan("GVHD: " + safe(dt.getTenGvhd()) + " • Lĩnh vực: " + safe(dt.getLinhVuc()));
-                item.setSimilarityScore(Math.round(score * 1000.0) / 1000.0);
-                item.setChiTiet(dt);
-                items.add(item);
-            }
-        }
-        return items;
-    }
-
-    private KetQuaDoanVan timDoanVanKhopNhat(Long taiLieuId, double[] queryVec, int expectedDim, double baseScore) {
-        double bestScore = baseScore;
-        String matchedSnippet = null;
-        List<VectorIndex> chunkVectors = vectorIndexRepository
-                .findByLoaiDoiTuongAndMaDoiTuongStartingWith("TAILIEU_CHUNK", taiLieuId + "#chunk_");
-        for (VectorIndex chunkIdx : chunkVectors) {
-            double[] chunkVec = embeddingService.fromJson(chunkIdx.getEmbeddingJson());
-            if (chunkVec.length != expectedDim) continue;
-            double chunkScore = embeddingService.cosineSimilarity(queryVec, chunkVec);
-            if (chunkScore > bestScore) {
-                bestScore = chunkScore;
-                matchedSnippet = abbreviate(chunkIdx.getVanBanNguon(), 140);
-            }
-        }
-        return new KetQuaDoanVan(bestScore, matchedSnippet);
-    }
-
-    private List<SemanticSearchItem> timTaiLieu(Map<String, DeTaiClientDTO> topicMap, double[] queryVec,
-                                                int expectedDim, String authRole, String authMaDinhDanh) {
-        List<SemanticSearchItem> items = new ArrayList<>();
-        try {
-            ApiResponse<List<TaiLieuClientDTO>> tlRes = storageClient.getVisibleDocuments(authRole, authMaDinhDanh);
-            if (tlRes == null || tlRes.getData() == null) return items;
-            for (TaiLieuClientDTO tl : tlRes.getData()) {
-                if ("CHI_MINH_TOI".equalsIgnoreCase(tl.getCheDoXem())) continue;
-                DeTaiClientDTO topic = topicMap.get(tl.getMaDeTai());
-                VectorIndex metaIdx = upsertVector("TAILIEU", String.valueOf(tl.getId()), tl.getMaDeTai(),
-                        tl.getTenFile(), buildDocumentSourceText(tl, topic), expectedDim);
-                double metaScore = embeddingService.cosineSimilarity(queryVec, embeddingService.fromJson(metaIdx.getEmbeddingJson()));
-                KetQuaDoanVan match = timDoanVanKhopNhat(tl.getId(), queryVec, expectedDim, metaScore);
-                if (match.diemCaoNhat() > 0.05) {
-                    SemanticSearchItem item = new SemanticSearchItem();
-                    item.setLoaiDoiTuong("TAILIEU");
-                    item.setMaDoiTuong(String.valueOf(tl.getId()));
-                    item.setMaDeTai(tl.getMaDeTai());
-                    item.setTieuDe(tl.getTenFile());
-                    String baseMeta = "Đề tài: " + tl.getMaDeTai() + " • Loại: " + safe(tl.getLoaiTaiLieu())
-                            + " • Chế độ: " + safe(tl.getCheDoXem());
-                    item.setMoTaNgan(match.doanKhop() != null ? baseMeta + " • Đoạn khớp: \"" + match.doanKhop() + "\"" : baseMeta);
-                    item.setSimilarityScore(Math.round(match.diemCaoNhat() * 1000.0) / 1000.0);
-                    item.setChiTiet(tl);
-                    items.add(item);
-                }
-            }
-        } catch (Exception e) {
-            log.warn("Lỗi lấy danh sách tài liệu từ storage-service: {}", e.getMessage());
-        }
-        return items;
-    }
-
-    @Override
     public List<SemanticSearchItem> semanticSearch(SemanticSearchRequest req, String authRole, String authMaDinhDanh) {
         if (authMaDinhDanh == null || authMaDinhDanh.isBlank()) {
             throw new SecurityException("Bạn cần đăng nhập để sử dụng tính năng Tìm kiếm ngữ nghĩa AI");
         }
-        if (req == null || req.getQuery() == null || req.getQuery().isBlank()) {
+        if (req == null || req.query() == null || req.query().isBlank()) {
             throw new IllegalArgumentException("Từ khóa tìm kiếm ngữ nghĩa không được để trống");
         }
-        String targetLoai = req.getLoai() != null ? req.getLoai().trim().toUpperCase(Locale.ROOT) : "ALL";
-        int topK = req.getTopK() != null && req.getTopK() > 0 ? Math.min(req.getTopK(), 50) : 10;
+        String targetLoai = req.loai() != null ? req.loai().trim().toUpperCase(Locale.ROOT) : "ALL";
+        int topK = (req.topK() != null && req.topK() > 0) ? Math.min(req.topK(), 50) : 10;
 
-        double[] queryVec = embeddingService.embedText(req.getQuery());
+        double[] queryVec = embeddingService.embedText(req.query());
         int expectedDim = queryVec.length;
-        Map<String, DeTaiClientDTO> topicMap = layMapDeTai();
-
+        Map<String, DeTaiClientDTO> topicMap = fetchTopicMap();
         List<SemanticSearchItem> results = new ArrayList<>();
+
         if ("ALL".equals(targetLoai) || "DETAI".equals(targetLoai)) {
-            results.addAll(timDeTai(topicMap.values(), queryVec, expectedDim));
+            for (DeTaiClientDTO dt : topicMap.values()) {
+                String sourceText = String.join(" | ", safe(dt.maDeTai()), safe(dt.tenDeTai()), safe(dt.moTa()), safe(dt.linhVuc()), safe(dt.tenGvhd()));
+                VectorIndex idx = upsertVector("DETAI", dt.maDeTai(), dt.maDeTai(), dt.tenDeTai(), sourceText, expectedDim);
+                double score = embeddingService.cosineSimilarity(queryVec, embeddingService.fromJson(idx.getEmbeddingJson()));
+                if (score > 0.05) {
+                    results.add(new SemanticSearchItem("DETAI", dt.maDeTai(), dt.maDeTai(), dt.tenDeTai(),
+                            "GVHD: " + safe(dt.tenGvhd()) + " • Lĩnh vực: " + safe(dt.linhVuc()),
+                            Math.round(score * 1000.0) / 1000.0, dt));
+                }
+            }
         }
+
         if ("ALL".equals(targetLoai) || "TAILIEU".equals(targetLoai)) {
-            results.addAll(timTaiLieu(topicMap, queryVec, expectedDim, authRole, authMaDinhDanh));
+            try {
+                ApiResponse<List<TaiLieuClientDTO>> tlRes = storageClient.getVisibleDocuments(authRole, authMaDinhDanh);
+                if (tlRes != null && tlRes.data() != null) {
+                    for (TaiLieuClientDTO tl : tlRes.data()) {
+                        if ("CHI_MINH_TOI".equalsIgnoreCase(tl.cheDoXem())) continue;
+                        DeTaiClientDTO topic = topicMap.get(tl.maDeTai());
+                        String docText = String.join(" | ", safe(tl.tenFile()).replace('_', ' '), safe(tl.loaiTaiLieu()).replace('_', ' '),
+                                safe(tl.maDeTai()), topic != null ? safe(topic.tenDeTai()) : "", topic != null ? safe(topic.linhVuc()) : "");
+                        VectorIndex metaIdx = upsertVector("TAILIEU", String.valueOf(tl.id()), tl.maDeTai(), tl.tenFile(), docText, expectedDim);
+                        double bestScore = embeddingService.cosineSimilarity(queryVec, embeddingService.fromJson(metaIdx.getEmbeddingJson()));
+                        String matchedSnippet = null;
+
+                        for (VectorIndex chunkIdx : vectorIndexRepository.findByLoaiDoiTuongAndMaDoiTuongStartingWith("TAILIEU_CHUNK", tl.id() + "#chunk_")) {
+                            double[] chunkVec = embeddingService.fromJson(chunkIdx.getEmbeddingJson());
+                            if (chunkVec.length != expectedDim) continue;
+                            double chunkScore = embeddingService.cosineSimilarity(queryVec, chunkVec);
+                            if (chunkScore > bestScore) {
+                                bestScore = chunkScore;
+                                String clean = safe(chunkIdx.getVanBanNguon()).replaceAll("\\s+", " ").trim();
+                                matchedSnippet = clean.length() <= 140 ? clean : clean.substring(0, 140) + "...";
+                            }
+                        }
+                        if (bestScore > 0.05) {
+                            String baseMeta = "Đề tài: " + tl.maDeTai() + " • Loại: " + safe(tl.loaiTaiLieu()) + " • Chế độ: " + safe(tl.cheDoXem());
+                            String desc = matchedSnippet != null ? baseMeta + " • Đoạn khớp: \"" + matchedSnippet + "\"" : baseMeta;
+                            results.add(new SemanticSearchItem("TAILIEU", String.valueOf(tl.id()), tl.maDeTai(), tl.tenFile(),
+                                    desc, Math.round(bestScore * 1000.0) / 1000.0, tl));
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("Lỗi lấy danh sách tài liệu từ storage-service: {}", e.getMessage());
+            }
         }
-        results.sort(Comparator.comparingDouble(SemanticSearchItem::getSimilarityScore).reversed());
+
+        results.sort(Comparator.comparingDouble(SemanticSearchItem::similarityScore).reversed());
         return results.size() > topK ? results.subList(0, topK) : results;
     }
 
-    private List<TinNhanClientDTO> layTinNhanChuaDoc(String maDeTai, String authRole, String authMaDinhDanh) {
+    public TomTatChatResponse summarizeUnreadChat(String maDeTai, String authRole, String authMaDinhDanh) {
+        if (authMaDinhDanh == null || authMaDinhDanh.isBlank()) {
+            throw new SecurityException("Bạn cần đăng nhập để sử dụng AI tóm tắt tin nhắn");
+        }
+        List<TinNhanClientDTO> unread;
         try {
             ApiResponse<List<TinNhanClientDTO>> res = chatClient.getUnreadMessages(maDeTai, authRole, authMaDinhDanh);
-            return res != null && res.getData() != null ? res.getData() : List.of();
+            unread = (res != null && res.data() != null) ? res.data() : List.of();
         } catch (FeignException.Forbidden e) {
             throw new SecurityException("Bạn không có quyền xem phòng chat của đề tài " + maDeTai);
         } catch (FeignException.NotFound e) {
@@ -263,81 +252,30 @@ public class AiService implements IAiService {
         } catch (Exception e) {
             throw new IllegalStateException("Không thể kết nối chat-service để lấy tin chưa đọc: " + e.getMessage());
         }
-    }
-
-    private TomTatChatResponse taoKetQuaTomTat(String maDeTai, int soTin, Long denMsgId,
-                                               String noiDung, String nguon, LocalDateTime thoiGian) {
-        TomTatChatResponse resp = new TomTatChatResponse();
-        resp.setMaDeTai(maDeTai);
-        resp.setSoTinChuaDoc(soTin);
-        resp.setDenMsgId(denMsgId);
-        resp.setNoiDungTomTat(noiDung);
-        resp.setNguonXuLy(nguon);
-        resp.setThoiGianTao(thoiGian);
-        return resp;
-    }
-
-    @Override
-    public TomTatChatResponse summarizeUnreadChat(String maDeTai, String authRole, String authMaDinhDanh) {
-        if (authMaDinhDanh == null || authMaDinhDanh.isBlank()) {
-            throw new SecurityException("Bạn cần đăng nhập để sử dụng AI tóm tắt tin nhắn");
-        }
-        List<TinNhanClientDTO> unread = layTinNhanChuaDoc(maDeTai, authRole, authMaDinhDanh);
         if (unread.isEmpty()) {
-            return taoKetQuaTomTat(maDeTai, 0, 0L,
+            return new TomTatChatResponse(maDeTai, 0, 0L,
                     "Hiện tại bạn không có tin nhắn chưa đọc nào trong phòng chat đề tài " + maDeTai + ".",
                     "NONE", LocalDateTime.now());
         }
 
-        Long maxMsgId = unread.get(unread.size() - 1).getId();
+        Long maxMsgId = unread.get(unread.size() - 1).id();
         Optional<TomTatChat> cachedOpt = tomTatChatRepository
                 .findTopByMaDeTaiAndMaNguoiDungAndDenMsgIdOrderByNgayTaoDesc(maDeTai, authMaDinhDanh, maxMsgId);
         if (cachedOpt.isPresent()) {
             TomTatChat cached = cachedOpt.get();
-            return taoKetQuaTomTat(maDeTai, cached.getSoTinNhan(), cached.getDenMsgId(),
+            return new TomTatChatResponse(maDeTai, cached.getSoTinNhan(), cached.getDenMsgId(),
                     cached.getNoiDungTomTat(), "CACHE", cached.getNgayTao());
         }
 
-        ChatSummaryService.SummaryResult summaryResult = chatSummaryService.summarize(maDeTai, unread);
+        ChatSummaryService.SummaryResult result = chatSummaryService.summarize(maDeTai, unread);
         TomTatChat saved = new TomTatChat();
         saved.setMaDeTai(maDeTai);
         saved.setMaNguoiDung(authMaDinhDanh);
         saved.setDenMsgId(maxMsgId);
         saved.setSoTinNhan(unread.size());
-        saved.setNoiDungTomTat(summaryResult.text());
+        saved.setNoiDungTomTat(result.text());
         saved = tomTatChatRepository.save(saved);
-
-        return taoKetQuaTomTat(maDeTai, unread.size(), maxMsgId,
-                summaryResult.text(), summaryResult.source(), saved.getNgayTao());
-    }
-
-    private int indexDocumentChunks(TaiLieuClientDTO tl, String authRole, String authMaDinhDanh, int expectedDim) {
-        if (tl == null || tl.getId() == null) {
-            return 0;
-        }
-        String prefix = tl.getId() + "#chunk_";
-        try {
-            byte[] fileBytes = storageClient.downloadFileBytes(tl.getId(), authRole, authMaDinhDanh);
-            List<TextSegment> chunks = chunkingService.parseAndSplit(fileBytes, tl.getTenFile());
-            int indexed = 0;
-            for (int i = 0; i < chunks.size(); i++) {
-                String chunkText = chunks.get(i).text();
-                if (chunkText != null && !chunkText.isBlank()) {
-                    upsertVector("TAILIEU_CHUNK", prefix + (i + 1), tl.getMaDeTai(), tl.getTenFile(), chunkText, expectedDim);
-                    indexed++;
-                }
-            }
-            return indexed;
-        } catch (Exception e) {
-            log.warn("Không thể tải nội dung file {} từ storage-service: {}", tl.getId(), e.getMessage());
-            return 0;
-        }
-    }
-
-    private String abbreviate(String text, int maxLen) {
-        if (text == null) return "";
-        String clean = text.replaceAll("\\s+", " ").trim();
-        return clean.length() <= maxLen ? clean : clean.substring(0, maxLen) + "...";
+        return new TomTatChatResponse(maDeTai, unread.size(), maxMsgId, result.text(), result.source(), saved.getNgayTao());
     }
 
     private String safe(String s) {

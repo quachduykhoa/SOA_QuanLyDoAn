@@ -16,36 +16,18 @@ public class RabbitMqConfig {
     public static final String DLQ = "qnu.notification.dlq";
 
     @Bean
-    public TopicExchange nckhExchange() {
-        return new TopicExchange(EXCHANGE);
-    }
-
-    @Bean
-    public DirectExchange deadLetterExchange() {
-        return new DirectExchange(DLX);
-    }
-
-    @Bean
-    public Queue notificationQueue() {
-        return QueueBuilder.durable(NOTIFICATION_QUEUE)
+    public Declarables notificationTopology() {
+        TopicExchange exchange = new TopicExchange(EXCHANGE);
+        DirectExchange dlx = new DirectExchange(DLX);
+        Queue queue = QueueBuilder.durable(NOTIFICATION_QUEUE)
                 .withArgument("x-dead-letter-exchange", DLX)
                 .withArgument("x-dead-letter-routing-key", DLQ)
                 .build();
-    }
-
-    @Bean
-    public Queue deadLetterQueue() {
-        return QueueBuilder.durable(DLQ).build();
-    }
-
-    @Bean
-    public Binding notificationBinding() {
-        return BindingBuilder.bind(notificationQueue()).to(nckhExchange()).with(NOTIFICATION_ROUTING_KEY);
-    }
-
-    @Bean
-    public Binding dlqBinding() {
-        return BindingBuilder.bind(deadLetterQueue()).to(deadLetterExchange()).with(DLQ);
+        Queue dlq = QueueBuilder.durable(DLQ).build();
+        return new Declarables(
+                exchange, dlx, queue, dlq,
+                BindingBuilder.bind(queue).to(exchange).with(NOTIFICATION_ROUTING_KEY),
+                BindingBuilder.bind(dlq).to(dlx).with(DLQ));
     }
 
     @Bean

@@ -1,9 +1,9 @@
 package com.soa.task.controller;
 
+import com.soa.common.dto.ApiResponse;
 import com.soa.common.util.AuthHeaderUtils;
-import com.soa.task.dto.ApiResponse;
 import com.soa.task.dto.TaskDTOs.*;
-import com.soa.task.service.interfaces.ITaskService;
+import com.soa.task.service.TaskService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -14,9 +14,9 @@ import java.util.List;
 @RequestMapping("/api/v1/cong-viec")
 public class TaskController {
 
-    private final ITaskService taskService;
+    private final TaskService taskService;
 
-    public TaskController(ITaskService taskService) {
+    public TaskController(TaskService taskService) {
         this.taskService = taskService;
     }
 

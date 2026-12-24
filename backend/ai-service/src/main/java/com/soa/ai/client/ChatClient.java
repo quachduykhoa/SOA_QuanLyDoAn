@@ -1,7 +1,7 @@
 package com.soa.ai.client;
 
 import com.soa.ai.dto.AiDTOs.TinNhanClientDTO;
-import com.soa.ai.dto.ApiResponse;
+import com.soa.common.dto.ApiResponse;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;

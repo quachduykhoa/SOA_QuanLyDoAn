@@ -1,6 +1,6 @@
 package com.soa.task.client;
 
-import com.soa.task.dto.ApiResponse;
+import com.soa.common.dto.ApiResponse;
 import com.soa.task.dto.TaskDTOs.DeTaiClientDTO;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;

@@ -1,8 +1,8 @@
 package com.soa.storage.service;
 
+import com.soa.common.dto.ApiResponse;
 import com.soa.storage.client.CouncilClient;
 import com.soa.storage.client.DeTaiClient;
-import com.soa.storage.dto.ApiResponse;
 import com.soa.storage.dto.StorageDTOs.*;
 import com.soa.storage.entity.TaiLieu;
 import com.soa.storage.repository.TaiLieuQuyenXemRepository;
@@ -44,28 +44,15 @@ class StorageServiceTest {
         storageService.init();
     }
 
-    private DeTaiClientDTO sampleTopic() {
-        DeTaiClientDTO dt = new DeTaiClientDTO();
-        dt.setMaDeTai("DT01");
-        dt.setMaGvhd("GV001");
-        dt.setMaSvChuNhiem("SV001");
-        dt.setMaKhoa("CNTT");
-
-        ThanhVienClientDTO tv1 = new ThanhVienClientDTO();
-        tv1.setMaSv("SV001");
-        tv1.setVaiTroThanhVien("DAI_DIEN");
-
-        ThanhVienClientDTO tv2 = new ThanhVienClientDTO();
-        tv2.setMaSv("SV002");
-        tv2.setVaiTroThanhVien("THANH_VIEN");
-
-        dt.setThanhVienList(List.of(tv1, tv2));
-        return dt;
+    private DeTaiClientDTO sampleTopic(String status) {
+        return new DeTaiClientDTO("DT01", null, status, "SV001", "GV001", null, "CNTT", List.of(
+                new ThanhVienClientDTO("SV001", null, "DAI_DIEN"),
+                new ThanhVienClientDTO("SV002", null, "THANH_VIEN")));
     }
 
     @Test
     void uploadAllowedForAdvisorAndRepresentativeButBlockedForRegularMember() {
-        when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(sampleTopic()));
+        when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(sampleTopic(null)));
         when(taiLieuRepository.save(any(TaiLieu.class))).thenAnswer(inv -> {
             TaiLieu t = inv.getArgument(0);
             t.setId(1L);
@@ -74,27 +61,23 @@ class StorageServiceTest {
 
         MockMultipartFile file = new MockMultipartFile("file", "bao-cao.pdf", "application/pdf", "%PDF-1.4\nhello".getBytes());
 
-        TaiLieuDTO byRep = storageService.uploadFile("DT01", "THUYET_MINH", "CHI_MINH_TOI", null,
-                "SINH_VIEN", "SV001", "sv1", file);
-        assertEquals("SV001", byRep.getNguoiUpload());
+        TaiLieuDTO byRep = storageService.uploadFile("DT01", "THUYET_MINH", "CHI_MINH_TOI", null, "SINH_VIEN", "SV001", "sv1", file);
+        assertEquals("SV001", byRep.nguoiUpload());
 
-        TaiLieuDTO byAdvisor = storageService.uploadFile("DT01", "BAO_CAO_TIEN_DO", "CONG_KHAI", null,
-                "GIANG_VIEN", "GV001", "gv1", file);
-        assertEquals("GV001", byAdvisor.getNguoiUpload());
+        TaiLieuDTO byAdvisor = storageService.uploadFile("DT01", "BAO_CAO_TIEN_DO", "CONG_KHAI", null, "GIANG_VIEN", "GV001", "gv1", file);
+        assertEquals("GV001", byAdvisor.nguoiUpload());
 
         assertThrows(SecurityException.class, () ->
-                storageService.uploadFile("DT01", "THUYET_MINH", "CHI_MINH_TOI", null,
-                        "SINH_VIEN", "SV002", "sv2", file));
+                storageService.uploadFile("DT01", "THUYET_MINH", "CHI_MINH_TOI", null, "SINH_VIEN", "SV002", "sv2", file));
 
         MockMultipartFile fakePdf = new MockMultipartFile("file", "evil.pdf", "application/pdf", "<script>alert(1)</script>".getBytes());
         assertThrows(IllegalArgumentException.class, () ->
-                storageService.uploadFile("DT01", "THUYET_MINH", "CHI_MINH_TOI", null,
-                        "SINH_VIEN", "SV001", "sv1", fakePdf));
+                storageService.uploadFile("DT01", "THUYET_MINH", "CHI_MINH_TOI", null, "SINH_VIEN", "SV001", "sv1", fakePdf));
     }
 
     @Test
     void visibilityRulesEnforcedAcrossThreeModes() {
-        when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(sampleTopic()));
+        when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(sampleTopic(null)));
 
         TaiLieu pub = new TaiLieu("DT01", "public.pdf", "p.pdf", "THUYET_MINH", 10L, "SV001", "CONG_KHAI");
         pub.setId(1L);
@@ -107,16 +90,14 @@ class StorageServiceTest {
         when(quyenXemRepository.existsByTaiLieuIdAndMaNguoiDung(3L, "SV999")).thenReturn(true);
         when(quyenXemRepository.existsByTaiLieuIdAndMaNguoiDung(3L, "SV888")).thenReturn(false);
 
-        assertEquals(3, storageService.getTaiLieuByDeTai("DT01", "SINH_VIEN", "SV002").size());
+        assertEquals(3, storageService.getAllTaiLieu(null, null, "DT01", "SINH_VIEN", "SV002").size());
+        assertEquals(2, storageService.getAllTaiLieu(null, null, "DT01", "SINH_VIEN", "SV999").size());
 
-        List<TaiLieuDTO> forSV999 = storageService.getTaiLieuByDeTai("DT01", "SINH_VIEN", "SV999");
-        assertEquals(2, forSV999.size());
-
-        List<TaiLieuDTO> forSV888 = storageService.getTaiLieuByDeTai("DT01", "SINH_VIEN", "SV888");
+        List<TaiLieuDTO> forSV888 = storageService.getAllTaiLieu(null, null, "DT01", "SINH_VIEN", "SV888");
         assertEquals(1, forSV888.size());
-        assertEquals("public.pdf", forSV888.get(0).getTenFile());
+        assertEquals("public.pdf", forSV888.get(0).tenFile());
 
-        assertEquals(3, storageService.getTaiLieuByDeTai("DT01", "QUAN_LY", "QL001").size());
+        assertEquals(3, storageService.getAllTaiLieu(null, null, "DT01", "QUAN_LY", "QL001").size());
 
         when(taiLieuRepository.findById(2L)).thenReturn(Optional.of(priv));
         assertThrows(SecurityException.class, () -> storageService.downloadFile(2L, "SINH_VIEN", "SV888"));
@@ -124,18 +105,10 @@ class StorageServiceTest {
 
     @Test
     void councilMemberCanViewPrivateProposalAndReportForAssignedTopic() {
-        when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(sampleTopic()));
-
-        HoiDongClientDTO hd = new HoiDongClientDTO();
-        hd.setMaHoiDong("HD01");
-        hd.setLoaiHoiDong("DE_CUONG");
-        ThanhVienHoiDongClientDTO tv = new ThanhVienHoiDongClientDTO();
-        tv.setMaGv("GV002");
-        tv.setVaiTro("PHAN_BIEN_1");
-        PhanCongDeTaiClientDTO pc = new PhanCongDeTaiClientDTO();
-        pc.setMaDeTai("DT01");
-        hd.setThanhVienList(List.of(tv));
-        hd.setDeTaiList(List.of(pc));
+        when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(sampleTopic(null)));
+        HoiDongClientDTO hd = new HoiDongClientDTO("HD01", "DE_CUONG",
+                List.of(new ThanhVienHoiDongClientDTO("GV002", "PHAN_BIEN_1")),
+                List.of(new PhanCongDeTaiClientDTO("DT01")));
         when(councilClient.getAllHoiDong()).thenReturn(ApiResponse.ok(List.of(hd)));
 
         TaiLieu proposal = new TaiLieu("DT01", "thuyet_minh.pdf", "tm.pdf", "THUYET_MINH", 100L, "SV001", "CHI_MINH_TOI");
@@ -144,20 +117,18 @@ class StorageServiceTest {
         report.setId(11L);
         when(taiLieuRepository.findByMaDeTaiOrderByNgayUploadDesc("DT01")).thenReturn(List.of(proposal, report));
 
-        assertEquals(2, storageService.getTaiLieuByDeTai("DT01", "GIANG_VIEN", "GV002").size());
-        assertEquals(0, storageService.getTaiLieuByDeTai("DT01", "GIANG_VIEN", "GV999").size());
+        assertEquals(2, storageService.getAllTaiLieu(null, null, "DT01", "GIANG_VIEN", "GV002").size());
+        assertEquals(0, storageService.getAllTaiLieu(null, null, "DT01", "GIANG_VIEN", "GV999").size());
 
         HoSoDeTaiStatusDTO status = storageService.getHoSoStatus("DT01");
-        assertTrue(status.isHasThuyetMinh());
-        assertTrue(status.isHasBaoCaoNghiemThu());
-        assertFalse(status.isHasBaoCaoTienDo());
+        assertTrue(status.hasThuyetMinh());
+        assertTrue(status.hasBaoCaoNghiemThu());
+        assertFalse(status.hasBaoCaoTienDo());
 
         when(taiLieuRepository.findById(10L)).thenReturn(Optional.of(proposal));
         assertThrows(IllegalStateException.class, () -> storageService.deleteFile(10L, "SINH_VIEN", "SV001"));
 
-        DeTaiClientDTO rejectedTopic = sampleTopic();
-        rejectedTopic.setTrangThai("TU_CHOI");
-        when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(rejectedTopic));
+        when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(sampleTopic("TU_CHOI")));
         storageService.deleteFile(10L, "SINH_VIEN", "SV001");
         verify(quyenXemRepository).deleteByTaiLieuId(10L);
         verify(taiLieuRepository).delete(proposal);

@@ -1,6 +1,6 @@
 package com.soa.storage.client;
 
-import com.soa.storage.dto.ApiResponse;
+import com.soa.common.dto.ApiResponse;
 import com.soa.storage.dto.StorageDTOs.DeTaiClientDTO;
 import com.soa.storage.dto.StorageDTOs.DotNghienCuuClientDTO;
 import org.springframework.cloud.openfeign.FeignClient;

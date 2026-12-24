@@ -1,6 +1,6 @@
 package com.soa.grading.client;
 
-import com.soa.grading.dto.ApiResponse;
+import com.soa.common.dto.ApiResponse;
 import com.soa.grading.dto.GradingDTOs.DeTaiClientDTO;
 import com.soa.grading.dto.GradingDTOs.DotNghienCuuClientDTO;
 import org.springframework.cloud.openfeign.FeignClient;

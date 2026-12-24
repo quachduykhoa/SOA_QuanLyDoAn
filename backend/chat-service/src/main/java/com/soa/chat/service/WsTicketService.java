@@ -23,17 +23,15 @@ public class WsTicketService {
     public record TicketSession(String authRole, String authMaDinhDanh, String authName, Instant expiresAt) {}
 
     private final SecureRandom secureRandom = new SecureRandom();
-    private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
     private final StringRedisTemplate redisTemplate;
+    private final ObjectMapper objectMapper;
     private final Map<String, TicketSession> fallbackStore = new ConcurrentHashMap<>();
 
-    public WsTicketService() {
-        this(null);
-    }
-
     @Autowired
-    public WsTicketService(@Autowired(required = false) StringRedisTemplate redisTemplate) {
+    public WsTicketService(@Autowired(required = false) StringRedisTemplate redisTemplate,
+                           @Autowired(required = false) ObjectMapper objectMapper) {
         this.redisTemplate = redisTemplate;
+        this.objectMapper = objectMapper != null ? objectMapper : new ObjectMapper().registerModule(new JavaTimeModule());
     }
 
     public String issueTicket(String authRole, String authMaDinhDanh, String authName) {
@@ -44,7 +42,9 @@ public class WsTicketService {
         secureRandom.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         TicketSession session = new TicketSession(
-                safe(authRole), authMaDinhDanh.trim(), safe(authName),
+                authRole != null ? authRole.trim() : "",
+                authMaDinhDanh.trim(),
+                authName != null ? authName.trim() : "",
                 Instant.now().plusSeconds(TICKET_TTL_SECONDS));
         if (redisTemplate != null) {
             try {
@@ -63,16 +63,11 @@ public class WsTicketService {
             try {
                 String json = redisTemplate.opsForValue().getAndDelete(KEY_PREFIX + key);
                 if (json == null) return Optional.empty();
-                TicketSession s = objectMapper.readValue(json, TicketSession.class);
-                return s.expiresAt().isBefore(Instant.now()) ? Optional.empty() : Optional.of(s);
+                TicketSession session = objectMapper.readValue(json, TicketSession.class);
+                return session.expiresAt().isBefore(Instant.now()) ? Optional.empty() : Optional.of(session);
             } catch (Exception ignored) {}
         }
         TicketSession session = fallbackStore.remove(key);
-        if (session == null || session.expiresAt().isBefore(Instant.now())) return Optional.empty();
-        return Optional.of(session);
-    }
-
-    private String safe(String v) {
-        return v != null ? v.trim() : "";
+        return (session != null && !session.expiresAt().isBefore(Instant.now())) ? Optional.of(session) : Optional.empty();
     }
 }

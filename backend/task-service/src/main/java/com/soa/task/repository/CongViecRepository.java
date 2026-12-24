@@ -9,4 +9,5 @@ import java.util.List;
 @Repository
 public interface CongViecRepository extends JpaRepository<CongViec, Long> {
     List<CongViec> findByMaDeTaiOrderByCotTrangThaiAscThuTuAscIdAsc(String maDeTai);
+    int countByMaDeTaiAndCotTrangThai(String maDeTai, String cotTrangThai);
 }

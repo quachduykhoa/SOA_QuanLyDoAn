@@ -1,9 +1,9 @@
 package com.soa.chat.controller;
 
-import com.soa.chat.dto.ApiResponse;
 import com.soa.chat.dto.ChatDTOs.*;
+import com.soa.chat.service.ChatService;
 import com.soa.chat.service.WsTicketService;
-import com.soa.chat.service.interfaces.IChatService;
+import com.soa.common.dto.ApiResponse;
 import com.soa.common.util.AuthHeaderUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,11 +21,11 @@ import java.util.Map;
 @RequestMapping("/api/v1/chat")
 public class ChatController {
 
-    private final IChatService chatService;
+    private final ChatService chatService;
     private final SimpMessagingTemplate messagingTemplate;
     private final WsTicketService wsTicketService;
 
-    public ChatController(IChatService chatService,
+    public ChatController(ChatService chatService,
                           SimpMessagingTemplate messagingTemplate,
                           WsTicketService wsTicketService) {
         this.chatService = chatService;
@@ -67,7 +67,7 @@ public class ChatController {
             @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh,
             @RequestHeader(value = "X-Auth-Name", required = false) String authName,
             @RequestHeader(value = "X-Auth-Name-B64", required = false) String authNameB64) {
-        TinNhanDTO saved = chatService.sendMessage(maDeTai, req != null ? req.getNoiDung() : null,
+        TinNhanDTO saved = chatService.sendMessage(maDeTai, req != null ? req.noiDung() : null,
                 authRole, authMaDinhDanh, AuthHeaderUtils.decodeAuthName(authNameB64, authName));
         messagingTemplate.convertAndSend("/topic/detai/" + maDeTai, saved);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok("Gửi tin nhắn thành công", saved));
@@ -79,7 +79,7 @@ public class ChatController {
             @RequestBody(required = false) DanhDauDaDocRequest req,
             @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
             @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh) {
-        chatService.markAsRead(maDeTai, req != null ? req.getLastReadMsgId() : null, authRole, authMaDinhDanh);
+        chatService.markAsRead(maDeTai, req != null ? req.lastReadMsgId() : null, authRole, authMaDinhDanh);
         return ResponseEntity.ok(ApiResponse.ok("Đã đánh dấu đã đọc", null));
     }
 
@@ -96,12 +96,12 @@ public class ChatController {
             @DestinationVariable String maDeTai,
             @Payload GuiTinNhanRequest payload,
             SimpMessageHeaderAccessor headerAccessor) {
-        Map<String, Object> sessionAttrs = headerAccessor.getSessionAttributes();
-        String authRole = sessionAttrs != null ? String.valueOf(sessionAttrs.getOrDefault("authRole", "")) : "";
-        String authMaDinhDanh = sessionAttrs != null ? String.valueOf(sessionAttrs.getOrDefault("authMaDinhDanh", "")) : "";
-        String authName = sessionAttrs != null ? String.valueOf(sessionAttrs.getOrDefault("authName", "")) : "";
+        Map<String, Object> attrs = headerAccessor.getSessionAttributes();
+        String authRole = attrs != null ? String.valueOf(attrs.getOrDefault("authRole", "")) : "";
+        String authMaDinhDanh = attrs != null ? String.valueOf(attrs.getOrDefault("authMaDinhDanh", "")) : "";
+        String authName = attrs != null ? String.valueOf(attrs.getOrDefault("authName", "")) : "";
 
-        TinNhanDTO saved = chatService.sendMessage(maDeTai, payload != null ? payload.getNoiDung() : null,
+        TinNhanDTO saved = chatService.sendMessage(maDeTai, payload != null ? payload.noiDung() : null,
                 authRole, authMaDinhDanh, authName);
         messagingTemplate.convertAndSend("/topic/detai/" + maDeTai, saved);
     }

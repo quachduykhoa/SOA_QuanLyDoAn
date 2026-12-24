@@ -1,7 +1,7 @@
 package com.soa.chat.client;
 
-import com.soa.chat.dto.ApiResponse;
 import com.soa.chat.dto.ChatDTOs.DeTaiClientDTO;
+import com.soa.common.dto.ApiResponse;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
