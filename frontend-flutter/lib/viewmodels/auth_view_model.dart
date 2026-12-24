@@ -12,19 +12,30 @@ class AuthViewModel extends ChangeNotifier {
   bool isLoading = false;
   String? error;
   String? tempPasswordBanner;
+  String? pendingMfaToken;
+  String? pendingMfaUsername;
 
   AuthViewModel(this.model);
 
   bool get isLoggedIn => currentUser != null;
+  bool get isWaiting2fa => pendingMfaToken != null;
   int get unreadCount => notifications.where((n) => !n.daDoc).length;
 
   Future<bool> login(String username, String password) async {
     isLoading = true;
     error = null;
+    pendingMfaToken = null;
+    pendingMfaUsername = null;
     notifyListeners();
 
     try {
-      currentUser = await model.login(username.trim(), password);
+      final res = await model.login(username.trim(), password);
+      if (res.requires2fa && res.mfaToken != null) {
+        pendingMfaToken = res.mfaToken;
+        pendingMfaUsername = res.tenDangNhap;
+        return false;
+      }
+      currentUser = res;
       if (currentUser!.maDinhDanh.isNotEmpty) {
         await loadNotifications();
       }
@@ -34,6 +45,55 @@ class AuthViewModel extends ChangeNotifier {
       return false;
     } finally {
       isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> verify2fa(String code) async {
+    final token = pendingMfaToken;
+    if (token == null) return false;
+    isLoading = true;
+    error = null;
+    notifyListeners();
+
+    try {
+      currentUser = await model.verify2fa(token, code.trim());
+      pendingMfaToken = null;
+      pendingMfaUsername = null;
+      if (currentUser!.maDinhDanh.isNotEmpty) {
+        await loadNotifications();
+      }
+      return true;
+    } catch (e) {
+      error = e.toString();
+      return false;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  void cancel2fa() {
+    pendingMfaToken = null;
+    pendingMfaUsername = null;
+    error = null;
+    notifyListeners();
+  }
+
+  Future<TotpSetupData> setup2fa() => model.setup2fa();
+
+  Future<void> enable2fa(String code) async {
+    await model.enable2fa(code.trim());
+    if (currentUser != null) {
+      currentUser = currentUser!.copyWith(totpEnabled: true);
+      notifyListeners();
+    }
+  }
+
+  Future<void> disable2fa(String matKhau, String code) async {
+    await model.disable2fa(matKhau, code.trim());
+    if (currentUser != null) {
+      currentUser = currentUser!.copyWith(totpEnabled: false);
       notifyListeners();
     }
   }

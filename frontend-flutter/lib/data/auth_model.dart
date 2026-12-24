@@ -12,8 +12,33 @@ class AuthModel {
       'matKhau': matKhau,
     });
     final user = AuthUser.fromJson(data as Map<String, dynamic>);
+    if (!user.requires2fa && user.token.isNotEmpty) {
+      client.accessToken = user.token;
+    }
+    return user;
+  }
+
+  Future<AuthUser> verify2fa(String mfaToken, String code) async {
+    final data = await client.post('/auth/verify-2fa', {
+      'mfaToken': mfaToken,
+      'code': code,
+    });
+    final user = AuthUser.fromJson(data as Map<String, dynamic>);
     client.accessToken = user.token;
     return user;
+  }
+
+  Future<TotpSetupData> setup2fa() async {
+    final data = await client.post('/auth/2fa/setup');
+    return TotpSetupData.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<void> enable2fa(String code) async {
+    await client.post('/auth/2fa/enable', {'code': code});
+  }
+
+  Future<void> disable2fa(String matKhau, String code) async {
+    await client.post('/auth/2fa/disable', {'matKhau': matKhau, 'code': code});
   }
 
   Future<AuthUser> register({

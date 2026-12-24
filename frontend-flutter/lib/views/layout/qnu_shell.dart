@@ -6,6 +6,7 @@ import '../../viewmodels/de_tai_view_model.dart';
 import '../../viewmodels/nghiep_vu_view_model.dart';
 import '../auth/login_view.dart';
 import '../auth/tai_khoan_view.dart';
+import '../auth/totp_dialog.dart';
 import '../cong_viec/cong_viec_view.dart';
 import '../de_tai/de_tai_view.dart';
 import '../dot_nckh/dot_nckh_view.dart';
@@ -248,6 +249,10 @@ class _QnuShellState extends State<QnuShell> {
                 fontWeight: FontWeight.w700,
               ),
             ),
+          ),
+          _topAuthBtn(
+            user.totpEnabled ? '🛡️ 2FA: Bật' : '🛡️ 2FA',
+            () => showTotpDialog(context, widget.authViewModel),
           ),
           _topAuthBtn(
             '🔑 Đổi MK',

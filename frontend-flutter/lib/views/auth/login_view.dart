@@ -26,6 +26,7 @@ class _LoginViewState extends State<LoginView>
 
   final _userCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
+  final _totpCtrl = TextEditingController();
   final _regUserCtrl = TextEditingController();
   final _regPassCtrl = TextEditingController();
   final _regNameCtrl = TextEditingController();
@@ -43,6 +44,7 @@ class _LoginViewState extends State<LoginView>
     _tabController.dispose();
     _userCtrl.dispose();
     _passCtrl.dispose();
+    _totpCtrl.dispose();
     _regUserCtrl.dispose();
     _regPassCtrl.dispose();
     _regNameCtrl.dispose();
@@ -55,6 +57,16 @@ class _LoginViewState extends State<LoginView>
     if (!(_loginFormKey.currentState?.validate() ?? false)) return;
     final ok = await widget.authViewModel.login(_userCtrl.text, _passCtrl.text);
     if (ok && mounted) widget.onSuccess();
+  }
+
+  Future<void> _submit2fa() async {
+    final code = _totpCtrl.text.trim();
+    if (code.length != 6) return;
+    final ok = await widget.authViewModel.verify2fa(code);
+    if (ok && mounted) {
+      _totpCtrl.clear();
+      widget.onSuccess();
+    }
   }
 
   Future<void> _submitRegister() async {
@@ -114,23 +126,82 @@ class _LoginViewState extends State<LoginView>
           ),
         ),
         const SizedBox(height: 12),
-        TabBar(
-          controller: _tabController,
-          labelColor: QnuColors.navy,
-          indicatorColor: QnuColors.navy,
-          tabs: const [
-            Tab(text: 'Đăng nhập'),
-            Tab(text: 'Đăng ký SV'),
-          ],
-        ),
-        const SizedBox(height: 12),
-        MessageBanner(error: vm.error),
-        SizedBox(
-          height: 360,
-          child: TabBarView(
+        if (vm.isWaiting2fa)
+          _build2faStep(vm)
+        else ...[
+          TabBar(
             controller: _tabController,
-            children: [_buildLoginForm(vm), _buildRegisterForm(vm)],
+            labelColor: QnuColors.navy,
+            indicatorColor: QnuColors.navy,
+            tabs: const [
+              Tab(text: 'Đăng nhập'),
+              Tab(text: 'Đăng ký SV'),
+            ],
           ),
+          const SizedBox(height: 12),
+          MessageBanner(error: vm.error),
+          SizedBox(
+            height: 360,
+            child: TabBarView(
+              controller: _tabController,
+              children: [_buildLoginForm(vm), _buildRegisterForm(vm)],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _build2faStep(AuthViewModel vm) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        MessageBanner(error: vm.error),
+        Text(
+          'Xác thực 2 lớp cho tài khoản "${vm.pendingMfaUsername ?? ''}"',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Mở ứng dụng Google / Microsoft Authenticator trên điện thoại và nhập mã 6 số.',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 12, color: QnuColors.textMuted),
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _totpCtrl,
+          keyboardType: TextInputType.number,
+          maxLength: 6,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 22,
+            letterSpacing: 6,
+            fontWeight: FontWeight.bold,
+          ),
+          decoration: const InputDecoration(
+            labelText: 'Mã 6 số (2FA)',
+            border: OutlineInputBorder(),
+            counterText: '',
+          ),
+          onSubmitted: (_) => _submit2fa(),
+        ),
+        const SizedBox(height: 14),
+        FilledButton(
+          onPressed: vm.isLoading ? null : _submit2fa,
+          style: FilledButton.styleFrom(
+            backgroundColor: QnuColors.navy,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+          ),
+          child: const Text('XÁC NHẬN MÃ 2FA'),
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: () {
+            _totpCtrl.clear();
+            vm.cancel2fa();
+          },
+          child: const Text('← Quay lại đăng nhập'),
         ),
       ],
     );
