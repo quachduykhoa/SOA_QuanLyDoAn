@@ -8,7 +8,7 @@
     <version>1.0.0-SNAPSHOT</version>
     <packaging>pom</packaging>
     <name>soa-root</name>
-    <description>SOA Final Project - 9 Microservices Monorepo Root</description>
+    <description>Hệ thống Quản lý Đề tài NCKH QNU - 12 Microservices SOA + Flutter MVVM</description>
 
     <modules>
         <module>backend</module>
