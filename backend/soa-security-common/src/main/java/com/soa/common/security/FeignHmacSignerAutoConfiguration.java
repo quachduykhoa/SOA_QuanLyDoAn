@@ -1,9 +1,11 @@
 package com.soa.common.security;
 
+import com.soa.common.exception.FeignGlobalExceptionHandler;
 import feign.RequestInterceptor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 
 import java.net.URI;
@@ -25,17 +27,19 @@ public class FeignHmacSignerAutoConfiguration {
         };
     }
 
+    @Bean
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+    public FeignGlobalExceptionHandler feignGlobalExceptionHandler() {
+        return new FeignGlobalExceptionHandler();
+    }
+
     private String extractPath(String rawUrl) {
         if (rawUrl == null || rawUrl.isBlank()) return "/";
-        try {
-            if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) {
-                String p = URI.create(rawUrl).getPath();
-                return p != null ? p : "/";
-            }
-            int q = rawUrl.indexOf('?');
-            return q >= 0 ? rawUrl.substring(0, q) : rawUrl;
-        } catch (Exception e) {
-            return rawUrl;
+        if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) {
+            String p = URI.create(rawUrl).getPath();
+            return p != null ? p : "/";
         }
+        int q = rawUrl.indexOf('?');
+        return q >= 0 ? rawUrl.substring(0, q) : rawUrl;
     }
 }

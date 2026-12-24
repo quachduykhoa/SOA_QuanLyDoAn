@@ -1,5 +1,6 @@
 package com.soa.common.security;
 
+import com.soa.common.exception.GlobalExceptionHandler;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -16,5 +17,10 @@ public class InternalSecurityAutoConfiguration {
             @Value("${app.security.internal-secret:QNU_NCKH_Internal_ZeroTrust_HMAC_2026}") String internalSecret,
             @Value("${app.security.enforce-zero-trust:true}") boolean enforceZeroTrust) {
         return new GatewayTrustFilter(internalSecret, enforceZeroTrust);
+    }
+
+    @Bean
+    public GlobalExceptionHandler globalExceptionHandler() {
+        return new GlobalExceptionHandler();
     }
 }
