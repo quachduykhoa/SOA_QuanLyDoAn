@@ -73,7 +73,7 @@ Nguyên tắc thiết kế SOA áp dụng trong dự án:
 | `storage-service` | `8088` | `storage_db` | Tải lên/tải xuống hồ sơ đề tài, kiểm tra định dạng file thật bằng Apache Tika, cung cấp 5 biểu mẫu chuẩn QNU. |
 | `task-service` | `8089` | `task_db` | Quản lý đầu việc theo bảng Kanban và tổng hợp tiến độ theo từng thành viên. |
 | `chat-service` | `8090` | `chat_db` | Phòng trao đổi nhóm theo đề tài, hỗ trợ WebSocket STOMP với vé kết nối dùng 1 lần trên Redis. |
-| `ai-service` | `8091` | `ai_db` | Tìm kiếm đề tài/tài liệu theo độ tương đồng vector (hỗ trợ Gemini Embedding hoặc vector cục bộ) và tóm tắt tin nhắn chưa đọc. |
+| `ai-service` | `8091` | `ai_db` | Tìm kiếm tương đồng văn bản đề tài/tài liệu (tính cosine trên vector cục bộ; tùy chọn dùng Gemini Embedding nếu có key) và tóm tắt tin nhắn chưa đọc theo nhóm. |
 
 ### 3.3. Hạ tầng
 
@@ -93,10 +93,10 @@ Các cơ chế bảo mật trong dự án sử dụng trực tiếp thư viện/
   - `auth-service` dùng **Nimbus JOSE+JWT** (`spring-security-oauth2-jose`) để ký Access Token bằng khóa riêng RSA-2048 (`RS256`) và công bố khóa công khai tại `GET /api/v1/auth/.well-known/jwks.json`.
   - `api-gateway` dùng **Spring Security WebFlux + OAuth2 Resource Server** tải khóa từ `SSO_JWKS_URI`, xác minh chữ ký JWT và kiểm tra phân quyền theo vai trò (`ROLE_*`) trước khi chuyển tiếp request. Khi cần nối SSO của trường (Microsoft Entra ID / Keycloak), chỉ cần đổi biến môi trường `SSO_JWKS_URI`.
 - **Quản lý phiên đăng nhập:**
-  - Refresh Token được xoay vòng (rotation) và lưu trong `HttpOnly Cookie` (`SameSite=Lax`).
+  - Refresh Token được xoay vòng (rotation) và lưu trong `HttpOnly Cookie` (`SameSite=Strict`).
   - **Single Active Session:** Mỗi phiên đăng nhập gắn `sid` trong JWT và lưu trên Redis (`qnu:session:active:<user>`). Đăng nhập ở nơi khác sẽ thu hồi ngay phiên cũ (`401`).
   - Khóa tạm khi nhập sai mật khẩu nhiều lần; tài khoản do `ADMIN` cấp mặc định bật cờ `mustChangePassword` buộc đổi mật khẩu ở lần đăng nhập đầu tiên.
-  - **Xác thực 2 lớp (2FA TOTP — RFC 6238):** Dùng thư viện `dev.samstevens.totp` tạo khóa bí mật và mã QR PNG thật để liên kết với Google / Microsoft Authenticator (`POST /api/v1/auth/2fa/setup`, `/enable`, `/disable`). Tài khoản đã bật 2FA sau khi nhập đúng mật khẩu sẽ nhận `mfaToken` ngắn hạn trên Redis (TTL 3 phút) và chưa được cấp JWT cho đến khi xác minh mã 6 số tại `POST /api/v1/auth/verify-2fa`.
+  - **Xác thực 2 lớp (2FA TOTP — RFC 6238):** Dùng thư viện `dev.samstevens.totp` tạo khóa bí mật và mã QR PNG để liên kết với Google / Microsoft Authenticator (`POST /api/v1/auth/2fa/setup`, `/enable`, `/disable`), hỗ trợ cho mọi tài khoản và khuyến nghị bật cho `ADMIN`, `QUAN_LY`. Tài khoản đã bật 2FA sau khi nhập đúng mật khẩu sẽ nhận `mfaToken` ngắn hạn trên Redis (TTL 3 phút) và chưa được cấp JWT cho đến khi xác minh mã 6 số tại `POST /api/v1/auth/verify-2fa`.
 - **Bảo mật liên dịch vụ (Gateway -> Microservice):**
   - `GatewayContextFilter` xóa mọi header `X-Auth-*` / `X-Gateway-*` do client tự gửi lên, gắn lại thông tin người dùng từ JWT đã xác thực và ký **HMAC-SHA256** kèm timestamp.
   - `GatewayTrustFilter` trong `soa-security-common` kiểm tra chữ ký HMAC ở đầu mỗi microservice để chặn truy cập trực tiếp bỏ qua Gateway.
@@ -114,7 +114,7 @@ Các cơ chế bảo mật trong dự án sử dụng trực tiếp thư viện/
 
 | Vai trò | Phạm vi quyền | Giới hạn |
 | :--- | :--- | :--- |
-| `ADMIN` | Quản trị tài khoản (cấp mới, reset mật khẩu tạm, khóa/mở, đổi vai trò), quản lý danh mục Khoa/Lớp/GV/SV, xem Audit Log, kích hoạt reindex AI. | Không đề xuất, không duyệt đề tài và không chấm điểm. |
+| `ADMIN` | Quản trị tài khoản (cấp mới, reset mật khẩu tạm, khóa/mở, đổi vai trò), quản lý danh mục Khoa/Lớp/GV/SV, xem Audit Log, đồng bộ lại chỉ mục tìm kiếm văn bản. | Không đề xuất, không duyệt đề tài và không chấm điểm. |
 | `QUAN_LY` | Phòng QLKH & HTQT quản lý toàn trường (12 Khoa): mở/đóng Đợt NCKH, thành lập Hội đồng, gán GV và đề tài vào Hội đồng, duyệt/nghiệm thu/gia hạn đề tài, xem thống kê và xuất CSV. | Không tự chấm điểm thay giảng viên hội đồng, không cấp/xóa tài khoản. |
 | `GIANG_VIEN` | Đề xuất và hướng dẫn đề tài (tối đa 2 đề tài SV/đợt), duyệt sinh viên vào nhóm, chấm điểm hội đồng được phân công, theo dõi Kanban/Chat/Tài liệu. | Không được chấm đề tài do chính mình hướng dẫn (COI). |
 | `SINH_VIEN` | Đề xuất đề tài hoặc đăng ký tham gia nhóm, nộp hồ sơ thuyết minh/báo cáo, cập nhật Kanban và trao đổi nhóm. | Không xem danh sách toàn bộ sinh viên, không duyệt đề tài, không chấm điểm. |
@@ -157,7 +157,7 @@ SOA_QuanLyDoAn/
 │   ├── web/                      # Cấu hình Flutter Web
 │   └── test/                     # Unit test ViewModel
 ├── docker-compose.yml            # Cấu hình 15 container (12 Java + MySQL + Redis + RabbitMQ)
-├── init.sql                      # Schema 11 DB và dữ liệu thật QNU
+├── init.sql                      # Schema 11 DB và dữ liệu khởi tạo
 ├── .env.example                  # Mẫu biến môi trường
 ├── pom.xml                       # Root Maven descriptor
 └── README.md
@@ -179,7 +179,7 @@ SOA_QuanLyDoAn/
 | `MYSQL_HOST_PORT` | `3307` | Cổng MySQL ánh xạ ra máy host. |
 | `INTERNAL_GATEWAY_SECRET` | `QNU_NCKH_Internal_ZeroTrust_HMAC_2026` | Khóa chung ký HMAC giữa Gateway và 11 service. |
 | `COOKIE_SECURE` | `false` | Đổi thành `true` khi chạy HTTPS. |
-| `GEMINI_API_KEY` | *(trống)* | Tùy chọn cho `ai-service`; để trống sẽ dùng tìm kiếm vector cục bộ. |
+| `GEMINI_API_KEY` | *(trống)* | Tùy chọn cho `ai-service`; để trống sẽ dùng thuật toán vector cục bộ. |
 | `SPRING_MAIL_*` | *(trống)* | Tùy chọn cấu hình SMTP gửi email OTP quên mật khẩu. |
 
 ### Các bước chạy hệ thống
