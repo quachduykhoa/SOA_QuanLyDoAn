@@ -2,7 +2,6 @@ package com.soa.auth.service;
 
 import com.soa.auth.client.UserClient;
 import com.soa.auth.client.UserClient.SinhVienSyncDTO;
-import com.soa.auth.dto.ApiResponse;
 import com.soa.auth.dto.AuthDTOs.*;
 import com.soa.auth.entity.RefreshToken;
 import com.soa.auth.entity.TaiKhoan;
@@ -10,11 +9,12 @@ import com.soa.auth.repository.RefreshTokenRepository;
 import com.soa.auth.repository.TaiKhoanRepository;
 import com.soa.auth.security.JwtService;
 import com.soa.auth.security.TotpService;
-import com.soa.auth.service.interfaces.IAuthService;
+import com.soa.common.dto.ApiResponse;
 import com.soa.common.security.HmacSigner;
 import feign.FeignException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,10 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Service
-public class AuthService implements IAuthService {
+public class AuthService {
 
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
     private static final int MAX_FAILED_LOGINS = 5;
@@ -44,49 +43,31 @@ public class AuthService implements IAuthService {
     private final TokenBlacklistService tokenBlacklistService;
     private final TotpService totpService;
     private final SecureRandom secureRandom = new SecureRandom();
-    private final Map<String, String> localMfaTokens = new ConcurrentHashMap<>();
 
-    public AuthService(TaiKhoanRepository taiKhoanRepository,
-                       RefreshTokenRepository refreshTokenRepository,
-                       PasswordEncoder passwordEncoder,
-                       JwtService jwtService,
-                       EmailService emailService,
-                       UserClient userClient) {
-        this(taiKhoanRepository, refreshTokenRepository, passwordEncoder, jwtService, emailService, userClient, null, new TotpService());
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired
     public AuthService(TaiKhoanRepository taiKhoanRepository,
                        RefreshTokenRepository refreshTokenRepository,
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService,
                        EmailService emailService,
                        UserClient userClient,
-                       @org.springframework.beans.factory.annotation.Autowired(required = false) TokenBlacklistService tokenBlacklistService,
-                       @org.springframework.beans.factory.annotation.Autowired(required = false) TotpService totpService) {
+                       @Autowired(required = false) TokenBlacklistService tokenBlacklistService,
+                       @Autowired(required = false) TotpService totpService) {
         this.taiKhoanRepository = taiKhoanRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.emailService = emailService;
         this.userClient = userClient;
-        this.tokenBlacklistService = tokenBlacklistService;
+        this.tokenBlacklistService = tokenBlacklistService != null ? tokenBlacklistService : new TokenBlacklistService(null);
         this.totpService = totpService != null ? totpService : new TotpService();
     }
 
-    private void revokeAccessTokens(String username) {
-        if (tokenBlacklistService != null) {
-            tokenBlacklistService.revokeUserTokens(username);
-        }
-    }
-
-    @Override
     @Transactional(noRollbackFor = {IllegalArgumentException.class, SecurityException.class})
     public AuthSession login(LoginRequest request) {
-        if (request == null || isBlank(request.getTenDangNhap()) || isBlank(request.getMatKhau())) {
+        if (request == null || isBlank(request.tenDangNhap()) || isBlank(request.matKhau())) {
             throw new IllegalArgumentException("Vui lòng nhập tên đăng nhập và mật khẩu");
         }
-        TaiKhoan tk = taiKhoanRepository.findByTenDangNhap(request.getTenDangNhap().trim())
+        TaiKhoan tk = taiKhoanRepository.findByTenDangNhap(request.tenDangNhap().trim())
                 .orElseThrow(() -> new IllegalArgumentException("Tên đăng nhập hoặc mật khẩu không chính xác"));
 
         if (!"HOAT_DONG".equalsIgnoreCase(tk.getTrangThai())) {
@@ -96,8 +77,15 @@ public class AuthService implements IAuthService {
             throw new SecurityException("Tài khoản tạm khóa do nhập sai mật khẩu quá 5 lần. Vui lòng thử lại sau 15 phút.");
         }
 
-        if (!passwordEncoder.matches(request.getMatKhau(), tk.getMatKhau())) {
-            recordFailedLogin(tk);
+        if (!passwordEncoder.matches(request.matKhau(), tk.getMatKhau())) {
+            int fails = tk.getFailedLoginAttempts() + 1;
+            if (fails >= MAX_FAILED_LOGINS) {
+                tk.setFailedLoginAttempts(0);
+                tk.setLockedUntil(LocalDateTime.now().plusMinutes(LOCKOUT_MINUTES));
+            } else {
+                tk.setFailedLoginAttempts(fails);
+            }
+            taiKhoanRepository.save(tk);
             throw new IllegalArgumentException("Tên đăng nhập hoặc mật khẩu không chính xác");
         }
 
@@ -108,7 +96,8 @@ public class AuthService implements IAuthService {
         }
 
         if (tk.isTotpEnabled()) {
-            String mfaToken = createMfaChallenge(tk.getTenDangNhap());
+            String mfaToken = randomUrlToken(24);
+            tokenBlacklistService.saveMfaChallenge(mfaToken, tk.getTenDangNhap());
             return new AuthSession(AuthResponse.require2fa(mfaToken, tk.getTenDangNhap()), null);
         }
 
@@ -116,61 +105,56 @@ public class AuthService implements IAuthService {
         return issueSession(tk, UUID.randomUUID().toString());
     }
 
-    @Override
     @Transactional
     public AuthSession verify2faLogin(Verify2faRequest request) {
-        if (request == null || isBlank(request.getMfaToken()) || isBlank(request.getCode())) {
+        if (request == null || isBlank(request.mfaToken()) || isBlank(request.code())) {
             throw new IllegalArgumentException("Vui lòng nhập mã 6 số từ ứng dụng Authenticator");
         }
-        String username = getMfaUsername(request.getMfaToken().trim());
+        String mfaToken = request.mfaToken().trim();
+        String username = tokenBlacklistService.getMfaUsername(mfaToken);
         if (username == null) {
             throw new IllegalArgumentException("Phiên xác thực 2FA đã hết hạn, vui lòng đăng nhập lại");
         }
         TaiKhoan tk = taiKhoanRepository.findByTenDangNhap(username)
                 .orElseThrow(() -> new IllegalArgumentException("Tài khoản không tồn tại"));
-        if (!tk.isTotpEnabled() || !totpService.verifyCode(tk.getTotpSecret(), request.getCode())) {
+        if (!tk.isTotpEnabled() || !totpService.verifyCode(tk.getTotpSecret(), request.code())) {
             throw new IllegalArgumentException("Mã xác thực 6 số không đúng hoặc đã hết hạn");
         }
-        deleteMfaChallenge(request.getMfaToken().trim());
+        tokenBlacklistService.deleteMfaChallenge(mfaToken);
         refreshTokenRepository.revokeAllByTenDangNhap(tk.getTenDangNhap());
         return issueSession(tk, UUID.randomUUID().toString());
     }
 
-    @Override
     @Transactional
     public TotpSetupResponse setup2fa(String authUser) {
         TaiKhoan tk = findUserOrThrow(authUser);
-        String secret = totpService.generateSecret();
-        tk.setTotpSecret(secret);
+        TotpSetupResponse setup = totpService.createSetup(tk.getTenDangNhap());
+        tk.setTotpSecret(setup.secret());
         tk.setTotpEnabled(false);
         taiKhoanRepository.save(tk);
-        String qrBase64 = totpService.buildQrBase64(tk.getTenDangNhap(), secret);
-        String otpAuthUri = totpService.buildQrData(tk.getTenDangNhap(), secret).getUri();
-        return new TotpSetupResponse(secret, qrBase64, otpAuthUri);
+        return setup;
     }
 
-    @Override
     @Transactional
     public void enable2fa(String authUser, TotpCodeRequest request) {
         TaiKhoan tk = findUserOrThrow(authUser);
         if (isBlank(tk.getTotpSecret())) {
             throw new IllegalStateException("Vui lòng tạo mã QR trước khi bật bảo mật 2 lớp");
         }
-        if (request == null || !totpService.verifyCode(tk.getTotpSecret(), request.getCode())) {
+        if (request == null || !totpService.verifyCode(tk.getTotpSecret(), request.code())) {
             throw new IllegalArgumentException("Mã 6 số không đúng. Vui lòng kiểm tra lại ứng dụng Authenticator");
         }
         tk.setTotpEnabled(true);
         taiKhoanRepository.save(tk);
     }
 
-    @Override
     @Transactional
     public void disable2fa(String authUser, Disable2faRequest request) {
         TaiKhoan tk = findUserOrThrow(authUser);
-        if (request == null || !passwordEncoder.matches(request.getMatKhau(), tk.getMatKhau())) {
+        if (request == null || !passwordEncoder.matches(request.matKhau(), tk.getMatKhau())) {
             throw new IllegalArgumentException("Mật khẩu hiện tại không đúng");
         }
-        if (!tk.isTotpEnabled() || !totpService.verifyCode(tk.getTotpSecret(), request.getCode())) {
+        if (!tk.isTotpEnabled() || !totpService.verifyCode(tk.getTotpSecret(), request.code())) {
             throw new IllegalArgumentException("Mã 6 số không đúng");
         }
         tk.setTotpEnabled(false);
@@ -178,73 +162,33 @@ public class AuthService implements IAuthService {
         taiKhoanRepository.save(tk);
     }
 
-    private TaiKhoan findUserOrThrow(String authUser) {
-        if (isBlank(authUser)) {
-            throw new SecurityException("Thiếu thông tin người dùng đăng nhập");
-        }
-        return taiKhoanRepository.findByTenDangNhap(authUser.trim())
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy tài khoản"));
-    }
-
-    private String createMfaChallenge(String username) {
-        byte[] rand = new byte[24];
-        secureRandom.nextBytes(rand);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(rand);
-        if (tokenBlacklistService != null) {
-            tokenBlacklistService.saveMfaChallenge(token, username);
-        } else {
-            localMfaTokens.put(token, username);
-        }
-        return token;
-    }
-
-    private String getMfaUsername(String token) {
-        return tokenBlacklistService != null
-                ? tokenBlacklistService.getMfaUsername(token)
-                : localMfaTokens.get(token);
-    }
-
-    private void deleteMfaChallenge(String token) {
-        if (tokenBlacklistService != null) {
-            tokenBlacklistService.deleteMfaChallenge(token);
-        } else {
-            localMfaTokens.remove(token);
-        }
-    }
-
-    private void recordFailedLogin(TaiKhoan tk) {
-        int fails = tk.getFailedLoginAttempts() + 1;
-        tk.setFailedLoginAttempts(fails);
-        if (fails >= MAX_FAILED_LOGINS) {
-            tk.setLockedUntil(LocalDateTime.now().plusMinutes(LOCKOUT_MINUTES));
-            tk.setFailedLoginAttempts(0);
-        }
-        taiKhoanRepository.save(tk);
-    }
-
-    @Override
     @Transactional
     public AuthSession register(RegisterRequest request) {
-        validateRegisterRequest(request);
-        validatePasswordStrength(request.getMatKhau());
+        if (request == null || isBlank(request.tenDangNhap()) || isBlank(request.matKhau())
+                || isBlank(request.hoTen()) || isBlank(request.email()) || isBlank(request.maSinhVien())) {
+            throw new IllegalArgumentException("Vui lòng nhập đầy đủ tên đăng nhập, mật khẩu, họ tên, email và mã sinh viên");
+        }
+        if (!request.email().contains("@")) {
+            throw new IllegalArgumentException("Địa chỉ email không hợp lệ");
+        }
+        validatePasswordStrength(request.matKhau());
 
-        String username = request.getTenDangNhap().trim();
-        String maSv = request.getMaSinhVien().trim().toUpperCase(Locale.ROOT);
-        String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
-        String hoTen = request.getHoTen().trim();
+        String username = request.tenDangNhap().trim();
+        String maSv = request.maSinhVien().trim().toUpperCase(Locale.ROOT);
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
+        String hoTen = request.hoTen().trim();
 
         checkUniqueAccount(username, email, maSv, "Mã sinh viên này đã có tài khoản trong hệ thống");
-
         ensureStudentProfileSafe(maSv, hoTen, email);
 
         TaiKhoan tk = new TaiKhoan();
         tk.setTenDangNhap(username);
-        tk.setMatKhau(passwordEncoder.encode(request.getMatKhau()));
+        tk.setMatKhau(passwordEncoder.encode(request.matKhau()));
         tk.setHoTen(hoTen);
         tk.setEmail(email);
         tk.setVaiTro("SINH_VIEN");
         tk.setMaDinhDanh(maSv);
-        tk.setMaKhoa(isBlank(request.getMaKhoa()) ? null : request.getMaKhoa().trim().toUpperCase(Locale.ROOT));
+        tk.setMaKhoa(isBlank(request.maKhoa()) ? null : request.maKhoa().trim().toUpperCase(Locale.ROOT));
         tk.setTrangThai("HOAT_DONG");
         taiKhoanRepository.save(tk);
 
@@ -252,22 +196,19 @@ public class AuthService implements IAuthService {
         return issueSession(tk, UUID.randomUUID().toString());
     }
 
-    @Override
     @Transactional(noRollbackFor = SecurityException.class)
     public AuthSession refresh(String rawRefreshToken) {
         if (isBlank(rawRefreshToken)) {
             throw new SecurityException("Phiên đăng nhập không hợp lệ hoặc đã hết hạn");
         }
-        String hash = HmacSigner.sha256Hex(rawRefreshToken.trim());
-        RefreshToken stored = refreshTokenRepository.findByTokenHash(hash)
+        RefreshToken stored = refreshTokenRepository.findByTokenHash(HmacSigner.sha256Hex(rawRefreshToken.trim()))
                 .orElseThrow(() -> new SecurityException("Phiên đăng nhập không hợp lệ"));
 
         if (stored.isRevoked()) {
             log.warn("Phát hiện Refresh Token reuse cho tài khoản '{}' (family={}) — thu hồi toàn bộ phiên!",
                     stored.getTenDangNhap(), stored.getFamilyId());
             refreshTokenRepository.revokeAllByFamilyId(stored.getFamilyId());
-            refreshTokenRepository.revokeAllByTenDangNhap(stored.getTenDangNhap());
-            revokeAccessTokens(stored.getTenDangNhap());
+            revokeAllSessions(stored.getTenDangNhap());
             throw new SecurityException("Phát hiện bất thường phiên đăng nhập. Tất cả phiên đã được đăng xuất để bảo vệ tài khoản.");
         }
         if (LocalDateTime.now().isAfter(stored.getExpiresAt())) {
@@ -279,7 +220,7 @@ public class AuthService implements IAuthService {
         TaiKhoan tk = taiKhoanRepository.findByTenDangNhap(stored.getTenDangNhap())
                 .orElseThrow(() -> new SecurityException("Tài khoản không tồn tại"));
         if (!"HOAT_DONG".equalsIgnoreCase(tk.getTrangThai())) {
-            refreshTokenRepository.revokeAllByTenDangNhap(tk.getTenDangNhap());
+            revokeAllSessions(tk.getTenDangNhap());
             throw new SecurityException("Tài khoản đã bị khóa");
         }
 
@@ -288,58 +229,52 @@ public class AuthService implements IAuthService {
         return issueSession(tk, stored.getFamilyId());
     }
 
-    @Override
     @Transactional
     public void logout(String rawRefreshToken, String authUser) {
         if (!isBlank(rawRefreshToken)) {
-            String hash = HmacSigner.sha256Hex(rawRefreshToken.trim());
-            refreshTokenRepository.findByTokenHash(hash).ifPresent(rt -> {
+            refreshTokenRepository.findByTokenHash(HmacSigner.sha256Hex(rawRefreshToken.trim())).ifPresent(rt -> {
                 refreshTokenRepository.revokeAllByFamilyId(rt.getFamilyId());
-                revokeAccessTokens(rt.getTenDangNhap());
+                tokenBlacklistService.revokeUserTokens(rt.getTenDangNhap());
             });
         }
         if (!isBlank(authUser)) {
-            refreshTokenRepository.revokeAllByTenDangNhap(authUser.trim());
-            revokeAccessTokens(authUser.trim());
+            revokeAllSessions(authUser.trim());
         }
     }
 
-    @Override
     @Transactional
     public void doiMatKhau(String authUser, DoiMatKhauRequest request) {
         if (isBlank(authUser)) {
             throw new SecurityException("Bạn cần đăng nhập để đổi mật khẩu");
         }
-        if (request == null || isBlank(request.getMatKhauCu()) || isBlank(request.getMatKhauMoi())) {
+        if (request == null || isBlank(request.matKhauCu()) || isBlank(request.matKhauMoi())) {
             throw new IllegalArgumentException("Vui lòng nhập đầy đủ mật khẩu cũ và mật khẩu mới");
         }
-        validatePasswordStrength(request.getMatKhauMoi());
+        validatePasswordStrength(request.matKhauMoi());
 
         TaiKhoan tk = taiKhoanRepository.findByTenDangNhap(authUser.trim())
                 .orElseThrow(() -> new IllegalArgumentException("Tài khoản không tồn tại"));
-        if (!passwordEncoder.matches(request.getMatKhauCu(), tk.getMatKhau())) {
+        if (!passwordEncoder.matches(request.matKhauCu(), tk.getMatKhau())) {
             throw new IllegalArgumentException("Mật khẩu cũ không chính xác");
         }
-        if (request.getMatKhauCu().equals(request.getMatKhauMoi())) {
+        if (request.matKhauCu().equals(request.matKhauMoi())) {
             throw new IllegalArgumentException("Mật khẩu mới phải khác mật khẩu hiện tại");
         }
 
-        tk.setMatKhau(passwordEncoder.encode(request.getMatKhauMoi()));
+        tk.setMatKhau(passwordEncoder.encode(request.matKhauMoi()));
         tk.setMustChangePassword(false);
         taiKhoanRepository.save(tk);
-        refreshTokenRepository.revokeAllByTenDangNhap(tk.getTenDangNhap());
-        revokeAccessTokens(tk.getTenDangNhap());
+        revokeAllSessions(tk.getTenDangNhap());
     }
 
-    @Override
     @Transactional
     public QuenMatKhauResponse quenMatKhau(QuenMatKhauRequest request) {
-        String identifier = request != null && !isBlank(request.getEmail())
-                ? request.getEmail().trim()
-                : (request != null && !isBlank(request.getTenDangNhap()) ? request.getTenDangNhap().trim() : null);
-        if (identifier == null) {
+        String raw = request != null && !isBlank(request.email()) ? request.email()
+                : (request != null ? request.tenDangNhap() : null);
+        if (isBlank(raw)) {
             throw new IllegalArgumentException("Vui lòng cung cấp địa chỉ email hoặc tên đăng nhập");
         }
+        String identifier = raw.trim();
 
         String genericMsg = "Nếu tài khoản tồn tại và có email hợp lệ, mã OTP hiệu lực 5 phút đã được gửi tới email đăng ký.";
         Optional<TaiKhoan> tkOpt = taiKhoanRepository.findByEmail(identifier)
@@ -360,30 +295,22 @@ public class AuthService implements IAuthService {
         return new QuenMatKhauResponse(maskEmail(email), genericMsg);
     }
 
-    @Override
     @Transactional(noRollbackFor = {IllegalArgumentException.class, SecurityException.class})
     public void datLaiMatKhau(XacNhanDatLaiMatKhauRequest request) {
-        if (request == null || isBlank(request.getEmail()) || isBlank(request.getOtp()) || isBlank(request.getMatKhauMoi())) {
+        if (request == null || isBlank(request.email()) || isBlank(request.otp()) || isBlank(request.matKhauMoi())) {
             throw new IllegalArgumentException("Vui lòng nhập đầy đủ email/tên đăng nhập, mã OTP và mật khẩu mới");
         }
-        validatePasswordStrength(request.getMatKhauMoi());
+        validatePasswordStrength(request.matKhauMoi());
 
-        String identifier = request.getEmail().trim();
+        String identifier = request.email().trim();
         TaiKhoan tk = taiKhoanRepository.findByEmail(identifier)
                 .or(() -> taiKhoanRepository.findByTenDangNhap(identifier))
                 .orElseThrow(() -> new IllegalArgumentException("Mã OTP không hợp lệ hoặc đã hết hạn"));
 
-        checkResetOtp(tk, request.getOtp().trim());
-        saveNewPasswordAndRevoke(tk, request.getMatKhauMoi());
-    }
-
-    private void checkResetOtp(TaiKhoan tk, String rawOtp) {
-        if (tk.getResetOtp() == null || tk.getResetOtpExpiry() == null
-                || LocalDateTime.now().isAfter(tk.getResetOtpExpiry())) {
+        if (tk.getResetOtp() == null || tk.getResetOtpExpiry() == null || LocalDateTime.now().isAfter(tk.getResetOtpExpiry())) {
             throw new IllegalArgumentException("Mã OTP đã hết hạn hoặc chưa được yêu cầu");
         }
-        String submittedHash = HmacSigner.sha256Hex(rawOtp);
-        if (!HmacSigner.constantTimeEquals(tk.getResetOtp(), submittedHash)) {
+        if (!HmacSigner.constantTimeEquals(tk.getResetOtp(), HmacSigner.sha256Hex(request.otp().trim()))) {
             int attempts = tk.getResetOtpAttempts() + 1;
             tk.setResetOtpAttempts(attempts);
             if (attempts >= MAX_OTP_ATTEMPTS) {
@@ -393,10 +320,8 @@ public class AuthService implements IAuthService {
             taiKhoanRepository.save(tk);
             throw new IllegalArgumentException("Mã OTP không chính xác");
         }
-    }
 
-    private void saveNewPasswordAndRevoke(TaiKhoan tk, String newPassword) {
-        tk.setMatKhau(passwordEncoder.encode(newPassword));
+        tk.setMatKhau(passwordEncoder.encode(request.matKhauMoi()));
         tk.setMustChangePassword(false);
         tk.setResetOtp(null);
         tk.setResetOtpExpiry(null);
@@ -404,64 +329,48 @@ public class AuthService implements IAuthService {
         tk.setFailedLoginAttempts(0);
         tk.setLockedUntil(null);
         taiKhoanRepository.save(tk);
-        refreshTokenRepository.revokeAllByTenDangNhap(tk.getTenDangNhap());
-        revokeAccessTokens(tk.getTenDangNhap());
+        revokeAllSessions(tk.getTenDangNhap());
     }
 
-    @Override
     public List<AccountDTO> getAllAccounts(String authRole) {
         requireAdmin(authRole);
-        return taiKhoanRepository.findAll().stream().map(this::toAccountDto).toList();
+        return taiKhoanRepository.findAll().stream().map(AccountDTO::from).toList();
     }
 
-    @Override
     @Transactional
     public ProvisionAccountResponse provisionAccount(ProvisionAccountRequest req, String authRole) {
         requireAdmin(authRole);
-        if (req == null || isBlank(req.getTenDangNhap()) || isBlank(req.getHoTen()) || isBlank(req.getVaiTro())) {
+        if (req == null || isBlank(req.tenDangNhap()) || isBlank(req.hoTen()) || isBlank(req.vaiTro())) {
             throw new IllegalArgumentException("Vui lòng nhập đầy đủ tên đăng nhập, họ tên và vai trò");
         }
-        String username = req.getTenDangNhap().trim();
-        String role = req.getVaiTro().trim().toUpperCase(Locale.ROOT);
+        String username = req.tenDangNhap().trim();
+        String role = req.vaiTro().trim().toUpperCase(Locale.ROOT);
         if (!VALID_ROLES.contains(role)) {
             throw new IllegalArgumentException("Vai trò không hợp lệ. Chỉ chấp nhận: " + VALID_ROLES);
         }
-        String email = isBlank(req.getEmail()) ? null : req.getEmail().trim().toLowerCase(Locale.ROOT);
-        String maDinhDanh = isBlank(req.getMaDinhDanh()) ? null : req.getMaDinhDanh().trim().toUpperCase(Locale.ROOT);
+        String email = isBlank(req.email()) ? null : req.email().trim().toLowerCase(Locale.ROOT);
+        String maDinhDanh = isBlank(req.maDinhDanh()) ? null : req.maDinhDanh().trim().toUpperCase(Locale.ROOT);
         checkUniqueAccount(username, email, maDinhDanh, "Mã định danh đã được gắn với tài khoản khác");
 
         String tempPassword = generateTemporaryPassword();
         TaiKhoan tk = new TaiKhoan();
         tk.setTenDangNhap(username);
         tk.setMatKhau(passwordEncoder.encode(tempPassword));
-        tk.setHoTen(req.getHoTen().trim());
+        tk.setHoTen(req.hoTen().trim());
         tk.setEmail(email);
         tk.setVaiTro(role);
         tk.setMaDinhDanh(maDinhDanh);
-        tk.setMaKhoa(isBlank(req.getMaKhoa()) ? null : req.getMaKhoa().trim().toUpperCase(Locale.ROOT));
+        tk.setMaKhoa(isBlank(req.maKhoa()) ? null : req.maKhoa().trim().toUpperCase(Locale.ROOT));
         tk.setTrangThai("HOAT_DONG");
         tk.setMustChangePassword(true);
         TaiKhoan saved = taiKhoanRepository.save(tk);
 
         return new ProvisionAccountResponse(
-                toAccountDto(saved),
+                AccountDTO.from(saved),
                 tempPassword,
                 "Mật khẩu tạm ngẫu nhiên chỉ hiển thị 1 lần. Người dùng bắt buộc đổi mật khẩu ngay khi đăng nhập lần đầu.");
     }
 
-    private void checkUniqueAccount(String username, String email, String maDinhDanh, String dupIdMessage) {
-        if (taiKhoanRepository.existsByTenDangNhap(username)) {
-            throw new IllegalArgumentException("Tên đăng nhập đã tồn tại trong hệ thống");
-        }
-        if (email != null && taiKhoanRepository.existsByEmail(email)) {
-            throw new IllegalArgumentException("Email đã được sử dụng bởi tài khoản khác");
-        }
-        if (maDinhDanh != null && taiKhoanRepository.existsByMaDinhDanh(maDinhDanh)) {
-            throw new IllegalArgumentException(dupIdMessage);
-        }
-    }
-
-    @Override
     @Transactional
     public ProvisionAccountResponse resetTemporaryPassword(Long id, String authRole) {
         requireAdmin(authRole);
@@ -473,16 +382,14 @@ public class AuthService implements IAuthService {
         tk.setFailedLoginAttempts(0);
         tk.setLockedUntil(null);
         TaiKhoan saved = taiKhoanRepository.save(tk);
-        refreshTokenRepository.revokeAllByTenDangNhap(saved.getTenDangNhap());
-        revokeAccessTokens(saved.getTenDangNhap());
+        revokeAllSessions(saved.getTenDangNhap());
 
         return new ProvisionAccountResponse(
-                toAccountDto(saved),
+                AccountDTO.from(saved),
                 tempPassword,
                 "Đã thu hồi mọi phiên cũ. Người dùng bắt buộc đổi mật khẩu ở lần đăng nhập kế tiếp.");
     }
 
-    @Override
     @Transactional
     public AccountDTO updateAccountStatus(Long id, String trangThai, String authRole, String authUser) {
         requireAdmin(authRole);
@@ -500,13 +407,11 @@ public class AuthService implements IAuthService {
             tk.setFailedLoginAttempts(0);
             tk.setLockedUntil(null);
         } else {
-            refreshTokenRepository.revokeAllByTenDangNhap(tk.getTenDangNhap());
-            revokeAccessTokens(tk.getTenDangNhap());
+            revokeAllSessions(tk.getTenDangNhap());
         }
-        return toAccountDto(taiKhoanRepository.save(tk));
+        return AccountDTO.from(taiKhoanRepository.save(tk));
     }
 
-    @Override
     @Transactional
     public AccountDTO updateAccountRole(Long id, String vaiTro, String maKhoa, String authRole, String authUser) {
         requireAdmin(authRole);
@@ -521,25 +426,16 @@ public class AuthService implements IAuthService {
         }
         tk.setVaiTro(normalizedRole);
         tk.setMaKhoa(isBlank(maKhoa) ? null : maKhoa.trim().toUpperCase(Locale.ROOT));
-        refreshTokenRepository.revokeAllByTenDangNhap(tk.getTenDangNhap());
-        revokeAccessTokens(tk.getTenDangNhap());
-        return toAccountDto(taiKhoanRepository.save(tk));
+        revokeAllSessions(tk.getTenDangNhap());
+        return AccountDTO.from(taiKhoanRepository.save(tk));
     }
 
     private AuthSession issueSession(TaiKhoan tk, String familyId) {
-        String accessToken = tokenBlacklistService != null
-                ? jwtService.generateToken(tk.getTenDangNhap(), tk.getVaiTro(), tk.getHoTen(),
-                        tk.getMaDinhDanh(), tk.getMaKhoa(), tk.isMustChangePassword(), familyId)
-                : jwtService.generateToken(tk.getTenDangNhap(), tk.getVaiTro(), tk.getHoTen(),
-                        tk.getMaDinhDanh(), tk.getMaKhoa(), tk.isMustChangePassword());
-        if (tokenBlacklistService != null) {
-            tokenBlacklistService.setActiveSession(tk.getTenDangNhap(), familyId);
-        }
+        String accessToken = jwtService.generateToken(tk.getTenDangNhap(), tk.getVaiTro(), tk.getHoTen(),
+                tk.getMaDinhDanh(), tk.getMaKhoa(), tk.isMustChangePassword(), familyId);
+        tokenBlacklistService.setActiveSession(tk.getTenDangNhap(), familyId);
 
-        byte[] rand = new byte[32];
-        secureRandom.nextBytes(rand);
-        String rawRefresh = Base64.getUrlEncoder().withoutPadding().encodeToString(rand);
-
+        String rawRefresh = randomUrlToken(32);
         RefreshToken rt = new RefreshToken();
         rt.setTokenHash(HmacSigner.sha256Hex(rawRefresh));
         rt.setFamilyId(familyId);
@@ -548,21 +444,39 @@ public class AuthService implements IAuthService {
         rt.setRevoked(false);
         refreshTokenRepository.save(rt);
 
-        AuthResponse resp = new AuthResponse(
-                accessToken, "Bearer", tk.getTenDangNhap(), tk.getHoTen(),
-                tk.getVaiTro(), tk.getMaDinhDanh(), tk.getMaKhoa(),
-                jwtService.getExpirationSeconds(), tk.isMustChangePassword());
-        resp.setTotpEnabled(tk.isTotpEnabled());
-        return new AuthSession(resp, rawRefresh);
+        return new AuthSession(AuthResponse.authenticated(accessToken, tk, jwtService.getExpirationSeconds()), rawRefresh);
+    }
+
+    private void revokeAllSessions(String username) {
+        refreshTokenRepository.revokeAllByTenDangNhap(username);
+        tokenBlacklistService.revokeUserTokens(username);
+    }
+
+    private TaiKhoan findUserOrThrow(String authUser) {
+        if (isBlank(authUser)) {
+            throw new SecurityException("Thiếu thông tin người dùng đăng nhập");
+        }
+        return taiKhoanRepository.findByTenDangNhap(authUser.trim())
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy tài khoản"));
+    }
+
+    private void checkUniqueAccount(String username, String email, String maDinhDanh, String dupIdMessage) {
+        if (taiKhoanRepository.existsByTenDangNhap(username)) {
+            throw new IllegalArgumentException("Tên đăng nhập đã tồn tại trong hệ thống");
+        }
+        if (email != null && taiKhoanRepository.existsByEmail(email)) {
+            throw new IllegalArgumentException("Email đã được sử dụng bởi tài khoản khác");
+        }
+        if (maDinhDanh != null && taiKhoanRepository.existsByMaDinhDanh(maDinhDanh)) {
+            throw new IllegalArgumentException(dupIdMessage);
+        }
     }
 
     private void ensureStudentProfileSafe(String maSv, String hoTen, String email) {
         try {
             ApiResponse<SinhVienSyncDTO> existingRes = userClient.getSinhVienByMa(maSv);
-            SinhVienSyncDTO existing = existingRes != null ? existingRes.getData() : null;
-
-            if (existing != null && !isBlank(existing.getEmail())
-                    && !existing.getEmail().trim().equalsIgnoreCase(email)) {
+            SinhVienSyncDTO existing = existingRes != null ? existingRes.data() : null;
+            if (existing != null && !isBlank(existing.email()) && !existing.email().trim().equalsIgnoreCase(email)) {
                 throw new SecurityException("Mã sinh viên " + maSv + " đã có hồ sơ trong trường với email khác. Không thể chiếm quyền đăng ký.");
             }
         } catch (FeignException.NotFound e) {
@@ -574,20 +488,8 @@ public class AuthService implements IAuthService {
         }
     }
 
-    private void validateRegisterRequest(RegisterRequest req) {
-        if (req == null || isBlank(req.getTenDangNhap()) || isBlank(req.getMatKhau())
-                || isBlank(req.getHoTen()) || isBlank(req.getEmail()) || isBlank(req.getMaSinhVien())) {
-            throw new IllegalArgumentException("Vui lòng nhập đầy đủ tên đăng nhập, mật khẩu, họ tên, email và mã sinh viên");
-        }
-        if (!req.getEmail().contains("@")) {
-            throw new IllegalArgumentException("Địa chỉ email không hợp lệ");
-        }
-    }
-
     private void validatePasswordStrength(String password) {
-        if (password == null || password.length() < 8
-                || !password.matches(".*[A-Za-z].*")
-                || !password.matches(".*\\d.*")) {
+        if (password == null || password.length() < 8 || !password.matches(".*[A-Za-z].*") || !password.matches(".*\\d.*")) {
             throw new IllegalArgumentException("Mật khẩu phải dài tối thiểu 8 ký tự, gồm cả chữ cái và chữ số");
         }
     }
@@ -599,34 +501,30 @@ public class AuthService implements IAuthService {
     }
 
     private String generateTemporaryPassword() {
-        String upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-        String lower = "abcdefghijkmnpqrstuvwxyz";
-        String digits = "23456789";
-        String all = upper + lower + digits;
-        List<Character> chars = new ArrayList<>();
-        chars.add(upper.charAt(secureRandom.nextInt(upper.length())));
-        chars.add(lower.charAt(secureRandom.nextInt(lower.length())));
-        chars.add(digits.charAt(secureRandom.nextInt(digits.length())));
-        for (int i = 0; i < 9; i++) {
-            chars.add(all.charAt(secureRandom.nextInt(all.length())));
+        String[] pools = {"ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnpqrstuvwxyz", "23456789"};
+        String all = pools[0] + pools[1] + pools[2];
+        char[] chars = new char[12];
+        for (int i = 0; i < 3; i++) chars[i] = pools[i].charAt(secureRandom.nextInt(pools[i].length()));
+        for (int i = 3; i < 12; i++) chars[i] = all.charAt(secureRandom.nextInt(all.length()));
+        for (int i = chars.length - 1; i > 0; i--) {
+            int j = secureRandom.nextInt(i + 1);
+            char tmp = chars[i];
+            chars[i] = chars[j];
+            chars[j] = tmp;
         }
-        Collections.shuffle(chars, secureRandom);
-        StringBuilder sb = new StringBuilder(chars.size());
-        for (char c : chars) sb.append(c);
-        return sb.toString();
+        return new String(chars);
     }
 
-    private AccountDTO toAccountDto(TaiKhoan tk) {
-        return new AccountDTO(tk.getId(), tk.getTenDangNhap(), tk.getHoTen(), tk.getEmail(),
-                tk.getVaiTro(), tk.getMaDinhDanh(), tk.getMaKhoa(), tk.getTrangThai(),
-                tk.isMustChangePassword(), tk.getLockedUntil(), tk.getCreatedAt());
+    private String randomUrlToken(int bytes) {
+        byte[] rand = new byte[bytes];
+        secureRandom.nextBytes(rand);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(rand);
     }
 
     private String maskEmail(String email) {
         if (email == null || !email.contains("@")) return "***";
         int at = email.indexOf('@');
-        String prefix = at <= 2 ? email.substring(0, 1) : email.substring(0, 2);
-        return prefix + "***" + email.substring(at);
+        return email.substring(0, at <= 2 ? 1 : 2) + "***" + email.substring(at);
     }
 
     private boolean isBlank(String s) {

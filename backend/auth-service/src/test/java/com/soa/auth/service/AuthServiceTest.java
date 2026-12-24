@@ -2,21 +2,19 @@ package com.soa.auth.service;
 
 import com.soa.auth.client.UserClient;
 import com.soa.auth.client.UserClient.SinhVienSyncDTO;
-import com.soa.auth.dto.ApiResponse;
 import com.soa.auth.dto.AuthDTOs.*;
 import com.soa.auth.entity.RefreshToken;
 import com.soa.auth.entity.TaiKhoan;
 import com.soa.auth.repository.RefreshTokenRepository;
 import com.soa.auth.repository.TaiKhoanRepository;
 import com.soa.auth.security.JwtService;
-import com.soa.auth.security.TotpService;
+import com.soa.common.dto.ApiResponse;
+import com.soa.common.security.HmacSigner;
 import dev.samstevens.totp.code.DefaultCodeGenerator;
 import dev.samstevens.totp.time.SystemTimeProvider;
-import com.soa.common.security.HmacSigner;
 import feign.FeignException;
 import feign.Request;
 import feign.RequestTemplate;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -24,6 +22,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -62,13 +61,14 @@ class AuthServiceTest {
 
         when(taiKhoanRepository.findByTenDangNhap("ql_cntt")).thenReturn(Optional.of(tk));
         when(passwordEncoder.matches("QnuPass123", "encoded")).thenReturn(true);
-        when(jwtService.generateToken("ql_cntt", "QUAN_LY", "Quan Ly Khoa CNTT", "QL_CNTT", "CNTT", false)).thenReturn("rs256-jwt");
+        when(jwtService.generateToken(eq("ql_cntt"), eq("QUAN_LY"), eq("Quan Ly Khoa CNTT"), eq("QL_CNTT"), eq("CNTT"), eq(false), anyString())).thenReturn("rs256-jwt");
         when(jwtService.getExpirationSeconds()).thenReturn(900L);
 
         AuthSession session = authService.login(new LoginRequest("ql_cntt", "QnuPass123"));
-        assertEquals("rs256-jwt", session.response().getToken());
-        assertEquals("CNTT", session.response().getMaKhoa());
-        assertEquals(900L, session.response().getExpiresIn());
+        assertEquals("rs256-jwt", session.response().token());
+        assertEquals("rs256-jwt", session.response().getAccessToken());
+        assertEquals("CNTT", session.response().maKhoa());
+        assertEquals(900L, session.response().expiresIn());
         assertNotNull(session.refreshToken());
         verify(refreshTokenRepository).save(any(RefreshToken.class));
     }
@@ -107,13 +107,7 @@ class AuthServiceTest {
 
     @Test
     void registerBlocksHijackingExistingStudentWithDifferentEmail() {
-        RegisterRequest req = new RegisterRequest();
-        req.setTenDangNhap("hacker");
-        req.setMatKhau("StrongPass1");
-        req.setHoTen("Fake Name");
-        req.setEmail("fake@gmail.com");
-        req.setMaSinhVien("SV003");
-
+        RegisterRequest req = new RegisterRequest("hacker", "StrongPass1", "Fake Name", "fake@gmail.com", "SV003", null);
         SinhVienSyncDTO official = new SinhVienSyncDTO("SV003", "Real Student", "real@st.qnu.edu.vn", "DANG_HOC");
         when(userClient.getSinhVienByMa("SV003")).thenReturn(ApiResponse.ok(official));
 
@@ -123,24 +117,19 @@ class AuthServiceTest {
 
     @Test
     void registerAutoCreatesStudentProfileWhenMissing() {
-        RegisterRequest req = new RegisterRequest();
-        req.setTenDangNhap("sv_moi");
-        req.setMatKhau("StrongPass1");
-        req.setHoTen("Sinh Vien Moi");
-        req.setEmail("sv_moi@st.qnu.edu.vn");
-        req.setMaSinhVien("SV999");
+        RegisterRequest req = new RegisterRequest("sv_moi", "StrongPass1", "Sinh Vien Moi", "sv_moi@st.qnu.edu.vn", "SV999", null);
 
         Request dummyReq = Request.create(Request.HttpMethod.GET, "/api/v1/sinhvien/SV999",
                 Collections.emptyMap(), null, StandardCharsets.UTF_8, new RequestTemplate());
         when(userClient.getSinhVienByMa("SV999")).thenThrow(new FeignException.NotFound("Not found", dummyReq, null, null));
         when(userClient.createSinhVien(any(SinhVienSyncDTO.class))).thenReturn(ApiResponse.ok(new SinhVienSyncDTO("SV999", "Sinh Vien Moi", "sv_moi@st.qnu.edu.vn", "DANG_HOC")));
         when(passwordEncoder.encode("StrongPass1")).thenReturn("encoded");
-        when(jwtService.generateToken(eq("sv_moi"), eq("SINH_VIEN"), eq("Sinh Vien Moi"), eq("SV999"), isNull(), eq(false))).thenReturn("jwt-new");
+        when(jwtService.generateToken(eq("sv_moi"), eq("SINH_VIEN"), eq("Sinh Vien Moi"), eq("SV999"), isNull(), eq(false), anyString())).thenReturn("jwt-new");
 
         AuthSession session = authService.register(req);
 
-        assertEquals("jwt-new", session.response().getToken());
-        verify(userClient).createSinhVien(argThat(dto -> "SV999".equals(dto.getMaSv())));
+        assertEquals("jwt-new", session.response().token());
+        verify(userClient).createSinhVien(argThat(dto -> "SV999".equals(dto.maSv())));
     }
 
     @Test
@@ -153,15 +142,15 @@ class AuthServiceTest {
 
         when(taiKhoanRepository.findByEmail("sv001@st.qnu.edu.vn")).thenReturn(Optional.of(tk));
 
-        QuenMatKhauResponse res = authService.quenMatKhau(new QuenMatKhauRequest("sv001@st.qnu.edu.vn"));
+        QuenMatKhauResponse res = authService.quenMatKhau(new QuenMatKhauRequest("sv001@st.qnu.edu.vn", null));
 
         ArgumentCaptor<String> otpCaptor = ArgumentCaptor.forClass(String.class);
         verify(emailService).sendPasswordResetOtpEmail(eq("sv001@st.qnu.edu.vn"), eq("Nguyen Van A"), otpCaptor.capture());
         String rawOtp = otpCaptor.getValue();
         assertEquals(6, rawOtp.length());
         assertEquals(HmacSigner.sha256Hex(rawOtp), tk.getResetOtp());
-        assertFalse(res.getThongBao().contains(rawOtp));
-        assertTrue(res.getEmail().contains("***"));
+        assertFalse(res.thongBao().contains(rawOtp));
+        assertTrue(res.email().contains("***"));
     }
 
     @Test
@@ -175,12 +164,7 @@ class AuthServiceTest {
         when(taiKhoanRepository.findByEmail("sv001@st.qnu.edu.vn")).thenReturn(Optional.of(tk));
         when(passwordEncoder.encode("NewPass123")).thenReturn("new-hash");
 
-        XacNhanDatLaiMatKhauRequest req = new XacNhanDatLaiMatKhauRequest();
-        req.setEmail("sv001@st.qnu.edu.vn");
-        req.setOtp("654321");
-        req.setMatKhauMoi("NewPass123");
-
-        authService.datLaiMatKhau(req);
+        authService.datLaiMatKhau(new XacNhanDatLaiMatKhauRequest("sv001@st.qnu.edu.vn", "654321", "NewPass123"));
 
         assertEquals("new-hash", tk.getMatKhau());
         assertNull(tk.getResetOtp());
@@ -189,13 +173,8 @@ class AuthServiceTest {
 
     @Test
     void provisionAccountGeneratesStrongRandomTempPasswordAndForcesFirstLoginChange() {
-        ProvisionAccountRequest req = new ProvisionAccountRequest();
-        req.setTenDangNhap("gv_moi");
-        req.setHoTen("TS. Nguyễn Văn Mới");
-        req.setEmail("gv_moi@qnu.edu.vn");
-        req.setVaiTro("GIANG_VIEN");
-        req.setMaDinhDanh("GV099");
-        req.setMaKhoa("CNTT");
+        ProvisionAccountRequest req = new ProvisionAccountRequest(
+                "gv_moi", "TS. Nguyễn Văn Mới", "gv_moi@qnu.edu.vn", "GIANG_VIEN", "GV099", "CNTT");
 
         assertThrows(SecurityException.class, () -> authService.provisionAccount(req, "QUAN_LY"));
 
@@ -203,7 +182,7 @@ class AuthServiceTest {
         when(taiKhoanRepository.save(any(TaiKhoan.class))).thenAnswer(inv -> inv.getArgument(0));
 
         ProvisionAccountResponse provisioned = authService.provisionAccount(req, "ADMIN");
-        assertTrue(provisioned.account().isMustChangePassword());
+        assertTrue(provisioned.account().mustChangePassword());
         assertEquals(12, provisioned.temporaryPassword().length());
         assertNotEquals("123456", provisioned.temporaryPassword());
         assertTrue(provisioned.temporaryPassword().matches(".*[A-Z].*"));
@@ -217,10 +196,7 @@ class AuthServiceTest {
         when(taiKhoanRepository.findByTenDangNhap("gv_moi")).thenReturn(Optional.of(tk));
         when(passwordEncoder.matches(provisioned.temporaryPassword(), "bcrypt-hash")).thenReturn(true);
 
-        DoiMatKhauRequest changeReq = new DoiMatKhauRequest();
-        changeReq.setMatKhauCu(provisioned.temporaryPassword());
-        changeReq.setMatKhauMoi("MyNewStrong99");
-        authService.doiMatKhau("gv_moi", changeReq);
+        authService.doiMatKhau("gv_moi", new DoiMatKhauRequest(provisioned.temporaryPassword(), "MyNewStrong99"));
 
         assertFalse(tk.isMustChangePassword());
         verify(refreshTokenRepository).revokeAllByTenDangNhap("gv_moi");
@@ -261,7 +237,7 @@ class AuthServiceTest {
         when(taiKhoanRepository.findByTenDangNhap("admin")).thenReturn(Optional.of(admin));
         when(taiKhoanRepository.save(any(TaiKhoan.class))).thenAnswer(inv -> inv.getArgument(0));
         when(passwordEncoder.matches("AdminPass99", "hash")).thenReturn(true);
-        when(jwtService.generateToken(any(), any(), any(), any(), any(), anyBoolean())).thenReturn("jwt-2fa");
+        when(jwtService.generateToken(any(), any(), any(), any(), any(), anyBoolean(), anyString())).thenReturn("jwt-2fa");
         when(jwtService.getExpirationSeconds()).thenReturn(900L);
 
         TotpSetupResponse setup = authService.setup2fa("admin");
@@ -272,38 +248,24 @@ class AuthServiceTest {
         long bucket = Math.floorDiv(new SystemTimeProvider().getTime(), 30L);
         String validCode = new DefaultCodeGenerator().generate(setup.secret(), bucket);
 
-        TotpCodeRequest badEnable = new TotpCodeRequest();
-        badEnable.setCode("000000");
-        assertThrows(IllegalArgumentException.class, () -> authService.enable2fa("admin", badEnable));
-
-        TotpCodeRequest enableReq = new TotpCodeRequest();
-        enableReq.setCode(validCode);
-        authService.enable2fa("admin", enableReq);
+        assertThrows(IllegalArgumentException.class, () -> authService.enable2fa("admin", new TotpCodeRequest("000000")));
+        authService.enable2fa("admin", new TotpCodeRequest(validCode));
         assertTrue(admin.isTotpEnabled());
 
         AuthSession step1 = authService.login(new LoginRequest("admin", "AdminPass99"));
-        assertTrue(step1.response().isRequires2fa());
-        assertNull(step1.response().getToken());
+        assertTrue(step1.response().requires2fa());
+        assertNull(step1.response().token());
         assertNull(step1.refreshToken());
-        assertNotNull(step1.response().getMfaToken());
+        assertNotNull(step1.response().mfaToken());
 
-        Verify2faRequest badVerify = new Verify2faRequest();
-        badVerify.setMfaToken(step1.response().getMfaToken());
-        badVerify.setCode("111111");
-        assertThrows(IllegalArgumentException.class, () -> authService.verify2faLogin(badVerify));
+        assertThrows(IllegalArgumentException.class, () -> authService.verify2faLogin(new Verify2faRequest(step1.response().mfaToken(), "111111")));
 
-        Verify2faRequest okVerify = new Verify2faRequest();
-        okVerify.setMfaToken(step1.response().getMfaToken());
-        okVerify.setCode(validCode);
-        AuthSession step2 = authService.verify2faLogin(okVerify);
-        assertFalse(step2.response().isRequires2fa());
-        assertEquals("jwt-2fa", step2.response().getToken());
-        assertTrue(step2.response().isTotpEnabled());
+        AuthSession step2 = authService.verify2faLogin(new Verify2faRequest(step1.response().mfaToken(), validCode));
+        assertFalse(step2.response().requires2fa());
+        assertEquals("jwt-2fa", step2.response().token());
+        assertTrue(step2.response().totpEnabled());
 
-        Disable2faRequest disableReq = new Disable2faRequest();
-        disableReq.setMatKhau("AdminPass99");
-        disableReq.setCode(validCode);
-        authService.disable2fa("admin", disableReq);
+        authService.disable2fa("admin", new Disable2faRequest("AdminPass99", validCode));
         assertFalse(admin.isTotpEnabled());
         assertNull(admin.getTotpSecret());
     }

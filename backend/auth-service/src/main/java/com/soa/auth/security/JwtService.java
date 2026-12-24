@@ -49,8 +49,7 @@ public class JwtService {
         try {
             RSAPublicKey publicKey;
             RSAPrivateKey privateKey;
-            if (privateKeyPem != null && !privateKeyPem.isBlank()
-                    && publicKeyPem != null && !publicKeyPem.isBlank()) {
+            if (privateKeyPem != null && !privateKeyPem.isBlank() && publicKeyPem != null && !publicKeyPem.isBlank()) {
                 privateKey = RsaKeyConverters.pkcs8().convert(new ByteArrayInputStream(privateKeyPem.getBytes(StandardCharsets.UTF_8)));
                 publicKey = RsaKeyConverters.x509().convert(new ByteArrayInputStream(publicKeyPem.getBytes(StandardCharsets.UTF_8)));
                 log.info("Đã nạp cặp khóa RSA-2048 từ cấu hình môi trường (kid={})", keyId);
@@ -62,11 +61,7 @@ public class JwtService {
                 publicKey = (RSAPublicKey) kp.getPublic();
                 log.info("Đã khởi tạo cặp khóa RSA-2048 động (kid={}); công bố khóa công khai tại /.well-known/jwks.json", keyId);
             }
-            RSAKey rsaKey = new RSAKey.Builder(publicKey)
-                    .privateKey(privateKey)
-                    .keyUse(KeyUse.SIGNATURE)
-                    .keyID(keyId)
-                    .build();
+            RSAKey rsaKey = new RSAKey.Builder(publicKey).privateKey(privateKey).keyUse(KeyUse.SIGNATURE).keyID(keyId).build();
             this.jwkSet = new JWKSet(rsaKey);
             this.jwtEncoder = new NimbusJwtEncoder(new ImmutableJWKSet<>(jwkSet));
             this.jwtDecoder = NimbusJwtDecoder.withPublicKey(publicKey).build();
@@ -79,12 +74,8 @@ public class JwtService {
         return generateToken(username, role, fullName, identifier, maKhoa, false, null);
     }
 
-    public String generateToken(String username, String role, String fullName, String identifier, String maKhoa, boolean mustChangePassword) {
-        return generateToken(username, role, fullName, identifier, maKhoa, mustChangePassword, null);
-    }
-
-    public String generateToken(String username, String role, String fullName, String identifier, String maKhoa, boolean mustChangePassword, String sessionId) {
-        if (jwtEncoder == null) initKeys();
+    public String generateToken(String username, String role, String fullName, String identifier, String maKhoa,
+                                boolean mustChangePassword, String sessionId) {
         Instant now = Instant.now();
         JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
                 .id(UUID.randomUUID().toString())
@@ -106,7 +97,6 @@ public class JwtService {
     }
 
     public Jwt decodeToken(String token) {
-        if (jwtDecoder == null) initKeys();
         return jwtDecoder.decode(token);
     }
 
@@ -115,7 +105,6 @@ public class JwtService {
     }
 
     public Map<String, Object> getJwks() {
-        if (jwkSet == null) initKeys();
         return jwkSet.toJSONObject();
     }
 }

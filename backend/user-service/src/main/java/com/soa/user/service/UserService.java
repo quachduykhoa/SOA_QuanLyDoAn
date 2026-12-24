@@ -3,7 +3,6 @@ package com.soa.user.service;
 import com.soa.user.dto.UserDTOs.*;
 import com.soa.user.entity.*;
 import com.soa.user.repository.*;
-import com.soa.user.service.interfaces.IUserService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,7 +10,7 @@ import java.util.List;
 import java.util.Locale;
 
 @Service
-public class UserService implements IUserService {
+public class UserService {
 
     private final SinhVienRepository sinhVienRepository;
     private final GiangVienRepository giangVienRepository;
@@ -26,82 +25,42 @@ public class UserService implements IUserService {
         this.lopRepository = lopRepository;
     }
 
-    private SinhVienDTO toDto(SinhVien sv) {
-        return new SinhVienDTO(sv.getMaSv(), sv.getHoTen(), sv.getEmail(), sv.getSoDienThoai(),
-                sv.getChuyenNganh(), sv.getKhoa(), sv.getLop(), sv.getGpa(), sv.getTrangThai());
-    }
-
-    private GiangVienDTO toDto(GiangVien gv) {
-        return new GiangVienDTO(gv.getMaGv(), gv.getHoTen(), gv.getEmail(), gv.getSoDienThoai(),
-                gv.getHocVi(), gv.getKhoa(), gv.getBoMon(), gv.getHuongNghienCuu());
-    }
-
-    private void validateGpa(Double gpa) {
-        if (gpa != null && (Double.isNaN(gpa) || gpa < 0.0 || gpa > 4.0)) {
-            throw new IllegalArgumentException("Điểm GPA phải nằm trong khoảng từ 0.0 đến 4.0");
-        }
-    }
-
-    @Override
     public List<SinhVienDTO> getAllSinhVien() {
-        return sinhVienRepository.findAll().stream().map(this::toDto).toList();
+        return sinhVienRepository.findAll().stream().map(SinhVienDTO::from).toList();
     }
 
-    @Override
     public SinhVienDTO getSinhVienByMa(String maSv) {
         return sinhVienRepository.findByMaSv(maSv)
-                .map(this::toDto)
+                .map(SinhVienDTO::from)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy sinh viên có mã: " + maSv));
     }
 
-    @Override
     @Transactional
     public SinhVienDTO createSinhVien(SinhVienDTO dto) {
-        if (dto == null || dto.getMaSv() == null || dto.getMaSv().isBlank()) {
-            throw new IllegalArgumentException("Mã sinh viên không được để trống");
-        }
-        if (dto.getHoTen() == null || dto.getHoTen().isBlank()) {
-            throw new IllegalArgumentException("Họ tên sinh viên không được để trống");
-        }
-        validateGpa(dto.getGpa());
-        String maSv = dto.getMaSv().trim().toUpperCase(Locale.ROOT);
+        if (dto == null) throw new IllegalArgumentException("Mã sinh viên không được để trống");
+        String maSv = requireText(dto.maSv(), "Mã sinh viên không được để trống").toUpperCase(Locale.ROOT);
+        requireText(dto.hoTen(), "Họ tên sinh viên không được để trống");
+        validateGpa(dto.gpa());
         if (sinhVienRepository.existsByMaSv(maSv)) {
             throw new IllegalArgumentException("Mã sinh viên đã tồn tại: " + maSv);
         }
         SinhVien sv = new SinhVien();
         sv.setMaSv(maSv);
-        sv.setHoTen(dto.getHoTen().trim());
-        sv.setEmail(dto.getEmail() != null ? dto.getEmail().trim().toLowerCase(Locale.ROOT) : null);
-        sv.setSoDienThoai(dto.getSoDienThoai());
-        sv.setChuyenNganh(dto.getChuyenNganh());
-        sv.setKhoa(dto.getKhoa());
-        sv.setLop(dto.getLop());
-        sv.setGpa(dto.getGpa());
-        sv.setTrangThai(dto.getTrangThai() != null && !dto.getTrangThai().isBlank() ? dto.getTrangThai().trim() : "DANG_HOC");
-        return toDto(sinhVienRepository.save(sv));
+        applySinhVienFields(sv, dto);
+        if (sv.getTrangThai() == null) sv.setTrangThai("DANG_HOC");
+        return SinhVienDTO.from(sinhVienRepository.save(sv));
     }
 
-    @Override
     @Transactional
     public SinhVienDTO updateSinhVien(String maSv, SinhVienDTO dto) {
-        if (dto == null) {
-            throw new IllegalArgumentException("Dữ liệu cập nhật sinh viên không hợp lệ");
-        }
-        validateGpa(dto.getGpa());
+        if (dto == null) throw new IllegalArgumentException("Dữ liệu cập nhật sinh viên không hợp lệ");
+        validateGpa(dto.gpa());
         SinhVien sv = sinhVienRepository.findByMaSv(maSv)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy sinh viên có mã: " + maSv));
-        if (dto.getHoTen() != null && !dto.getHoTen().isBlank()) sv.setHoTen(dto.getHoTen().trim());
-        if (dto.getEmail() != null && !dto.getEmail().isBlank()) sv.setEmail(dto.getEmail().trim().toLowerCase(Locale.ROOT));
-        if (dto.getSoDienThoai() != null) sv.setSoDienThoai(dto.getSoDienThoai());
-        if (dto.getChuyenNganh() != null) sv.setChuyenNganh(dto.getChuyenNganh());
-        if (dto.getKhoa() != null) sv.setKhoa(dto.getKhoa());
-        if (dto.getLop() != null) sv.setLop(dto.getLop());
-        if (dto.getGpa() != null) sv.setGpa(dto.getGpa());
-        if (dto.getTrangThai() != null && !dto.getTrangThai().isBlank()) sv.setTrangThai(dto.getTrangThai().trim());
-        return toDto(sinhVienRepository.save(sv));
+        applySinhVienFields(sv, dto);
+        return SinhVienDTO.from(sinhVienRepository.save(sv));
     }
 
-    @Override
     @Transactional
     public void deleteSinhVien(String maSv) {
         if (!sinhVienRepository.existsByMaSv(maSv)) {
@@ -110,57 +69,66 @@ public class UserService implements IUserService {
         sinhVienRepository.deleteByMaSv(maSv);
     }
 
-    @Override
     public List<GiangVienDTO> getAllGiangVien() {
-        return giangVienRepository.findAll().stream().map(this::toDto).toList();
+        return giangVienRepository.findAll().stream().map(GiangVienDTO::from).toList();
     }
 
-    @Override
     public GiangVienDTO getGiangVienByMa(String maGv) {
         return giangVienRepository.findByMaGv(maGv)
-                .map(this::toDto)
+                .map(GiangVienDTO::from)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy giảng viên có mã: " + maGv));
     }
 
-    @Override
     @Transactional
     public GiangVienDTO createGiangVien(GiangVienDTO dto) {
-        if (dto == null || dto.getMaGv() == null || dto.getMaGv().isBlank()) {
-            throw new IllegalArgumentException("Mã giảng viên không được để trống");
-        }
-        if (dto.getHoTen() == null || dto.getHoTen().isBlank()) {
-            throw new IllegalArgumentException("Họ tên giảng viên không được để trống");
-        }
-        String maGv = dto.getMaGv().trim().toUpperCase(Locale.ROOT);
+        if (dto == null) throw new IllegalArgumentException("Mã giảng viên không được để trống");
+        String maGv = requireText(dto.maGv(), "Mã giảng viên không được để trống").toUpperCase(Locale.ROOT);
+        String hoTen = requireText(dto.hoTen(), "Họ tên giảng viên không được để trống");
         if (giangVienRepository.existsByMaGv(maGv)) {
             throw new IllegalArgumentException("Mã giảng viên đã tồn tại: " + maGv);
         }
         GiangVien gv = new GiangVien();
         gv.setMaGv(maGv);
-        gv.setHoTen(dto.getHoTen().trim());
-        gv.setEmail(dto.getEmail() != null ? dto.getEmail().trim().toLowerCase(Locale.ROOT) : null);
-        gv.setSoDienThoai(dto.getSoDienThoai());
-        gv.setHocVi(dto.getHocVi());
-        gv.setKhoa(dto.getKhoa());
-        gv.setBoMon(dto.getBoMon());
-        gv.setHuongNghienCuu(dto.getHuongNghienCuu());
-        return toDto(giangVienRepository.save(gv));
+        gv.setHoTen(hoTen);
+        gv.setEmail(dto.email() != null ? dto.email().trim().toLowerCase(Locale.ROOT) : null);
+        gv.setSoDienThoai(dto.soDienThoai());
+        gv.setHocVi(dto.hocVi());
+        gv.setKhoa(dto.khoa());
+        gv.setBoMon(dto.boMon());
+        gv.setHuongNghienCuu(dto.huongNghienCuu());
+        return GiangVienDTO.from(giangVienRepository.save(gv));
     }
 
-    @Override
     public List<KhoaDTO> getAllKhoa() {
-        return khoaRepository.findAll().stream()
-                .map(k -> new KhoaDTO(k.getMaKhoa(), k.getTenKhoa()))
-                .toList();
+        return khoaRepository.findAll().stream().map(KhoaDTO::from).toList();
     }
 
-    @Override
     public List<LopDTO> getLopByKhoa(String maKhoa) {
         List<Lop> list = (maKhoa != null && !maKhoa.isBlank())
                 ? lopRepository.findByMaKhoa(maKhoa.trim().toUpperCase(Locale.ROOT))
                 : lopRepository.findAll();
-        return list.stream()
-                .map(l -> new LopDTO(l.getMaLop(), l.getTenLop(), l.getMaKhoa()))
-                .toList();
+        return list.stream().map(LopDTO::from).toList();
+    }
+
+    private void applySinhVienFields(SinhVien sv, SinhVienDTO dto) {
+        if (dto.hoTen() != null && !dto.hoTen().isBlank()) sv.setHoTen(dto.hoTen().trim());
+        if (dto.email() != null && !dto.email().isBlank()) sv.setEmail(dto.email().trim().toLowerCase(Locale.ROOT));
+        if (dto.soDienThoai() != null) sv.setSoDienThoai(dto.soDienThoai());
+        if (dto.chuyenNganh() != null) sv.setChuyenNganh(dto.chuyenNganh());
+        if (dto.khoa() != null) sv.setKhoa(dto.khoa());
+        if (dto.lop() != null) sv.setLop(dto.lop());
+        if (dto.gpa() != null) sv.setGpa(dto.gpa());
+        if (dto.trangThai() != null && !dto.trangThai().isBlank()) sv.setTrangThai(dto.trangThai().trim());
+    }
+
+    private void validateGpa(Double gpa) {
+        if (gpa != null && (Double.isNaN(gpa) || gpa < 0.0 || gpa > 4.0)) {
+            throw new IllegalArgumentException("Điểm GPA phải nằm trong khoảng từ 0.0 đến 4.0");
+        }
+    }
+
+    private String requireText(String value, String message) {
+        if (value == null || value.isBlank()) throw new IllegalArgumentException(message);
+        return value.trim();
     }
 }

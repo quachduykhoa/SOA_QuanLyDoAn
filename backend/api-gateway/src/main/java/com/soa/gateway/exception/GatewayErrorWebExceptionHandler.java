@@ -1,19 +1,16 @@
 package com.soa.gateway.exception;
 
+import com.soa.gateway.security.GatewaySecurityConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.web.reactive.error.ErrorWebExceptionHandler;
 import org.springframework.core.annotation.Order;
-import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
-
-import java.nio.charset.StandardCharsets;
 
 @Component
 @Order(-2)
@@ -27,34 +24,27 @@ public class GatewayErrorWebExceptionHandler implements ErrorWebExceptionHandler
             return Mono.error(ex);
         }
 
-        HttpStatusCode statusCode = HttpStatus.SERVICE_UNAVAILABLE;
+        HttpStatusCode status = HttpStatus.SERVICE_UNAVAILABLE;
         String message = "Dịch vụ xử lý đang bận hoặc tạm thời chưa sẵn sàng. Vui lòng thử lại sau ít giây.";
 
         if (ex instanceof ResponseStatusException rse) {
-            statusCode = rse.getStatusCode();
-            int code = statusCode.value();
-            if (code == 404) {
-                message = "Không tìm thấy đường dẫn chức năng yêu cầu.";
-            } else if (code == 405) {
-                message = "Phương thức gửi yêu cầu không được hỗ trợ tại đường dẫn này.";
-            } else if (code == 400) {
-                message = "Yêu cầu gửi lên không hợp lệ.";
-            } else if (code >= 500) {
-                message = "Hệ thống đang gặp sự cố kết nối đến dịch vụ xử lý. Vui lòng thử lại sau.";
-            }
+            status = rse.getStatusCode();
+            message = switch (status.value()) {
+                case 404 -> "Không tìm thấy đường dẫn chức năng yêu cầu.";
+                case 405 -> "Phương thức gửi yêu cầu không được hỗ trợ tại đường dẫn này.";
+                case 400 -> "Yêu cầu gửi lên không hợp lệ.";
+                default -> status.value() >= 500
+                        ? "Hệ thống đang gặp sự cố kết nối đến dịch vụ xử lý. Vui lòng thử lại sau."
+                        : message;
+            };
         }
 
         log.warn("Gateway error on {} {}: {} - {}",
                 exchange.getRequest().getMethod(),
                 exchange.getRequest().getURI().getPath(),
-                statusCode.value(),
+                status.value(),
                 ex.getMessage());
 
-        exchange.getResponse().setStatusCode(statusCode);
-        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
-        String safeMsg = message.replace("\\", "\\\\").replace("\"", "\\\"");
-        String body = "{\"success\":false,\"message\":\"" + safeMsg + "\",\"data\":null}";
-        DataBuffer buffer = exchange.getResponse().bufferFactory().wrap(body.getBytes(StandardCharsets.UTF_8));
-        return exchange.getResponse().writeWith(Mono.just(buffer));
+        return GatewaySecurityConfig.writeJsonError(exchange, status, message);
     }
 }

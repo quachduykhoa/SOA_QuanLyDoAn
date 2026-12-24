@@ -1,10 +1,13 @@
 package com.soa.gateway.security;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cloud.gateway.filter.ratelimit.KeyResolver;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
@@ -38,25 +41,59 @@ public class GatewaySecurityConfig {
     );
 
     @Bean
+    public KeyResolver clientIpKeyResolver(
+            @Value("${app.security.trust-proxy-headers:false}") boolean trustProxyHeaders) {
+        return exchange -> {
+            if (trustProxyHeaders) {
+                String forwarded = exchange.getRequest().getHeaders().getFirst("X-Forwarded-For");
+                if (forwarded != null && !forwarded.isBlank()) {
+                    return Mono.just(forwarded.split(",")[0].trim());
+                }
+            }
+            String ip = exchange.getRequest().getRemoteAddress() != null
+                    ? exchange.getRequest().getRemoteAddress().getAddress().getHostAddress()
+                    : "unknown";
+            return Mono.just(ip);
+        };
+    }
+
+    @Bean
     public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
+        ServerBearerTokenAuthenticationConverter defaultBearer = new ServerBearerTokenAuthenticationConverter();
+        JwtGrantedAuthoritiesConverter authoritiesConverter = new JwtGrantedAuthoritiesConverter();
+        authoritiesConverter.setAuthoritiesClaimName("role");
+        authoritiesConverter.setAuthorityPrefix("ROLE_");
+        JwtAuthenticationConverter jwtConverter = new JwtAuthenticationConverter();
+        jwtConverter.setJwtGrantedAuthoritiesConverter(authoritiesConverter);
+
         return http
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .cors(ServerHttpSecurity.CorsSpec::disable)
                 .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
                 .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
-                .headers(this::configHeaders)
+                .headers(h -> h
+                        .contentTypeOptions(Customizer.withDefaults())
+                        .frameOptions(f -> f.mode(XFrameOptionsServerHttpHeadersWriter.Mode.DENY))
+                        .referrerPolicy(r -> r.policy(ReferrerPolicyServerHttpHeadersWriter.ReferrerPolicy.NO_REFERRER))
+                        .hsts(hsts -> hsts.includeSubdomains(true).maxAge(Duration.ofDays(365))))
                 .authorizeExchange(this::configRoutes)
-                .oauth2ResourceServer(this::configOAuth2)
-                .exceptionHandling(this::configErrors)
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .bearerTokenConverter(exchange -> {
+                            String path = exchange.getRequest().getURI().getPath();
+                            if (SKIP_BEARER_PATHS.contains(path) || path.startsWith("/api/v1/tai-lieu/bieu-mau/")) {
+                                return Mono.empty();
+                            }
+                            return defaultBearer.convert(exchange);
+                        })
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(new ReactiveJwtAuthenticationConverterAdapter(jwtConverter)))
+                        .authenticationEntryPoint((exchange, ex) ->
+                                writeJsonError(exchange, HttpStatus.UNAUTHORIZED, "Token không hợp lệ hoặc đã hết hạn")))
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((exchange, e) ->
+                                writeJsonError(exchange, HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập để truy cập hệ thống"))
+                        .accessDeniedHandler((exchange, e) ->
+                                writeJsonError(exchange, HttpStatus.FORBIDDEN, "Bạn không có quyền thực hiện thao tác này")))
                 .build();
-    }
-
-    private void configHeaders(ServerHttpSecurity.HeaderSpec headers) {
-        headers
-                .contentTypeOptions(Customizer.withDefaults())
-                .frameOptions(f -> f.mode(XFrameOptionsServerHttpHeadersWriter.Mode.DENY))
-                .referrerPolicy(r -> r.policy(ReferrerPolicyServerHttpHeadersWriter.ReferrerPolicy.NO_REFERRER))
-                .hsts(h -> h.includeSubdomains(true).maxAge(Duration.ofDays(365)));
     }
 
     private void configRoutes(ServerHttpSecurity.AuthorizeExchangeSpec ex) {
@@ -114,44 +151,11 @@ public class GatewaySecurityConfig {
                 .anyExchange().authenticated();
     }
 
-    private void configOAuth2(ServerHttpSecurity.OAuth2ResourceServerSpec oauth2) {
-        ServerBearerTokenAuthenticationConverter defaultBearer = new ServerBearerTokenAuthenticationConverter();
-        oauth2
-                .bearerTokenConverter(exchange -> {
-                    String path = exchange.getRequest().getURI().getPath();
-                    if (SKIP_BEARER_PATHS.contains(path) || path.startsWith("/api/v1/tai-lieu/bieu-mau/")) {
-                        return Mono.empty();
-                    }
-                    return defaultBearer.convert(exchange);
-                })
-                .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
-                .authenticationEntryPoint((exchange, ex) ->
-                        writeJsonError(exchange, HttpStatus.UNAUTHORIZED, "Token không hợp lệ hoặc đã hết hạn"));
-    }
-
-    private void configErrors(ServerHttpSecurity.ExceptionHandlingSpec ex) {
-        ex
-                .authenticationEntryPoint((exchange, e) ->
-                        writeJsonError(exchange, HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập để truy cập hệ thống"))
-                .accessDeniedHandler((exchange, e) ->
-                        writeJsonError(exchange, HttpStatus.FORBIDDEN, "Bạn không có quyền thực hiện thao tác này"));
-    }
-
-    private ReactiveJwtAuthenticationConverterAdapter jwtAuthenticationConverter() {
-        JwtGrantedAuthoritiesConverter authoritiesConverter = new JwtGrantedAuthoritiesConverter();
-        authoritiesConverter.setAuthoritiesClaimName("role");
-        authoritiesConverter.setAuthorityPrefix("ROLE_");
-
-        JwtAuthenticationConverter delegate = new JwtAuthenticationConverter();
-        delegate.setJwtGrantedAuthoritiesConverter(authoritiesConverter);
-        return new ReactiveJwtAuthenticationConverterAdapter(delegate);
-    }
-
-    static Mono<Void> writeJsonError(ServerWebExchange exchange, HttpStatus status, String message) {
+    public static Mono<Void> writeJsonError(ServerWebExchange exchange, HttpStatusCode status, String message) {
         exchange.getResponse().setStatusCode(status);
         exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
-        String safeMessage = message == null ? "" : message.replace("\\", "\\\\").replace("\"", "'");
-        String body = "{\"success\":false,\"message\":\"" + safeMessage + "\",\"data\":null}";
+        String safe = message == null ? "" : message.replace("\\", "\\\\").replace("\"", "\\\"");
+        String body = "{\"success\":false,\"message\":\"" + safe + "\",\"data\":null}";
         DataBuffer buffer = exchange.getResponse().bufferFactory().wrap(body.getBytes(StandardCharsets.UTF_8));
         return exchange.getResponse().writeWith(Mono.just(buffer));
     }
