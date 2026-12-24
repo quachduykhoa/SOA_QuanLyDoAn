@@ -45,8 +45,14 @@ public class DotNghienCuu {
     @Column(name = "han_cham_nghiem_thu", nullable = false)
     private LocalDate hanChamNghiemThu;
 
+    @Column(name = "ma_khoa", length = 20)
+    private String maKhoa;
+
+    @Column(name = "loai_dot", length = 20)
+    private String loaiDot = "SINH_VIEN";
+
     @Column(name = "trang_thai", length = 30)
-    private String trangThai = "DANG_MO"; // CHUAN_BI, DANG_MO, DONG
+    private String trangThai = "DANG_MO";
 
     @Column(name = "ngay_tao")
     private LocalDateTime ngayTao;
@@ -87,6 +93,10 @@ public class DotNghienCuu {
     public void setTuNgayChamNghiemThu(LocalDate tuNgayChamNghiemThu) { this.tuNgayChamNghiemThu = tuNgayChamNghiemThu; }
     public LocalDate getHanChamNghiemThu() { return hanChamNghiemThu; }
     public void setHanChamNghiemThu(LocalDate hanChamNghiemThu) { this.hanChamNghiemThu = hanChamNghiemThu; }
+    public String getMaKhoa() { return maKhoa; }
+    public void setMaKhoa(String maKhoa) { this.maKhoa = maKhoa; }
+    public String getLoaiDot() { return loaiDot != null ? loaiDot : "SINH_VIEN"; }
+    public void setLoaiDot(String loaiDot) { this.loaiDot = loaiDot; }
     public String getTrangThai() { return trangThai; }
     public void setTrangThai(String trangThai) { this.trangThai = trangThai; }
     public LocalDateTime getNgayTao() { return ngayTao; }

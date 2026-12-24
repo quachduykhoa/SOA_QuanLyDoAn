@@ -22,6 +22,9 @@ public class HoiDong {
     @Column(name = "ma_dot", length = 30)
     private String maDot;
 
+    @Column(name = "ma_khoa", length = 20)
+    private String maKhoa;
+
     @Column(name = "ngay_hop")
     private LocalDate ngayHop;
 
@@ -43,6 +46,8 @@ public class HoiDong {
     public void setLoaiHoiDong(String loaiHoiDong) { this.loaiHoiDong = loaiHoiDong; }
     public String getMaDot() { return maDot; }
     public void setMaDot(String maDot) { this.maDot = maDot; }
+    public String getMaKhoa() { return maKhoa; }
+    public void setMaKhoa(String maKhoa) { this.maKhoa = maKhoa; }
     public LocalDate getNgayHop() { return ngayHop; }
     public void setNgayHop(LocalDate ngayHop) { this.ngayHop = ngayHop; }
     public String getDiaDiem() { return diaDiem; }

@@ -15,7 +15,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.util.List;
@@ -81,11 +82,10 @@ class DeTaiServiceTest {
         pending.setTrangThai("CHO_DUYET");
 
         when(dangKyRepository.findById(99L)).thenReturn(Optional.of(pending));
-        // Regular THANH_VIEN cannot approve
+
         assertThrows(SecurityException.class,
                 () -> deTaiService.duyetThanhVien("DT01", 99L, true, "SINH_VIEN", "SV003"));
 
-        // Advisor approves -> XAC_NHAN and member count increments
         deTaiService.duyetThanhVien("DT01", 99L, true, "GIANG_VIEN", "GV001");
         assertEquals("XAC_NHAN", pending.getTrangThai());
         assertEquals(2, dt.getSoLuongHienTai());
@@ -187,25 +187,22 @@ class DeTaiServiceTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void timKiemDeTaiMatchesVietnameseWithoutAccents() {
+    void timKiemDeTaiUsesDatabasePagination() {
         DeTai dt1 = new DeTai();
         dt1.setMaDeTai("DT01");
         dt1.setTenDeTai("Nghiên cứu ứng dụng IoT");
         dt1.setLinhVuc("Công nghệ phần mềm");
+        dt1.setMaKhoa("CNTT");
         dt1.setTenGvhd("TS. Nguyễn Văn Hùng");
 
-        DeTai dt2 = new DeTai();
-        dt2.setMaDeTai("DT02");
-        dt2.setTenDeTai("Phát triển Deep Learning");
-        dt2.setLinhVuc("Trí tuệ nhân tạo");
-        dt2.setTenGvhd("PGS.TS. Trần Thị Lan");
+        when(deTaiRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(dt1)));
+        when(dangKyRepository.findByMaDeTaiIn(any())).thenReturn(List.of());
 
-        when(deTaiRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(dt1, dt2));
-        when(dangKyRepository.findByMaDeTai(anyString())).thenReturn(List.of());
-
-        PageResult<DeTaiDTO> res = deTaiService.timKiemDeTai("nghien cuu iot", null, null, 0, 10);
+        PageResult<DeTaiDTO> res = deTaiService.timKiemDeTai("iot", null, null, "CNTT", 0, 10, "QUAN_LY");
         assertEquals(1, res.getTotalElements());
         assertEquals("DT01", res.getContent().get(0).getMaDeTai());
+        assertEquals("CNTT", res.getContent().get(0).getMaKhoa());
     }
 
     @Test
@@ -219,7 +216,7 @@ class DeTaiServiceTest {
         when(councilClient.getAllHoiDong()).thenReturn(ApiResponse.ok(List.of()));
 
         assertThrows(SecurityException.class,
-                () -> deTaiService.duyetDeTai("DT02", "GIANG_VIEN", "GV001"));
+                () -> deTaiService.xetDuyetThuyetMinh("DT02", true, null, "GIANG_VIEN", "GV001"));
     }
 
     @Test
@@ -247,11 +244,9 @@ class DeTaiServiceTest {
         when(councilClient.getAllHoiDong()).thenReturn(ApiResponse.ok(List.of(proposalCouncil)));
         when(storageClient.getHoSoStatus("DT02")).thenReturn(ApiResponse.ok(missingProposal));
 
-        // Missing THUYET_MINH -> blocked
         assertThrows(IllegalStateException.class,
                 () -> deTaiService.xetDuyetThuyetMinh("DT02", true, null, "GIANG_VIEN", "GV001"));
 
-        // With THUYET_MINH and outline council member, still blocked if DE_CUONG not yet graded
         HoSoStatusClientDTO hasProposal = new HoSoStatusClientDTO();
         hasProposal.setMaDeTai("DT02");
         hasProposal.setHasThuyetMinh(true);
@@ -260,12 +255,21 @@ class DeTaiServiceTest {
         assertThrows(IllegalStateException.class,
                 () -> deTaiService.xetDuyetThuyetMinh("DT02", true, null, "GIANG_VIEN", "GV001"));
 
-        // With DE_CUONG < 5.0 -> accept blocked, reject TU_CHOI succeeds
-        DiemClientDTO lowGrade = new DiemClientDTO();
-        lowGrade.setMaDeTai("DT02");
-        lowGrade.setLoaiDiem("DE_CUONG");
-        lowGrade.setDiemSo(4.5);
-        when(gradingClient.getDiemByDeTai("DT02")).thenReturn(ApiResponse.ok(List.of(lowGrade)));
+        DiemClientDTO lowGrade1 = new DiemClientDTO();
+        lowGrade1.setMaDeTai("DT02");
+        lowGrade1.setMaGv("GV001");
+        lowGrade1.setLoaiDiem("DE_CUONG");
+        lowGrade1.setDiemSo(4.5);
+        when(gradingClient.getDiemByDeTai("DT02")).thenReturn(ApiResponse.ok(List.of(lowGrade1)));
+        assertThrows(IllegalStateException.class,
+                () -> deTaiService.xetDuyetThuyetMinh("DT02", false, "Chưa đủ quorum", "GIANG_VIEN", "GV001"));
+
+        DiemClientDTO lowGrade2 = new DiemClientDTO();
+        lowGrade2.setMaDeTai("DT02");
+        lowGrade2.setMaGv("GV003");
+        lowGrade2.setLoaiDiem("DE_CUONG");
+        lowGrade2.setDiemSo(4.0);
+        when(gradingClient.getDiemByDeTai("DT02")).thenReturn(ApiResponse.ok(List.of(lowGrade1, lowGrade2)));
         when(deTaiRepository.save(any(DeTai.class))).thenAnswer(inv -> inv.getArgument(0));
 
         assertThrows(IllegalStateException.class,
@@ -274,19 +278,28 @@ class DeTaiServiceTest {
         assertEquals("TU_CHOI", rejected.getTrangThai());
         assertEquals("Mục tiêu chưa rõ ràng", rejected.getLyDoTuChoi());
 
-        // Reset to CHO_DUYET and score >= 5.0 -> reject blocked, accept DA_DUYET succeeds
         dt.setTrangThai("CHO_DUYET");
-        DiemClientDTO outlineGrade = new DiemClientDTO();
-        outlineGrade.setMaDeTai("DT02");
-        outlineGrade.setLoaiDiem("DE_CUONG");
-        outlineGrade.setDiemSo(8.0);
-        when(gradingClient.getDiemByDeTai("DT02")).thenReturn(ApiResponse.ok(List.of(outlineGrade)));
+        DiemClientDTO outlineGrade1 = new DiemClientDTO();
+        outlineGrade1.setMaDeTai("DT02");
+        outlineGrade1.setMaGv("GV001");
+        outlineGrade1.setLoaiDiem("DE_CUONG");
+        outlineGrade1.setDiemSo(8.0);
+        DiemClientDTO outlineGrade2 = new DiemClientDTO();
+        outlineGrade2.setMaDeTai("DT02");
+        outlineGrade2.setMaGv("GV003");
+        outlineGrade2.setLoaiDiem("DE_CUONG");
+        outlineGrade2.setDiemSo(8.5);
+        when(gradingClient.getDiemByDeTai("DT02")).thenReturn(ApiResponse.ok(List.of(outlineGrade1, outlineGrade2)));
 
         assertThrows(IllegalStateException.class,
                 () -> deTaiService.xetDuyetThuyetMinh("DT02", false, "Không lý do", "GIANG_VIEN", "GV001"));
         DeTaiDTO accepted = deTaiService.xetDuyetThuyetMinh("DT02", true, null, "GIANG_VIEN", "GV001");
         assertEquals("DA_DUYET", accepted.getTrangThai());
         assertNull(accepted.getLyDoTuChoi());
+
+        dt.setTrangThai("CHO_DUYET");
+        assertThrows(SecurityException.class,
+                () -> deTaiService.xetDuyetThuyetMinh("DT02", true, null, "GIANG_VIEN", "GV002"));
     }
 
     @Test
@@ -326,22 +339,71 @@ class DeTaiServiceTest {
         defenseCouncil.setDeTaiList(List.of(assigned));
         when(councilClient.getAllHoiDong()).thenReturn(ApiResponse.ok(List.of(defenseCouncil)));
 
-        DiemClientDTO lowDefense = new DiemClientDTO();
-        lowDefense.setMaDeTai("DT03");
-        lowDefense.setLoaiDiem("BAO_VE");
-        lowDefense.setDiemSo(3.5);
-        when(gradingClient.getDiemByDeTai("DT03")).thenReturn(ApiResponse.ok(List.of(lowDefense)));
+        DiemClientDTO lowDefense1 = new DiemClientDTO();
+        lowDefense1.setMaDeTai("DT03");
+        lowDefense1.setMaGv("GV002");
+        lowDefense1.setLoaiDiem("BAO_VE");
+        lowDefense1.setDiemSo(3.5);
+        DiemClientDTO lowDefense2 = new DiemClientDTO();
+        lowDefense2.setMaDeTai("DT03");
+        lowDefense2.setMaGv("GV003");
+        lowDefense2.setLoaiDiem("BAO_VE");
+        lowDefense2.setDiemSo(4.0);
+        when(gradingClient.getDiemByDeTai("DT03")).thenReturn(ApiResponse.ok(List.of(lowDefense1, lowDefense2)));
         assertThrows(IllegalStateException.class,
                 () -> deTaiService.nghiemThuDeTai("DT03", "GIANG_VIEN", "GV002"));
 
-        DiemClientDTO defenseScore = new DiemClientDTO();
-        defenseScore.setMaDeTai("DT03");
-        defenseScore.setLoaiDiem("BAO_VE");
-        defenseScore.setDiemSo(8.5);
-        when(gradingClient.getDiemByDeTai("DT03")).thenReturn(ApiResponse.ok(List.of(defenseScore)));
+        DiemClientDTO defenseScore1 = new DiemClientDTO();
+        defenseScore1.setMaDeTai("DT03");
+        defenseScore1.setMaGv("GV002");
+        defenseScore1.setLoaiDiem("BAO_VE");
+        defenseScore1.setDiemSo(8.5);
+        when(gradingClient.getDiemByDeTai("DT03")).thenReturn(ApiResponse.ok(List.of(defenseScore1)));
+        assertThrows(IllegalStateException.class,
+                () -> deTaiService.nghiemThuDeTai("DT03", "GIANG_VIEN", "GV002"));
+
+        DiemClientDTO defenseScore2 = new DiemClientDTO();
+        defenseScore2.setMaDeTai("DT03");
+        defenseScore2.setMaGv("GV003");
+        defenseScore2.setLoaiDiem("BAO_VE");
+        defenseScore2.setDiemSo(9.0);
+        when(gradingClient.getDiemByDeTai("DT03")).thenReturn(ApiResponse.ok(List.of(defenseScore1, defenseScore2)));
 
         DeTaiDTO acceptedDefense = deTaiService.nghiemThuDeTai("DT03", "GIANG_VIEN", "GV002");
         assertEquals("DA_NGHIEM_THU", acceptedDefense.getTrangThai());
+    }
+
+    @Test
+    void separationOfDutiesIdorAndQuotaAreEnforced() {
+        DeTai cnttTopic = new DeTai();
+        cnttTopic.setMaDeTai("DT50");
+        cnttTopic.setMaKhoa("CNTT");
+        cnttTopic.setMaGvhd("GV001");
+        cnttTopic.setTrangThai("CHO_DUYET");
+        when(deTaiRepository.findByMaDeTai("DT50")).thenReturn(Optional.of(cnttTopic));
+
+        assertThrows(SecurityException.class,
+                () -> deTaiService.xetDuyetThuyetMinh("DT50", true, null, "ADMIN", "ADMIN01"));
+
+        assertThrows(SecurityException.class,
+                () -> deTaiService.xetDuyetThuyetMinh("DT50", true, null, "GIANG_VIEN", "GV001"));
+
+        TaoDeTaiRequest spoofReq = new TaoDeTaiRequest();
+        spoofReq.setTenDeTai("Fake");
+        spoofReq.setLinhVuc("CNTT");
+        spoofReq.setMoTa("Desc");
+        spoofReq.setMaGvhd("GV001");
+        spoofReq.setMaSvChuNhiem("SV999");
+        assertThrows(SecurityException.class,
+                () -> deTaiService.createDeTai(spoofReq, "SINH_VIEN", "SV001", "CNTT"));
+
+        TaoDeTaiRequest overQuota = new TaoDeTaiRequest();
+        overQuota.setTenDeTai("Over quota");
+        overQuota.setLinhVuc("CNTT");
+        overQuota.setMoTa("Desc");
+        overQuota.setMaGvhd("GV001");
+        overQuota.setSoLuongToiDa(6);
+        assertThrows(IllegalArgumentException.class, () -> deTaiService.createDeTai(overQuota, null, null, null));
     }
 
     @Test
@@ -360,14 +422,13 @@ class DeTaiServiceTest {
         req.setTenGvhd("TS. Nguyễn Văn Hùng");
         req.setKinhPhiDuKien(15000000.0);
         req.setSoLuongToiDa(3);
-        DeTaiDTO created = deTaiService.createDeTai(req);
+        DeTaiDTO created = deTaiService.createDeTai(req, null, null, null);
         assertEquals("DT04", created.getMaDeTai());
 
-        // Incomplete topic creation and incomplete topic registration must be rejected
         TaoDeTaiRequest incompleteReq = new TaoDeTaiRequest();
         incompleteReq.setTenDeTai("Đề tài thiếu GVHD");
         incompleteReq.setLinhVuc("Công nghệ thông tin");
-        assertThrows(IllegalArgumentException.class, () -> deTaiService.createDeTai(incompleteReq));
+        assertThrows(IllegalArgumentException.class, () -> deTaiService.createDeTai(incompleteReq, null, null, null));
 
         DeTai incompleteTopic = new DeTai();
         incompleteTopic.setMaDeTai("DT99");
@@ -397,11 +458,9 @@ class DeTaiServiceTest {
         when(deTaiRepository.findByMaDeTai("DT01")).thenReturn(Optional.of(dt));
         when(dangKyRepository.findById(5L)).thenReturn(Optional.of(member));
 
-        // Regular member cannot kick
         assertThrows(SecurityException.class,
                 () -> deTaiService.kickThanhVien("DT01", 5L, "SINH_VIEN", "SV009"));
 
-        // Advisor kicks SV002
         deTaiService.kickThanhVien("DT01", 5L, "GIANG_VIEN", "GV001");
         assertEquals(1, dt.getSoLuongHienTai());
         verify(dangKyRepository).delete(member);
@@ -416,12 +475,10 @@ class DeTaiServiceTest {
         when(deTaiRepository.findByMaDeTai("DT09")).thenReturn(Optional.of(pendingTopic));
         when(deTaiRepository.save(any(DeTai.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        // Unapproved (CHO_DUYET) topic cancels immediately -> DA_HUY without 24h wait
         DeTaiDTO immediateCancel = deTaiService.huyDeTai("DT09", "SINH_VIEN", "SV001");
         assertEquals("DA_HUY", immediateCancel.getTrangThai());
         assertNull(immediateCancel.getHuyHenLuc());
 
-        // Outsider cannot delete cancelled topic; student leader can delete DA_HUY topic
         assertThrows(SecurityException.class,
                 () -> deTaiService.deleteDeTai("DT09", "SINH_VIEN", "SV999"));
         deTaiService.deleteDeTai("DT09", "SINH_VIEN", "SV001");
@@ -436,18 +493,15 @@ class DeTaiServiceTest {
         approvedTopic.setSoLuongHienTai(2);
         when(deTaiRepository.findByMaDeTai("DT10")).thenReturn(Optional.of(approvedTopic));
 
-        // Approved topic schedules 24h cancel -> CHO_HUY with +24h timestamp
         DeTaiDTO pendingCancel = deTaiService.huyDeTai("DT10", "GIANG_VIEN", "GV001");
         assertEquals("CHO_HUY", pendingCancel.getTrangThai());
         assertEquals("DA_DUYET", pendingCancel.getTrangThaiTruocHuy());
         assertNotNull(pendingCancel.getHuyHenLuc());
 
-        // Advisor/Leader reverts cancel -> restored intact to DA_DUYET
         DeTaiDTO reverted = deTaiService.boHuyDeTai("DT10", "GIANG_VIEN", "GV001");
         assertEquals("DA_DUYET", reverted.getTrangThai());
         assertNull(reverted.getHuyHenLuc());
 
-        // Member cannot self-withdraw once topic is already approved (DA_DUYET)
         DangKy reg = new DangKy();
         reg.setId(22L);
         reg.setMaDeTai("DT10");
@@ -460,11 +514,56 @@ class DeTaiServiceTest {
         assertThrows(IllegalStateException.class,
                 () -> deTaiService.yeuCauRutDangKy(22L, "SINH_VIEN", "SV002"));
 
-        // While topic is still CHO_DUYET, member withdraws -> rutHenLuc set +3h, then reverts -> null
         approvedTopic.setTrangThai("CHO_DUYET");
         DangKyDTO withdrawReq = deTaiService.yeuCauRutDangKy(22L, "SINH_VIEN", "SV002");
         assertNotNull(withdrawReq.getRutHenLuc());
         DangKyDTO withdrawUndo = deTaiService.boRutDangKy(22L, "SINH_VIEN", "SV002");
         assertNull(withdrawUndo.getRutHenLuc());
+    }
+
+    @Test
+    void lecturerTopicStartsWithZeroMembersAndAutoPromotesFirstApprovedStudent() {
+        when(deTaiRepository.findAll()).thenReturn(List.of());
+        when(deTaiRepository.existsByMaDeTai("DT01")).thenReturn(false);
+        when(deTaiRepository.findByMaGvhd("GV001")).thenReturn(List.of());
+        when(deTaiRepository.save(any(DeTai.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TaoDeTaiRequest req = new TaoDeTaiRequest();
+        req.setTenDeTai("Hệ thống giám sát nông nghiệp thông minh");
+        req.setLinhVuc("IoT");
+        req.setMoTa("Giảng viên đề xuất đề tài kêu gọi sinh viên tham gia");
+        req.setMaGvhd("GV999");
+        req.setTenGvhd("TS. Nguyễn Văn Hùng");
+        req.setLoaiDeTai("SINH_VIEN");
+        req.setSoLuongToiDa(5);
+
+        DeTaiDTO created = deTaiService.createDeTai(req, "GIANG_VIEN", "GV001", "CNTT");
+        assertEquals("GV001", created.getMaGvhd());
+        assertEquals(0, created.getSoLuongHienTai());
+        assertNull(created.getMaSvChuNhiem());
+
+        DeTai persisted = new DeTai();
+        persisted.setMaDeTai("DT01");
+        persisted.setMaGvhd("GV001");
+        persisted.setTrangThai("CHO_DUYET");
+        persisted.setSoLuongHienTai(0);
+        persisted.setSoLuongToiDa(5);
+
+        DangKy pending = new DangKy();
+        pending.setId(99L);
+        pending.setMaDeTai("DT01");
+        pending.setMaSv("SV004");
+        pending.setVaiTroThanhVien("THANH_VIEN");
+        pending.setTrangThai("CHO_DUYET");
+
+        when(deTaiRepository.findByMaDeTai("DT01")).thenReturn(Optional.of(persisted));
+        when(dangKyRepository.findById(99L)).thenReturn(Optional.of(pending));
+        when(dangKyRepository.findByMaSv("SV004")).thenReturn(List.of(pending));
+        when(dangKyRepository.save(any(DangKy.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        DeTaiDTO afterApprove = deTaiService.duyetThanhVien("DT01", 99L, true, "GIANG_VIEN", "GV001");
+        assertEquals(1, afterApprove.getSoLuongHienTai());
+        assertEquals("SV004", afterApprove.getMaSvChuNhiem());
+        assertEquals("CHU_NHIEM", pending.getVaiTroThanhVien());
     }
 }

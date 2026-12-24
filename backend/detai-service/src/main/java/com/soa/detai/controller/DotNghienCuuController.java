@@ -36,31 +36,43 @@ public class DotNghienCuuController {
     }
 
     @PostMapping
-    public ResponseEntity<ApiResponse<DotNghienCuuDTO>> createDot(@RequestBody TaoDotNghienCuuRequest req) {
+    public ResponseEntity<ApiResponse<DotNghienCuuDTO>> createDot(
+            @RequestBody TaoDotNghienCuuRequest req,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok("Tạo Đợt NCKH thành công", dotService.createDot(req)));
+                .body(ApiResponse.ok("Tạo Đợt NCKH thành công", dotService.createDot(req, authRole)));
     }
 
     @PutMapping("/{maDot}")
     public ResponseEntity<ApiResponse<DotNghienCuuDTO>> updateDot(
             @PathVariable String maDot,
-            @RequestBody TaoDotNghienCuuRequest req) {
-        return ResponseEntity.ok(ApiResponse.ok("Cập nhật Đợt NCKH thành công", dotService.updateDot(maDot, req)));
+            @RequestBody TaoDotNghienCuuRequest req,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole) {
+        return ResponseEntity.ok(ApiResponse.ok("Cập nhật Đợt NCKH thành công",
+                dotService.updateDot(maDot, req, authRole)));
     }
 
     @PostMapping("/{maDot}/mo")
-    public ResponseEntity<ApiResponse<DotNghienCuuDTO>> moDot(@PathVariable String maDot) {
-        return ResponseEntity.ok(ApiResponse.ok("Đã kích hoạt mở Đợt NCKH " + maDot, dotService.moDot(maDot)));
+    public ResponseEntity<ApiResponse<DotNghienCuuDTO>> moDot(
+            @PathVariable String maDot,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole) {
+        return ResponseEntity.ok(ApiResponse.ok("Đã kích hoạt mở Đợt NCKH " + maDot,
+                dotService.moDot(maDot, authRole)));
     }
 
     @PostMapping("/{maDot}/dong")
-    public ResponseEntity<ApiResponse<DotNghienCuuDTO>> dongDot(@PathVariable String maDot) {
-        return ResponseEntity.ok(ApiResponse.ok("Đã đóng Đợt NCKH " + maDot, dotService.dongDot(maDot)));
+    public ResponseEntity<ApiResponse<DotNghienCuuDTO>> dongDot(
+            @PathVariable String maDot,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole) {
+        return ResponseEntity.ok(ApiResponse.ok("Đã đóng Đợt NCKH " + maDot,
+                dotService.dongDot(maDot, authRole)));
     }
 
     @DeleteMapping("/{maDot}")
-    public ResponseEntity<ApiResponse<Void>> deleteDot(@PathVariable String maDot) {
-        dotService.deleteDot(maDot);
+    public ResponseEntity<ApiResponse<Void>> deleteDot(
+            @PathVariable String maDot,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole) {
+        dotService.deleteDot(maDot, authRole);
         return ResponseEntity.ok(ApiResponse.ok("Đã xóa Đợt NCKH " + maDot, null));
     }
 }

@@ -10,6 +10,7 @@ public class CouncilDTOs {
         private String tenHoiDong;
         private String loaiHoiDong;
         private String maDot;
+        private String maKhoa;
         private LocalDate ngayHop;
         private String diaDiem;
         private String trangThai;
@@ -37,6 +38,8 @@ public class CouncilDTOs {
         public void setLoaiHoiDong(String loaiHoiDong) { this.loaiHoiDong = loaiHoiDong; }
         public String getMaDot() { return maDot; }
         public void setMaDot(String maDot) { this.maDot = maDot; }
+        public String getMaKhoa() { return maKhoa; }
+        public void setMaKhoa(String maKhoa) { this.maKhoa = maKhoa; }
         public LocalDate getNgayHop() { return ngayHop; }
         public void setNgayHop(LocalDate ngayHop) { this.ngayHop = ngayHop; }
         public String getDiaDiem() { return diaDiem; }
@@ -110,6 +113,7 @@ public class CouncilDTOs {
         private String tenHoiDong;
         private String loaiHoiDong;
         private String maDot;
+        private String maKhoa;
         private LocalDate ngayHop;
         private String diaDiem;
 
@@ -123,6 +127,8 @@ public class CouncilDTOs {
         public void setLoaiHoiDong(String loaiHoiDong) { this.loaiHoiDong = loaiHoiDong; }
         public String getMaDot() { return maDot; }
         public void setMaDot(String maDot) { this.maDot = maDot; }
+        public String getMaKhoa() { return maKhoa; }
+        public void setMaKhoa(String maKhoa) { this.maKhoa = maKhoa; }
         public LocalDate getNgayHop() { return ngayHop; }
         public void setNgayHop(LocalDate ngayHop) { this.ngayHop = ngayHop; }
         public String getDiaDiem() { return diaDiem; }

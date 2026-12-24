@@ -20,9 +20,11 @@ public class CouncilController {
     }
 
     @PostMapping
-    public ResponseEntity<ApiResponse<HoiDongDTO>> taoHoiDong(@RequestBody TaoHoiDongRequest req) {
+    public ResponseEntity<ApiResponse<HoiDongDTO>> taoHoiDong(
+            @RequestBody TaoHoiDongRequest req,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok("Thành lập hội đồng thành công", councilService.taoHoiDong(req)));
+                .body(ApiResponse.ok("Thành lập hội đồng thành công", councilService.taoHoiDong(req, authRole)));
     }
 
     @GetMapping
@@ -36,32 +38,48 @@ public class CouncilController {
     }
 
     @PostMapping("/{ma}/phan-cong")
-    public ResponseEntity<ApiResponse<ThanhVienHoiDongDTO>> phanCongGiangVien(@PathVariable String ma, @RequestBody PhanCongGVRequest req) {
+    public ResponseEntity<ApiResponse<ThanhVienHoiDongDTO>> phanCongGiangVien(
+            @PathVariable String ma,
+            @RequestBody PhanCongGVRequest req,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok("Phân công giảng viên vào hội đồng thành công", councilService.phanCongGiangVien(ma, req)));
+                .body(ApiResponse.ok("Phân công giảng viên vào hội đồng thành công",
+                        councilService.phanCongGiangVien(ma, req, authRole)));
     }
 
     @PostMapping("/{ma}/gan-de-tai")
-    public ResponseEntity<ApiResponse<PhanCongDeTaiDTO>> ganDeTai(@PathVariable String ma, @RequestBody GanDeTaiRequest req) {
+    public ResponseEntity<ApiResponse<PhanCongDeTaiDTO>> ganDeTai(
+            @PathVariable String ma,
+            @RequestBody GanDeTaiRequest req,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok("Gán đề tài cho hội đồng thành công", councilService.ganDeTai(ma, req)));
+                .body(ApiResponse.ok("Gán đề tài cho hội đồng thành công",
+                        councilService.ganDeTai(ma, req, authRole)));
     }
 
     @DeleteMapping("/{ma}")
-    public ResponseEntity<ApiResponse<Void>> xoaHoiDong(@PathVariable String ma) {
-        councilService.xoaHoiDong(ma);
+    public ResponseEntity<ApiResponse<Void>> xoaHoiDong(
+            @PathVariable String ma,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole) {
+        councilService.xoaHoiDong(ma, authRole);
         return ResponseEntity.ok(ApiResponse.ok("Đã xóa hội đồng " + ma + " khỏi hệ thống", null));
     }
 
     @DeleteMapping("/{ma}/thanh-vien/{id}")
-    public ResponseEntity<ApiResponse<Void>> xoaThanhVien(@PathVariable String ma, @PathVariable Long id) {
-        councilService.xoaThanhVien(ma, id);
+    public ResponseEntity<ApiResponse<Void>> xoaThanhVien(
+            @PathVariable String ma,
+            @PathVariable Long id,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole) {
+        councilService.xoaThanhVien(ma, id, authRole);
         return ResponseEntity.ok(ApiResponse.ok("Đã gỡ giảng viên khỏi hội đồng " + ma, null));
     }
 
     @DeleteMapping("/{ma}/de-tai/{id}")
-    public ResponseEntity<ApiResponse<Void>> goDeTai(@PathVariable String ma, @PathVariable Long id) {
-        councilService.goDeTai(ma, id);
+    public ResponseEntity<ApiResponse<Void>> goDeTai(
+            @PathVariable String ma,
+            @PathVariable Long id,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole) {
+        councilService.goDeTai(ma, id, authRole);
         return ResponseEntity.ok(ApiResponse.ok("Đã gỡ đề tài khỏi hội đồng " + ma, null));
     }
 }

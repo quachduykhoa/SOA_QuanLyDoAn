@@ -19,7 +19,6 @@ public class UserController {
         this.userService = userService;
     }
 
-    // --- SINH VIEN ENDPOINTS ---
     @GetMapping("/sinhvien")
     public ResponseEntity<ApiResponse<List<SinhVienDTO>>> getAllSinhVien() {
         return ResponseEntity.ok(ApiResponse.ok(userService.getAllSinhVien()));
@@ -47,7 +46,6 @@ public class UserController {
         return ResponseEntity.ok(ApiResponse.ok("Xóa sinh viên thành công", null));
     }
 
-    // --- GIANG VIEN ENDPOINTS ---
     @GetMapping("/giangvien")
     public ResponseEntity<ApiResponse<List<GiangVienDTO>>> getAllGiangVien() {
         return ResponseEntity.ok(ApiResponse.ok(userService.getAllGiangVien()));
@@ -64,7 +62,6 @@ public class UserController {
                 .body(ApiResponse.ok("Thêm giảng viên thành công", userService.createGiangVien(dto)));
     }
 
-    // --- KHOA & LOP ENDPOINTS ---
     @GetMapping("/khoa")
     public ResponseEntity<ApiResponse<List<KhoaDTO>>> getAllKhoa() {
         return ResponseEntity.ok(ApiResponse.ok(userService.getAllKhoa()));

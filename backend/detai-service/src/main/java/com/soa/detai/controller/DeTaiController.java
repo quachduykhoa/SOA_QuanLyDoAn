@@ -2,7 +2,9 @@ package com.soa.detai.controller;
 
 import com.soa.detai.dto.ApiResponse;
 import com.soa.detai.dto.DeTaiDTOs.*;
+import com.soa.detai.service.TopicDuplicateService;
 import com.soa.detai.service.interfaces.IDeTaiService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -14,16 +16,21 @@ import java.util.List;
 public class DeTaiController {
 
     private final IDeTaiService deTaiService;
+    private final TopicDuplicateService topicDuplicateService;
 
-    public DeTaiController(IDeTaiService deTaiService) {
+    public DeTaiController(IDeTaiService deTaiService,
+                           @Autowired(required = false) TopicDuplicateService topicDuplicateService) {
         this.deTaiService = deTaiService;
+        this.topicDuplicateService = topicDuplicateService;
     }
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<DeTaiDTO>>> getAllDeTai(
             @RequestParam(required = false) String trangThai,
-            @RequestParam(required = false) String maDot) {
-        List<DeTaiDTO> result = deTaiService.getAllDeTai(trangThai);
+            @RequestParam(required = false) String maDot,
+            @RequestParam(required = false) String maKhoa,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole) {
+        List<DeTaiDTO> result = deTaiService.getAllDeTai(trangThai, maKhoa, authRole);
         if (maDot != null && !maDot.isBlank()) {
             String target = maDot.trim();
             result = result.stream().filter(dt -> target.equals(dt.getMaDot())).toList();
@@ -36,9 +43,12 @@ public class DeTaiController {
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String trangThai,
             @RequestParam(required = false) String linhVuc,
+            @RequestParam(required = false) String maKhoa,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        return ResponseEntity.ok(ApiResponse.ok(deTaiService.timKiemDeTai(q, trangThai, linhVuc, page, size)));
+            @RequestParam(defaultValue = "10") int size,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                deTaiService.timKiemDeTai(q, trangThai, linhVuc, maKhoa, page, size, authRole)));
     }
 
     @GetMapping("/cua-toi")
@@ -58,10 +68,29 @@ public class DeTaiController {
         return ResponseEntity.ok(ApiResponse.ok(deTaiService.getThanhVienDeTai(maDeTai)));
     }
 
+    @PostMapping("/kiem-tra-trung")
+    public ResponseEntity<ApiResponse<DuplicateCheckResult>> kiemTraTrung(@RequestBody DuplicateCheckRequest req) {
+        if (topicDuplicateService == null) {
+            DuplicateCheckResult fallback = new DuplicateCheckResult(
+                    "AN_TOAN", false, 0.0, "Dịch vụ kiểm tra trùng lặp hiện không khả dụng.", List.of());
+            return ResponseEntity.ok(ApiResponse.ok(fallback.getThongDiep(), fallback));
+        }
+        String tenDeTai = req != null ? req.getTenDeTai() : null;
+        String moTa = req != null ? req.getMoTa() : null;
+        String excludeMaDeTai = req != null ? req.getExcludeMaDeTai() : null;
+        DuplicateCheckResult result = topicDuplicateService.checkDuplicate(tenDeTai, moTa, excludeMaDeTai);
+        return ResponseEntity.ok(ApiResponse.ok(result.getThongDiep(), result));
+    }
+
     @PostMapping
-    public ResponseEntity<ApiResponse<DeTaiDTO>> createDeTai(@RequestBody TaoDeTaiRequest req) {
+    public ResponseEntity<ApiResponse<DeTaiDTO>> createDeTai(
+            @RequestBody TaoDeTaiRequest req,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
+            @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh,
+            @RequestHeader(value = "X-Auth-MaKhoa", required = false) String authMaKhoa) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok("Tạo đề tài thành công", deTaiService.createDeTai(req)));
+                .body(ApiResponse.ok("Tạo đề tài thành công",
+                        deTaiService.createDeTai(req, authRole, authMaDinhDanh, authMaKhoa)));
     }
 
     @PutMapping("/{maDeTai}")
@@ -89,7 +118,7 @@ public class DeTaiController {
             @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
             @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh) {
         return ResponseEntity.ok(ApiResponse.ok("Duyệt đề tài theo thuyết minh thành công",
-                deTaiService.duyetDeTai(maDeTai, authRole, authMaDinhDanh)));
+                deTaiService.xetDuyetThuyetMinh(maDeTai, true, null, authRole, authMaDinhDanh)));
     }
 
     @PostMapping("/{maDeTai}/xet-duyet-thuyet-minh")
@@ -98,13 +127,11 @@ public class DeTaiController {
             @RequestBody XetDuyetThuyetMinhRequest req,
             @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
             @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh) {
-        boolean chapNhan = req != null && req.isChapNhan();
-        String lyDo = req != null ? req.getLyDo() : null;
-        String msg = chapNhan
+        String msg = req.isChapNhan()
                 ? "Hội đồng đã chấp nhận đề tài theo bản thuyết minh"
                 : "Hội đồng đã kết luận không chấp nhận đề tài";
         return ResponseEntity.ok(ApiResponse.ok(msg,
-                deTaiService.xetDuyetThuyetMinh(maDeTai, chapNhan, lyDo, authRole, authMaDinhDanh)));
+                deTaiService.xetDuyetThuyetMinh(maDeTai, req.isChapNhan(), req.getLyDo(), authRole, authMaDinhDanh)));
     }
 
     @PostMapping("/{maDeTai}/nop-nghiem-thu")
@@ -162,8 +189,7 @@ public class DeTaiController {
             @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
             @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh) {
         return ResponseEntity.ok(ApiResponse.ok(
-                deTaiService.getDanhSachChoDuyet(maDeTai, q, authRole, authMaDinhDanh)
-        ));
+                deTaiService.getDanhSachChoDuyet(maDeTai, q, authRole, authMaDinhDanh)));
     }
 
     @PutMapping("/{maDeTai}/dang-ky/{dangKyId}/duyet")
@@ -173,10 +199,9 @@ public class DeTaiController {
             @RequestBody DuyetThanhVienRequest req,
             @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
             @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh) {
-        boolean chapNhan = req != null && req.isChapNhan();
-        String msg = chapNhan ? "Đã đồng ý cho sinh viên tham gia nhóm đề tài" : "Đã từ chối yêu cầu tham gia nhóm";
+        String msg = req.isChapNhan() ? "Đã đồng ý cho sinh viên tham gia nhóm đề tài" : "Đã từ chối yêu cầu tham gia nhóm";
         return ResponseEntity.ok(ApiResponse.ok(msg,
-                deTaiService.duyetThanhVien(maDeTai, dangKyId, chapNhan, authRole, authMaDinhDanh)));
+                deTaiService.duyetThanhVien(maDeTai, dangKyId, req.isChapNhan(), authRole, authMaDinhDanh)));
     }
 
     @PutMapping("/{maDeTai}/phan-cong-dai-dien")
@@ -185,10 +210,8 @@ public class DeTaiController {
             @RequestBody PhanCongDaiDienRequest req,
             @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
             @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh) {
-        return ResponseEntity.ok(ApiResponse.ok(
-                "Phân công sinh viên đại diện nhóm thành công",
-                deTaiService.phanCongDaiDien(maDeTai, req != null ? req.getMaSv() : null, authRole, authMaDinhDanh)
-        ));
+        return ResponseEntity.ok(ApiResponse.ok("Phân công sinh viên đại diện nhóm thành công",
+                deTaiService.phanCongDaiDien(maDeTai, req.getMaSv(), authRole, authMaDinhDanh)));
     }
 
     @DeleteMapping("/{maDeTai}/thanh-vien/{dangKyId}")
@@ -206,7 +229,8 @@ public class DeTaiController {
             @RequestBody DangKyRequest req,
             @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
             @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaSv) {
-        if ("SINH_VIEN".equals(authRole) && authMaSv != null && !authMaSv.isBlank() && !authMaSv.equals(req.getMaSv())) {
+        if ("SINH_VIEN".equals(authRole) && authMaSv != null && !authMaSv.isBlank()
+                && !authMaSv.trim().equals(req.getMaSv() != null ? req.getMaSv().trim() : "")) {
             throw new SecurityException("Không được phép đăng ký thay cho sinh viên khác");
         }
         return ResponseEntity.status(HttpStatus.CREATED)

@@ -37,11 +37,17 @@ public class DeTai {
     @Column(name = "ma_dot", length = 30)
     private String maDot;
 
+    @Column(name = "ma_khoa", length = 20)
+    private String maKhoa;
+
+    @Column(name = "loai_de_tai", length = 20)
+    private String loaiDeTai = "SINH_VIEN";
+
     @Column(name = "so_luong_hien_tai")
     private Integer soLuongHienTai = 1;
 
     @Column(name = "so_luong_toi_da")
-    private Integer soLuongToiDa = 3;
+    private Integer soLuongToiDa = 5;
 
     @Column(length = 50)
     private String trangThai = "CHO_DUYET";
@@ -98,6 +104,10 @@ public class DeTai {
     public void setTenGvhd(String tenGvhd) { this.tenGvhd = tenGvhd; }
     public String getMaDot() { return maDot; }
     public void setMaDot(String maDot) { this.maDot = maDot; }
+    public String getMaKhoa() { return maKhoa; }
+    public void setMaKhoa(String maKhoa) { this.maKhoa = maKhoa; }
+    public String getLoaiDeTai() { return loaiDeTai != null ? loaiDeTai : "SINH_VIEN"; }
+    public void setLoaiDeTai(String loaiDeTai) { this.loaiDeTai = loaiDeTai; }
     public Integer getSoLuongHienTai() { return soLuongHienTai; }
     public void setSoLuongHienTai(Integer soLuongHienTai) { this.soLuongHienTai = soLuongHienTai; }
     public Integer getSoLuongToiDa() { return soLuongToiDa; }

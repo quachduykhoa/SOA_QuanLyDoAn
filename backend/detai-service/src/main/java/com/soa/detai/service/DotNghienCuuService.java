@@ -44,22 +44,26 @@ public class DotNghienCuuService implements IDotNghienCuuService {
         dto.setTuNgayChamNghiemThu(d.getTuNgayChamNghiemThu());
         dto.setHanChamNghiemThu(d.getHanChamNghiemThu());
         dto.setTrangThai(d.getTrangThai());
+        dto.setMaKhoa(d.getMaKhoa());
+        dto.setLoaiDot(d.getLoaiDot());
         dto.setNgayTao(d.getNgayTao());
 
         LocalDate today = LocalDate.now();
+        setQuyenGiaiDoan(dto, d, today);
+        setTenGiaiDoan(dto, d, today);
+        return dto;
+    }
+
+    private void setQuyenGiaiDoan(DotNghienCuuDTO dto, DotNghienCuu d, LocalDate today) {
         boolean isOpen = "DANG_MO".equalsIgnoreCase(d.getTrangThai());
-        boolean regOpen = isOpen && !today.isBefore(d.getNgayMoDangKy()) && !today.isAfter(d.getHanDangKy());
-        boolean outlineUploadOpen = isOpen && !today.isBefore(d.getNgayMoDangKy()) && !today.isAfter(d.getHanNopThuyetMinh());
-        boolean outlineGradeOpen = isOpen && !today.isBefore(d.getTuNgayChamDeCuong()) && !today.isAfter(d.getHanChamDeCuong());
-        boolean reportUploadOpen = isOpen && !today.isBefore(d.getNgayMoDangKy()) && !today.isAfter(d.getHanNopBaoCao());
-        boolean defenseGradeOpen = isOpen && !today.isBefore(d.getTuNgayChamNghiemThu()) && !today.isAfter(d.getHanChamNghiemThu());
+        dto.setChoPhepDangKy(isOpen && !today.isBefore(d.getNgayMoDangKy()) && !today.isAfter(d.getHanDangKy()));
+        dto.setChoPhepNopThuyetMinh(isOpen && !today.isBefore(d.getNgayMoDangKy()) && !today.isAfter(d.getHanNopThuyetMinh()));
+        dto.setChoPhepChamDeCuong(isOpen && !today.isBefore(d.getTuNgayChamDeCuong()) && !today.isAfter(d.getHanChamDeCuong()));
+        dto.setChoPhepNopBaoCao(isOpen && !today.isBefore(d.getNgayMoDangKy()) && !today.isAfter(d.getHanNopBaoCao()));
+        dto.setChoPhepChamNghiemThu(isOpen && !today.isBefore(d.getTuNgayChamNghiemThu()) && !today.isAfter(d.getHanChamNghiemThu()));
+    }
 
-        dto.setChoPhepDangKy(regOpen);
-        dto.setChoPhepNopThuyetMinh(outlineUploadOpen);
-        dto.setChoPhepChamDeCuong(outlineGradeOpen);
-        dto.setChoPhepNopBaoCao(reportUploadOpen);
-        dto.setChoPhepChamNghiemThu(defenseGradeOpen);
-
+    private void setTenGiaiDoan(DotNghienCuuDTO dto, DotNghienCuu d, LocalDate today) {
         String phaseCode;
         String phaseLabel;
         if ("DONG".equalsIgnoreCase(d.getTrangThai())) {
@@ -89,7 +93,6 @@ public class DotNghienCuuService implements IDotNghienCuuService {
         }
         dto.setGiaiDoanHienTai(phaseCode);
         dto.setTenGiaiDoanHienTai(phaseLabel);
-        return dto;
     }
 
     private void validateDates(TaoDotNghienCuuRequest req) {
@@ -103,32 +106,20 @@ public class DotNghienCuuService implements IDotNghienCuuService {
                 || req.getTuNgayChamNghiemThu() == null || req.getHanChamNghiemThu() == null) {
             throw new IllegalArgumentException("Vui lòng nhập đầy đủ 8 mốc thời gian quy định của Đợt NCKH");
         }
-        if (req.getHanDangKy().isBefore(req.getNgayMoDangKy())) {
-            throw new IllegalArgumentException("Hạn đăng ký phải lớn hơn hoặc bằng ngày mở đăng ký");
-        }
-        if (req.getHanNopThuyetMinh().isBefore(req.getHanDangKy())) {
-            throw new IllegalArgumentException("Hạn nộp bản thuyết minh phải lớn hơn hoặc bằng hạn đăng ký đề tài");
-        }
-        if (req.getTuNgayChamDeCuong().isBefore(req.getNgayMoDangKy())) {
-            throw new IllegalArgumentException("Ngày bắt đầu chấm đề cương không được trước ngày mở đăng ký");
-        }
-        if (req.getHanChamDeCuong().isBefore(req.getTuNgayChamDeCuong())) {
-            throw new IllegalArgumentException("Hạn chấm đề cương phải lớn hơn hoặc bằng ngày bắt đầu chấm đề cương");
-        }
-        if (req.getHanChamDeCuong().isBefore(req.getHanNopThuyetMinh())) {
-            throw new IllegalArgumentException("Hạn chấm đề cương phải sau hoặc bằng hạn nộp bản thuyết minh");
-        }
-        if (req.getHanNopBaoCao().isBefore(req.getHanChamDeCuong())) {
-            throw new IllegalArgumentException("Hạn nộp báo cáo hoàn thành phải sau hoặc bằng hạn chấm duyệt đề cương");
-        }
-        if (req.getHanChamNghiemThu().isBefore(req.getTuNgayChamNghiemThu())) {
-            throw new IllegalArgumentException("Hạn chấm nghiệm thu phải lớn hơn hoặc bằng ngày bắt đầu chấm nghiệm thu");
-        }
-        if (req.getHanChamNghiemThu().isBefore(req.getHanNopBaoCao())) {
-            throw new IllegalArgumentException("Hạn chấm nghiệm thu phải sau hoặc bằng hạn nộp báo cáo hoàn thành");
-        }
-        if (req.getTuNgayChamNghiemThu().isBefore(req.getTuNgayChamDeCuong())) {
-            throw new IllegalArgumentException("Thời gian chấm nghiệm thu không được trước thời gian chấm đề cương");
+        checkKhongTruoc(req.getHanDangKy(), req.getNgayMoDangKy(), "Hạn đăng ký phải lớn hơn hoặc bằng ngày mở đăng ký");
+        checkKhongTruoc(req.getHanNopThuyetMinh(), req.getHanDangKy(), "Hạn nộp bản thuyết minh phải lớn hơn hoặc bằng hạn đăng ký đề tài");
+        checkKhongTruoc(req.getTuNgayChamDeCuong(), req.getNgayMoDangKy(), "Ngày bắt đầu chấm đề cương không được trước ngày mở đăng ký");
+        checkKhongTruoc(req.getHanChamDeCuong(), req.getTuNgayChamDeCuong(), "Hạn chấm đề cương phải lớn hơn hoặc bằng ngày bắt đầu chấm đề cương");
+        checkKhongTruoc(req.getHanChamDeCuong(), req.getHanNopThuyetMinh(), "Hạn chấm đề cương phải sau hoặc bằng hạn nộp bản thuyết minh");
+        checkKhongTruoc(req.getHanNopBaoCao(), req.getHanChamDeCuong(), "Hạn nộp báo cáo hoàn thành phải sau hoặc bằng hạn chấm duyệt đề cương");
+        checkKhongTruoc(req.getHanChamNghiemThu(), req.getTuNgayChamNghiemThu(), "Hạn chấm nghiệm thu phải lớn hơn hoặc bằng ngày bắt đầu chấm nghiệm thu");
+        checkKhongTruoc(req.getHanChamNghiemThu(), req.getHanNopBaoCao(), "Hạn chấm nghiệm thu phải sau hoặc bằng hạn nộp báo cáo hoàn thành");
+        checkKhongTruoc(req.getTuNgayChamNghiemThu(), req.getTuNgayChamDeCuong(), "Thời gian chấm nghiệm thu không được trước thời gian chấm đề cương");
+    }
+
+    private void checkKhongTruoc(LocalDate later, LocalDate earlier, String msg) {
+        if (later.isBefore(earlier)) {
+            throw new IllegalArgumentException(msg);
         }
     }
 
@@ -150,15 +141,6 @@ public class DotNghienCuuService implements IDotNghienCuuService {
             candidate = next < 10 ? "DOT0" + next : "DOT" + next;
         }
         return candidate;
-    }
-
-    private void closeOtherOpenCycles(String exceptMaDot) {
-        for (DotNghienCuu other : dotRepository.findByTrangThai("DANG_MO")) {
-            if (exceptMaDot == null || !exceptMaDot.equals(other.getMaDot())) {
-                other.setTrangThai("DONG");
-                dotRepository.save(other);
-            }
-        }
     }
 
     private String normalizeStatus(String raw) {
@@ -193,10 +175,17 @@ public class DotNghienCuuService implements IDotNghienCuuService {
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy Đợt NCKH: " + maDot));
     }
 
+    private void requireManager(String authRole) {
+        if (!"QUAN_LY".equals(authRole)) {
+            throw new SecurityException("Chỉ cán bộ Quản lý NCKH (QUAN_LY) mới có quyền quản trị Đợt NCKH");
+        }
+    }
+
     @Override
     @Transactional
     @CacheEvict(value = "danhSachDeTai", allEntries = true)
-    public DotNghienCuuDTO createDot(TaoDotNghienCuuRequest req) {
+    public DotNghienCuuDTO createDot(TaoDotNghienCuuRequest req, String authRole) {
+        requireManager(authRole);
         validateDates(req);
         String maDot = (req.getMaDot() != null && !req.getMaDot().isBlank())
                 ? req.getMaDot().trim().toUpperCase(Locale.ROOT)
@@ -205,30 +194,23 @@ public class DotNghienCuuService implements IDotNghienCuuService {
             throw new IllegalArgumentException("Mã Đợt NCKH đã tồn tại: " + maDot);
         }
 
-        String status = normalizeStatus(req.getTrangThai());
-        if ("DANG_MO".equals(status)) {
-            closeOtherOpenCycles(null);
-        }
-
         DotNghienCuu d = new DotNghienCuu();
         d.setMaDot(maDot);
-        applyFields(d, req, status);
+        applyFields(d, req, normalizeStatus(req.getTrangThai()));
         return toDto(dotRepository.save(d));
     }
 
     @Override
     @Transactional
     @CacheEvict(value = "danhSachDeTai", allEntries = true)
-    public DotNghienCuuDTO updateDot(String maDot, TaoDotNghienCuuRequest req) {
+    public DotNghienCuuDTO updateDot(String maDot, TaoDotNghienCuuRequest req, String authRole) {
+        requireManager(authRole);
         DotNghienCuu d = dotRepository.findByMaDot(maDot)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy Đợt NCKH: " + maDot));
         validateDates(req);
         String status = req.getTrangThai() != null && !req.getTrangThai().isBlank()
                 ? normalizeStatus(req.getTrangThai())
                 : d.getTrangThai();
-        if ("DANG_MO".equals(status)) {
-            closeOtherOpenCycles(maDot);
-        }
         applyFields(d, req, status);
         return toDto(dotRepository.save(d));
     }
@@ -244,16 +226,18 @@ public class DotNghienCuuService implements IDotNghienCuuService {
         d.setHanNopBaoCao(req.getHanNopBaoCao());
         d.setTuNgayChamNghiemThu(req.getTuNgayChamNghiemThu());
         d.setHanChamNghiemThu(req.getHanChamNghiemThu());
+        d.setMaKhoa(req.getMaKhoa() != null && !req.getMaKhoa().isBlank() ? req.getMaKhoa().trim().toUpperCase(Locale.ROOT) : null);
+        d.setLoaiDot(req.getLoaiDot() != null && !req.getLoaiDot().isBlank() ? req.getLoaiDot().trim().toUpperCase(Locale.ROOT) : "SINH_VIEN");
         d.setTrangThai(status);
     }
 
     @Override
     @Transactional
     @CacheEvict(value = "danhSachDeTai", allEntries = true)
-    public DotNghienCuuDTO moDot(String maDot) {
+    public DotNghienCuuDTO moDot(String maDot, String authRole) {
+        requireManager(authRole);
         DotNghienCuu d = dotRepository.findByMaDot(maDot)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy Đợt NCKH: " + maDot));
-        closeOtherOpenCycles(maDot);
         d.setTrangThai("DANG_MO");
         return toDto(dotRepository.save(d));
     }
@@ -261,7 +245,8 @@ public class DotNghienCuuService implements IDotNghienCuuService {
     @Override
     @Transactional
     @CacheEvict(value = "danhSachDeTai", allEntries = true)
-    public DotNghienCuuDTO dongDot(String maDot) {
+    public DotNghienCuuDTO dongDot(String maDot, String authRole) {
+        requireManager(authRole);
         DotNghienCuu d = dotRepository.findByMaDot(maDot)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy Đợt NCKH: " + maDot));
         d.setTrangThai("DONG");
@@ -270,7 +255,8 @@ public class DotNghienCuuService implements IDotNghienCuuService {
 
     @Override
     @Transactional
-    public void deleteDot(String maDot) {
+    public void deleteDot(String maDot, String authRole) {
+        requireManager(authRole);
         DotNghienCuu d = dotRepository.findByMaDot(maDot)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy Đợt NCKH: " + maDot));
         if (deTaiRepository.existsByMaDot(maDot)) {

@@ -12,6 +12,9 @@ public class DeTaiDTOs {
         private Long id;
         private String maSv;
         private String hoTen;
+        private String lop;
+        private String khoa;
+        private String email;
         private String vaiTroThanhVien;
         private String trangThai;
         private LocalDateTime ngayDangKy;
@@ -43,6 +46,12 @@ public class DeTaiDTOs {
         public void setMaSv(String maSv) { this.maSv = maSv; }
         public String getHoTen() { return hoTen; }
         public void setHoTen(String hoTen) { this.hoTen = hoTen; }
+        public String getLop() { return lop; }
+        public void setLop(String lop) { this.lop = lop; }
+        public String getKhoa() { return khoa; }
+        public void setKhoa(String khoa) { this.khoa = khoa; }
+        public String getEmail() { return email; }
+        public void setEmail(String email) { this.email = email; }
         public String getVaiTroThanhVien() { return vaiTroThanhVien; }
         public void setVaiTroThanhVien(String vaiTroThanhVien) { this.vaiTroThanhVien = vaiTroThanhVien; }
         public String getTrangThai() { return trangThai; }
@@ -62,8 +71,11 @@ public class DeTaiDTOs {
         private String maSvChuNhiem;
         private String maGvhd;
         private String tenGvhd;
+        private String khoaGvhd;
         private String maDot;
         private String tenDot;
+        private String maKhoa;
+        private String loaiDeTai;
         private Integer soLuongHienTai;
         private Integer soLuongToiDa;
         private String trangThai;
@@ -107,10 +119,16 @@ public class DeTaiDTOs {
         public void setMaGvhd(String maGvhd) { this.maGvhd = maGvhd; }
         public String getTenGvhd() { return tenGvhd; }
         public void setTenGvhd(String tenGvhd) { this.tenGvhd = tenGvhd; }
+        public String getKhoaGvhd() { return khoaGvhd; }
+        public void setKhoaGvhd(String khoaGvhd) { this.khoaGvhd = khoaGvhd; }
         public String getMaDot() { return maDot; }
         public void setMaDot(String maDot) { this.maDot = maDot; }
         public String getTenDot() { return tenDot; }
         public void setTenDot(String tenDot) { this.tenDot = tenDot; }
+        public String getMaKhoa() { return maKhoa; }
+        public void setMaKhoa(String maKhoa) { this.maKhoa = maKhoa; }
+        public String getLoaiDeTai() { return loaiDeTai; }
+        public void setLoaiDeTai(String loaiDeTai) { this.loaiDeTai = loaiDeTai; }
         public Integer getSoLuongHienTai() { return soLuongHienTai; }
         public void setSoLuongHienTai(Integer soLuongHienTai) { this.soLuongHienTai = soLuongHienTai; }
         public Integer getSoLuongToiDa() { return soLuongToiDa; }
@@ -140,7 +158,10 @@ public class DeTaiDTOs {
         private String maSvChuNhiem;
         private String maGvhd;
         private String tenGvhd;
+        private String khoaGvhd;
         private String maDot;
+        private String maKhoa;
+        private String loaiDeTai;
         private Integer soLuongToiDa;
 
         public TaoDeTaiRequest() {}
@@ -161,8 +182,14 @@ public class DeTaiDTOs {
         public void setMaGvhd(String maGvhd) { this.maGvhd = maGvhd; }
         public String getTenGvhd() { return tenGvhd; }
         public void setTenGvhd(String tenGvhd) { this.tenGvhd = tenGvhd; }
+        public String getKhoaGvhd() { return khoaGvhd; }
+        public void setKhoaGvhd(String khoaGvhd) { this.khoaGvhd = khoaGvhd; }
         public String getMaDot() { return maDot; }
         public void setMaDot(String maDot) { this.maDot = maDot; }
+        public String getMaKhoa() { return maKhoa; }
+        public void setMaKhoa(String maKhoa) { this.maKhoa = maKhoa; }
+        public String getLoaiDeTai() { return loaiDeTai; }
+        public void setLoaiDeTai(String loaiDeTai) { this.loaiDeTai = loaiDeTai; }
         public Integer getSoLuongToiDa() { return soLuongToiDa; }
         public void setSoLuongToiDa(Integer soLuongToiDa) { this.soLuongToiDa = soLuongToiDa; }
     }
@@ -266,6 +293,9 @@ public class DeTaiDTOs {
     public static class SinhVienClientDTO {
         private String maSv;
         private String hoTen;
+        private String lop;
+        private String khoa;
+        private String email;
         private String trangThai;
 
         public SinhVienClientDTO() {}
@@ -274,8 +304,35 @@ public class DeTaiDTOs {
         public void setMaSv(String maSv) { this.maSv = maSv; }
         public String getHoTen() { return hoTen; }
         public void setHoTen(String hoTen) { this.hoTen = hoTen; }
+        public String getLop() { return lop; }
+        public void setLop(String lop) { this.lop = lop; }
+        public String getKhoa() { return khoa; }
+        public void setKhoa(String khoa) { this.khoa = khoa; }
+        public String getEmail() { return email; }
+        public void setEmail(String email) { this.email = email; }
         public String getTrangThai() { return trangThai; }
         public void setTrangThai(String trangThai) { this.trangThai = trangThai; }
+    }
+
+    public static class GiangVienClientDTO {
+        private String maGv;
+        private String hoTen;
+        private String hocVi;
+        private String khoa;
+        private String boMon;
+
+        public GiangVienClientDTO() {}
+
+        public String getMaGv() { return maGv; }
+        public void setMaGv(String maGv) { this.maGv = maGv; }
+        public String getHoTen() { return hoTen; }
+        public void setHoTen(String hoTen) { this.hoTen = hoTen; }
+        public String getHocVi() { return hocVi; }
+        public void setHocVi(String hocVi) { this.hocVi = hocVi; }
+        public String getKhoa() { return khoa; }
+        public void setKhoa(String khoa) { this.khoa = khoa; }
+        public String getBoMon() { return boMon; }
+        public void setBoMon(String boMon) { this.boMon = boMon; }
     }
 
     public static class DuyetThanhVienRequest {
@@ -291,6 +348,7 @@ public class DeTaiDTOs {
     public static class DiemClientDTO {
         private Long id;
         private String maDeTai;
+        private String maGv;
         private String loaiDiem;
         private Double diemSo;
 
@@ -298,6 +356,8 @@ public class DeTaiDTOs {
         public void setId(Long id) { this.id = id; }
         public String getMaDeTai() { return maDeTai; }
         public void setMaDeTai(String maDeTai) { this.maDeTai = maDeTai; }
+        public String getMaGv() { return maGv; }
+        public void setMaGv(String maGv) { this.maGv = maGv; }
         public String getLoaiDiem() { return loaiDiem; }
         public void setLoaiDiem(String loaiDiem) { this.loaiDiem = loaiDiem; }
         public Double getDiemSo() { return diemSo; }
@@ -386,6 +446,8 @@ public class DeTaiDTOs {
         private LocalDate tuNgayChamNghiemThu;
         private LocalDate hanChamNghiemThu;
         private String trangThai;
+        private String maKhoa;
+        private String loaiDot;
         private LocalDateTime ngayTao;
         private String giaiDoanHienTai;
         private String tenGiaiDoanHienTai;
@@ -421,6 +483,10 @@ public class DeTaiDTOs {
         public void setHanChamNghiemThu(LocalDate hanChamNghiemThu) { this.hanChamNghiemThu = hanChamNghiemThu; }
         public String getTrangThai() { return trangThai; }
         public void setTrangThai(String trangThai) { this.trangThai = trangThai; }
+        public String getMaKhoa() { return maKhoa; }
+        public void setMaKhoa(String maKhoa) { this.maKhoa = maKhoa; }
+        public String getLoaiDot() { return loaiDot; }
+        public void setLoaiDot(String loaiDot) { this.loaiDot = loaiDot; }
         public LocalDateTime getNgayTao() { return ngayTao; }
         public void setNgayTao(LocalDateTime ngayTao) { this.ngayTao = ngayTao; }
         public String getGiaiDoanHienTai() { return giaiDoanHienTai; }
@@ -452,6 +518,8 @@ public class DeTaiDTOs {
         private LocalDate tuNgayChamNghiemThu;
         private LocalDate hanChamNghiemThu;
         private String trangThai;
+        private String maKhoa;
+        private String loaiDot;
 
         public String getMaDot() { return maDot; }
         public void setMaDot(String maDot) { this.maDot = maDot; }
@@ -477,5 +545,82 @@ public class DeTaiDTOs {
         public void setHanChamNghiemThu(LocalDate hanChamNghiemThu) { this.hanChamNghiemThu = hanChamNghiemThu; }
         public String getTrangThai() { return trangThai; }
         public void setTrangThai(String trangThai) { this.trangThai = trangThai; }
+        public String getMaKhoa() { return maKhoa; }
+        public void setMaKhoa(String maKhoa) { this.maKhoa = maKhoa; }
+        public String getLoaiDot() { return loaiDot; }
+        public void setLoaiDot(String loaiDot) { this.loaiDot = loaiDot; }
+    }
+
+    public static class DuplicateCheckRequest {
+        private String tenDeTai;
+        private String moTa;
+        private String excludeMaDeTai;
+
+        public String getTenDeTai() { return tenDeTai; }
+        public void setTenDeTai(String tenDeTai) { this.tenDeTai = tenDeTai; }
+        public String getMoTa() { return moTa; }
+        public void setMoTa(String moTa) { this.moTa = moTa; }
+        public String getExcludeMaDeTai() { return excludeMaDeTai; }
+        public void setExcludeMaDeTai(String excludeMaDeTai) { this.excludeMaDeTai = excludeMaDeTai; }
+    }
+
+    public static class DuplicateMatchDTO {
+        private String maDeTai;
+        private String tenDeTai;
+        private String maDot;
+        private String maKhoa;
+        private String trangThai;
+        private double tyLeTrung;
+
+        public DuplicateMatchDTO() {}
+        public DuplicateMatchDTO(String maDeTai, String tenDeTai, String maDot, String maKhoa, String trangThai, double tyLeTrung) {
+            this.maDeTai = maDeTai;
+            this.tenDeTai = tenDeTai;
+            this.maDot = maDot;
+            this.maKhoa = maKhoa;
+            this.trangThai = trangThai;
+            this.tyLeTrung = tyLeTrung;
+        }
+
+        public String getMaDeTai() { return maDeTai; }
+        public void setMaDeTai(String maDeTai) { this.maDeTai = maDeTai; }
+        public String getTenDeTai() { return tenDeTai; }
+        public void setTenDeTai(String tenDeTai) { this.tenDeTai = tenDeTai; }
+        public String getMaDot() { return maDot; }
+        public void setMaDot(String maDot) { this.maDot = maDot; }
+        public String getMaKhoa() { return maKhoa; }
+        public void setMaKhoa(String maKhoa) { this.maKhoa = maKhoa; }
+        public String getTrangThai() { return trangThai; }
+        public void setTrangThai(String trangThai) { this.trangThai = trangThai; }
+        public double getTyLeTrung() { return tyLeTrung; }
+        public void setTyLeTrung(double tyLeTrung) { this.tyLeTrung = tyLeTrung; }
+    }
+
+    public static class DuplicateCheckResult {
+        private String mucDo;
+        private boolean biChan;
+        private double tyLeCaoNhat;
+        private String thongDiep;
+        private List<DuplicateMatchDTO> danhSachTrung;
+
+        public DuplicateCheckResult() {}
+        public DuplicateCheckResult(String mucDo, boolean biChan, double tyLeCaoNhat, String thongDiep, List<DuplicateMatchDTO> danhSachTrung) {
+            this.mucDo = mucDo;
+            this.biChan = biChan;
+            this.tyLeCaoNhat = tyLeCaoNhat;
+            this.thongDiep = thongDiep;
+            this.danhSachTrung = danhSachTrung;
+        }
+
+        public String getMucDo() { return mucDo; }
+        public void setMucDo(String mucDo) { this.mucDo = mucDo; }
+        public boolean isBiChan() { return biChan; }
+        public void setBiChan(boolean biChan) { this.biChan = biChan; }
+        public double getTyLeCaoNhat() { return tyLeCaoNhat; }
+        public void setTyLeCaoNhat(double tyLeCaoNhat) { this.tyLeCaoNhat = tyLeCaoNhat; }
+        public String getThongDiep() { return thongDiep; }
+        public void setThongDiep(String thongDiep) { this.thongDiep = thongDiep; }
+        public List<DuplicateMatchDTO> getDanhSachTrung() { return danhSachTrung; }
+        public void setDanhSachTrung(List<DuplicateMatchDTO> danhSachTrung) { this.danhSachTrung = danhSachTrung; }
     }
 }
