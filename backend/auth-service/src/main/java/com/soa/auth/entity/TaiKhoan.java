@@ -56,6 +56,12 @@ public class TaiKhoan {
     @Column(name = "reset_otp_attempts")
     private Integer resetOtpAttempts = 0;
 
+    @Column(name = "totp_secret", length = 128)
+    private String totpSecret;
+
+    @Column(name = "totp_enabled")
+    private Boolean totpEnabled = false;
+
     public TaiKhoan() {}
 
     @PrePersist
@@ -112,4 +118,10 @@ public class TaiKhoan {
 
     public Integer getResetOtpAttempts() { return resetOtpAttempts != null ? resetOtpAttempts : 0; }
     public void setResetOtpAttempts(Integer resetOtpAttempts) { this.resetOtpAttempts = resetOtpAttempts; }
+
+    public String getTotpSecret() { return totpSecret; }
+    public void setTotpSecret(String totpSecret) { this.totpSecret = totpSecret; }
+
+    public boolean isTotpEnabled() { return Boolean.TRUE.equals(totpEnabled); }
+    public void setTotpEnabled(Boolean totpEnabled) { this.totpEnabled = totpEnabled; }
 }

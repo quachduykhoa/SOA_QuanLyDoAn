@@ -9,6 +9,7 @@ import com.soa.auth.entity.TaiKhoan;
 import com.soa.auth.repository.RefreshTokenRepository;
 import com.soa.auth.repository.TaiKhoanRepository;
 import com.soa.auth.security.JwtService;
+import com.soa.auth.security.TotpService;
 import com.soa.auth.service.interfaces.IAuthService;
 import com.soa.common.security.HmacSigner;
 import feign.FeignException;
@@ -21,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class AuthService implements IAuthService {
@@ -40,7 +42,9 @@ public class AuthService implements IAuthService {
     private final EmailService emailService;
     private final UserClient userClient;
     private final TokenBlacklistService tokenBlacklistService;
+    private final TotpService totpService;
     private final SecureRandom secureRandom = new SecureRandom();
+    private final Map<String, String> localMfaTokens = new ConcurrentHashMap<>();
 
     public AuthService(TaiKhoanRepository taiKhoanRepository,
                        RefreshTokenRepository refreshTokenRepository,
@@ -48,7 +52,7 @@ public class AuthService implements IAuthService {
                        JwtService jwtService,
                        EmailService emailService,
                        UserClient userClient) {
-        this(taiKhoanRepository, refreshTokenRepository, passwordEncoder, jwtService, emailService, userClient, null);
+        this(taiKhoanRepository, refreshTokenRepository, passwordEncoder, jwtService, emailService, userClient, null, new TotpService());
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -58,7 +62,8 @@ public class AuthService implements IAuthService {
                        JwtService jwtService,
                        EmailService emailService,
                        UserClient userClient,
-                       @org.springframework.beans.factory.annotation.Autowired(required = false) TokenBlacklistService tokenBlacklistService) {
+                       @org.springframework.beans.factory.annotation.Autowired(required = false) TokenBlacklistService tokenBlacklistService,
+                       @org.springframework.beans.factory.annotation.Autowired(required = false) TotpService totpService) {
         this.taiKhoanRepository = taiKhoanRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.passwordEncoder = passwordEncoder;
@@ -66,6 +71,7 @@ public class AuthService implements IAuthService {
         this.emailService = emailService;
         this.userClient = userClient;
         this.tokenBlacklistService = tokenBlacklistService;
+        this.totpService = totpService != null ? totpService : new TotpService();
     }
 
     private void revokeAccessTokens(String username) {
@@ -101,8 +107,109 @@ public class AuthService implements IAuthService {
             taiKhoanRepository.save(tk);
         }
 
+        if (tk.isTotpEnabled()) {
+            String mfaToken = createMfaChallenge(tk.getTenDangNhap());
+            return new AuthSession(AuthResponse.require2fa(mfaToken, tk.getTenDangNhap()), null);
+        }
+
         refreshTokenRepository.revokeAllByTenDangNhap(tk.getTenDangNhap());
         return issueSession(tk, UUID.randomUUID().toString());
+    }
+
+    @Override
+    @Transactional
+    public AuthSession verify2faLogin(Verify2faRequest request) {
+        if (request == null || isBlank(request.getMfaToken()) || isBlank(request.getCode())) {
+            throw new IllegalArgumentException("Vui lòng nhập mã 6 số từ ứng dụng Authenticator");
+        }
+        String username = getMfaUsername(request.getMfaToken().trim());
+        if (username == null) {
+            throw new IllegalArgumentException("Phiên xác thực 2FA đã hết hạn, vui lòng đăng nhập lại");
+        }
+        TaiKhoan tk = taiKhoanRepository.findByTenDangNhap(username)
+                .orElseThrow(() -> new IllegalArgumentException("Tài khoản không tồn tại"));
+        if (!tk.isTotpEnabled() || !totpService.verifyCode(tk.getTotpSecret(), request.getCode())) {
+            throw new IllegalArgumentException("Mã xác thực 6 số không đúng hoặc đã hết hạn");
+        }
+        deleteMfaChallenge(request.getMfaToken().trim());
+        refreshTokenRepository.revokeAllByTenDangNhap(tk.getTenDangNhap());
+        return issueSession(tk, UUID.randomUUID().toString());
+    }
+
+    @Override
+    @Transactional
+    public TotpSetupResponse setup2fa(String authUser) {
+        TaiKhoan tk = findUserOrThrow(authUser);
+        String secret = totpService.generateSecret();
+        tk.setTotpSecret(secret);
+        tk.setTotpEnabled(false);
+        taiKhoanRepository.save(tk);
+        String qrBase64 = totpService.buildQrBase64(tk.getTenDangNhap(), secret);
+        String otpAuthUri = totpService.buildQrData(tk.getTenDangNhap(), secret).getUri();
+        return new TotpSetupResponse(secret, qrBase64, otpAuthUri);
+    }
+
+    @Override
+    @Transactional
+    public void enable2fa(String authUser, TotpCodeRequest request) {
+        TaiKhoan tk = findUserOrThrow(authUser);
+        if (isBlank(tk.getTotpSecret())) {
+            throw new IllegalStateException("Vui lòng tạo mã QR trước khi bật bảo mật 2 lớp");
+        }
+        if (request == null || !totpService.verifyCode(tk.getTotpSecret(), request.getCode())) {
+            throw new IllegalArgumentException("Mã 6 số không đúng. Vui lòng kiểm tra lại ứng dụng Authenticator");
+        }
+        tk.setTotpEnabled(true);
+        taiKhoanRepository.save(tk);
+    }
+
+    @Override
+    @Transactional
+    public void disable2fa(String authUser, Disable2faRequest request) {
+        TaiKhoan tk = findUserOrThrow(authUser);
+        if (request == null || !passwordEncoder.matches(request.getMatKhau(), tk.getMatKhau())) {
+            throw new IllegalArgumentException("Mật khẩu hiện tại không đúng");
+        }
+        if (!tk.isTotpEnabled() || !totpService.verifyCode(tk.getTotpSecret(), request.getCode())) {
+            throw new IllegalArgumentException("Mã 6 số không đúng");
+        }
+        tk.setTotpEnabled(false);
+        tk.setTotpSecret(null);
+        taiKhoanRepository.save(tk);
+    }
+
+    private TaiKhoan findUserOrThrow(String authUser) {
+        if (isBlank(authUser)) {
+            throw new SecurityException("Thiếu thông tin người dùng đăng nhập");
+        }
+        return taiKhoanRepository.findByTenDangNhap(authUser.trim())
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy tài khoản"));
+    }
+
+    private String createMfaChallenge(String username) {
+        byte[] rand = new byte[24];
+        secureRandom.nextBytes(rand);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(rand);
+        if (tokenBlacklistService != null) {
+            tokenBlacklistService.saveMfaChallenge(token, username);
+        } else {
+            localMfaTokens.put(token, username);
+        }
+        return token;
+    }
+
+    private String getMfaUsername(String token) {
+        return tokenBlacklistService != null
+                ? tokenBlacklistService.getMfaUsername(token)
+                : localMfaTokens.get(token);
+    }
+
+    private void deleteMfaChallenge(String token) {
+        if (tokenBlacklistService != null) {
+            tokenBlacklistService.deleteMfaChallenge(token);
+        } else {
+            localMfaTokens.remove(token);
+        }
     }
 
     private void recordFailedLogin(TaiKhoan tk) {
@@ -445,6 +552,7 @@ public class AuthService implements IAuthService {
                 accessToken, "Bearer", tk.getTenDangNhap(), tk.getHoTen(),
                 tk.getVaiTro(), tk.getMaDinhDanh(), tk.getMaKhoa(),
                 jwtService.getExpirationSeconds(), tk.isMustChangePassword());
+        resp.setTotpEnabled(tk.isTotpEnabled());
         return new AuthSession(resp, rawRefresh);
     }
 

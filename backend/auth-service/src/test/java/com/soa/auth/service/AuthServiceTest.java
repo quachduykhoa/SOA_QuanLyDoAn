@@ -9,6 +9,9 @@ import com.soa.auth.entity.TaiKhoan;
 import com.soa.auth.repository.RefreshTokenRepository;
 import com.soa.auth.repository.TaiKhoanRepository;
 import com.soa.auth.security.JwtService;
+import com.soa.auth.security.TotpService;
+import dev.samstevens.totp.code.DefaultCodeGenerator;
+import dev.samstevens.totp.time.SystemTimeProvider;
 import com.soa.common.security.HmacSigner;
 import feign.FeignException;
 import feign.Request;
@@ -243,5 +246,65 @@ class AuthServiceTest {
         Map<String, Object> jwks = realJwt.getJwks();
         List<?> keys = (List<?>) jwks.get("keys");
         assertEquals(1, keys.size());
+    }
+
+    @Test
+    void totp2faSetupEnableBlocksPasswordOnlyLoginAndAcceptsRealCode() throws Exception {
+        TaiKhoan admin = new TaiKhoan();
+        admin.setTenDangNhap("admin");
+        admin.setMatKhau("hash");
+        admin.setHoTen("Admin QNU");
+        admin.setVaiTro("ADMIN");
+        admin.setMaDinhDanh("ADMIN01");
+        admin.setTrangThai("HOAT_DONG");
+
+        when(taiKhoanRepository.findByTenDangNhap("admin")).thenReturn(Optional.of(admin));
+        when(taiKhoanRepository.save(any(TaiKhoan.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(passwordEncoder.matches("AdminPass99", "hash")).thenReturn(true);
+        when(jwtService.generateToken(any(), any(), any(), any(), any(), anyBoolean())).thenReturn("jwt-2fa");
+        when(jwtService.getExpirationSeconds()).thenReturn(900L);
+
+        TotpSetupResponse setup = authService.setup2fa("admin");
+        assertNotNull(setup.secret());
+        assertNotNull(setup.qrImageBase64());
+        assertFalse(admin.isTotpEnabled());
+
+        long bucket = Math.floorDiv(new SystemTimeProvider().getTime(), 30L);
+        String validCode = new DefaultCodeGenerator().generate(setup.secret(), bucket);
+
+        TotpCodeRequest badEnable = new TotpCodeRequest();
+        badEnable.setCode("000000");
+        assertThrows(IllegalArgumentException.class, () -> authService.enable2fa("admin", badEnable));
+
+        TotpCodeRequest enableReq = new TotpCodeRequest();
+        enableReq.setCode(validCode);
+        authService.enable2fa("admin", enableReq);
+        assertTrue(admin.isTotpEnabled());
+
+        AuthSession step1 = authService.login(new LoginRequest("admin", "AdminPass99"));
+        assertTrue(step1.response().isRequires2fa());
+        assertNull(step1.response().getToken());
+        assertNull(step1.refreshToken());
+        assertNotNull(step1.response().getMfaToken());
+
+        Verify2faRequest badVerify = new Verify2faRequest();
+        badVerify.setMfaToken(step1.response().getMfaToken());
+        badVerify.setCode("111111");
+        assertThrows(IllegalArgumentException.class, () -> authService.verify2faLogin(badVerify));
+
+        Verify2faRequest okVerify = new Verify2faRequest();
+        okVerify.setMfaToken(step1.response().getMfaToken());
+        okVerify.setCode(validCode);
+        AuthSession step2 = authService.verify2faLogin(okVerify);
+        assertFalse(step2.response().isRequires2fa());
+        assertEquals("jwt-2fa", step2.response().getToken());
+        assertTrue(step2.response().isTotpEnabled());
+
+        Disable2faRequest disableReq = new Disable2faRequest();
+        disableReq.setMatKhau("AdminPass99");
+        disableReq.setCode(validCode);
+        authService.disable2fa("admin", disableReq);
+        assertFalse(admin.isTotpEnabled());
+        assertNull(admin.getTotpSecret());
     }
 }

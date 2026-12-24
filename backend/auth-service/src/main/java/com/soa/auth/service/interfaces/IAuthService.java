@@ -5,6 +5,10 @@ import java.util.List;
 
 public interface IAuthService {
     AuthSession login(LoginRequest request);
+    AuthSession verify2faLogin(Verify2faRequest request);
+    TotpSetupResponse setup2fa(String authUser);
+    void enable2fa(String authUser, TotpCodeRequest request);
+    void disable2fa(String authUser, Disable2faRequest request);
     AuthSession register(RegisterRequest request);
     AuthSession refresh(String rawRefreshToken);
     void logout(String rawRefreshToken, String authUser);

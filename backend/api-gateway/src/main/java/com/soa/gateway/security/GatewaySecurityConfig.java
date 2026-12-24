@@ -29,6 +29,7 @@ public class GatewaySecurityConfig {
 
     private static final Set<String> SKIP_BEARER_PATHS = Set.of(
             "/api/v1/auth/login",
+            "/api/v1/auth/verify-2fa",
             "/api/v1/auth/register",
             "/api/v1/auth/refresh",
             "/api/v1/auth/quen-mat-khau",
@@ -77,6 +78,7 @@ public class GatewaySecurityConfig {
                 ).permitAll()
                 .pathMatchers(HttpMethod.POST,
                         "/api/v1/auth/login",
+                        "/api/v1/auth/verify-2fa",
                         "/api/v1/auth/register",
                         "/api/v1/auth/refresh",
                         "/api/v1/auth/logout",

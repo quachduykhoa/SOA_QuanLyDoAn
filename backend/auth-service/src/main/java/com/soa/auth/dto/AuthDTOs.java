@@ -63,8 +63,19 @@ public class AuthDTOs {
         private String maKhoa;
         private long expiresIn;
         private boolean mustChangePassword;
+        private boolean totpEnabled;
+        private boolean requires2fa;
+        private String mfaToken;
 
         public AuthResponse() {}
+
+        public static AuthResponse require2fa(String mfaToken, String tenDangNhap) {
+            AuthResponse r = new AuthResponse();
+            r.setTenDangNhap(tenDangNhap);
+            r.setRequires2fa(true);
+            r.setMfaToken(mfaToken);
+            return r;
+        }
 
         public AuthResponse(String token, String tokenType, String tenDangNhap, String hoTen,
                             String vaiTro, String maDinhDanh, String maKhoa, long expiresIn) {
@@ -103,6 +114,46 @@ public class AuthDTOs {
         public void setExpiresIn(long expiresIn) { this.expiresIn = expiresIn; }
         public boolean isMustChangePassword() { return mustChangePassword; }
         public void setMustChangePassword(boolean mustChangePassword) { this.mustChangePassword = mustChangePassword; }
+        public boolean isTotpEnabled() { return totpEnabled; }
+        public void setTotpEnabled(boolean totpEnabled) { this.totpEnabled = totpEnabled; }
+        public boolean isRequires2fa() { return requires2fa; }
+        public void setRequires2fa(boolean requires2fa) { this.requires2fa = requires2fa; }
+        public String getMfaToken() { return mfaToken; }
+        public void setMfaToken(String mfaToken) { this.mfaToken = mfaToken; }
+    }
+
+    public record TotpSetupResponse(String secret, String qrImageBase64, String otpAuthUri) {}
+
+    public static class Verify2faRequest {
+        @NotBlank(message = "Phiên xác thực 2FA không hợp lệ")
+        private String mfaToken;
+        @NotBlank(message = "Vui lòng nhập mã 6 số từ ứng dụng Authenticator")
+        private String code;
+
+        public String getMfaToken() { return mfaToken; }
+        public void setMfaToken(String mfaToken) { this.mfaToken = mfaToken; }
+        public String getCode() { return code; }
+        public void setCode(String code) { this.code = code; }
+    }
+
+    public static class TotpCodeRequest {
+        @NotBlank(message = "Vui lòng nhập mã 6 số từ ứng dụng Authenticator")
+        private String code;
+
+        public String getCode() { return code; }
+        public void setCode(String code) { this.code = code; }
+    }
+
+    public static class Disable2faRequest {
+        @NotBlank(message = "Vui lòng nhập mật khẩu hiện tại")
+        private String matKhau;
+        @NotBlank(message = "Vui lòng nhập mã 6 số từ ứng dụng Authenticator")
+        private String code;
+
+        public String getMatKhau() { return matKhau; }
+        public void setMatKhau(String matKhau) { this.matKhau = matKhau; }
+        public String getCode() { return code; }
+        public void setCode(String code) { this.code = code; }
     }
 
     public record AuthSession(AuthResponse response, String refreshToken) {}

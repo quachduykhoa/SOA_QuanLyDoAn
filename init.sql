@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS tai_khoan (
     reset_otp VARCHAR(64),
     reset_otp_expiry DATETIME,
     reset_otp_attempts INT NOT NULL DEFAULT 0,
+    totp_secret VARCHAR(128),
+    totp_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_tk_vai_tro (vai_tro),
     INDEX idx_tk_ma_khoa (ma_khoa),

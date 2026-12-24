@@ -42,9 +42,42 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request) {
         AuthSession session = authService.login(request);
+        if (session.response().isRequires2fa()) {
+            return ResponseEntity.ok(ApiResponse.ok("Vui lòng nhập mã 6 số từ ứng dụng Authenticator", session.response()));
+        }
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, buildRefreshCookie(session.refreshToken(), Duration.ofDays(7)).toString())
                 .body(ApiResponse.ok("Đăng nhập thành công", session.response()));
+    }
+
+    @PostMapping("/verify-2fa")
+    public ResponseEntity<ApiResponse<AuthResponse>> verify2fa(@Valid @RequestBody Verify2faRequest request) {
+        AuthSession session = authService.verify2faLogin(request);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, buildRefreshCookie(session.refreshToken(), Duration.ofDays(7)).toString())
+                .body(ApiResponse.ok("Xác thực 2 lớp thành công", session.response()));
+    }
+
+    @PostMapping("/2fa/setup")
+    public ResponseEntity<ApiResponse<TotpSetupResponse>> setup2fa(
+            @RequestHeader(value = "X-Auth-User", required = false) String authUser) {
+        return ResponseEntity.ok(ApiResponse.ok("Đã tạo mã QR bảo mật 2 lớp", authService.setup2fa(authUser)));
+    }
+
+    @PostMapping("/2fa/enable")
+    public ResponseEntity<ApiResponse<Void>> enable2fa(
+            @RequestHeader(value = "X-Auth-User", required = false) String authUser,
+            @Valid @RequestBody TotpCodeRequest request) {
+        authService.enable2fa(authUser, request);
+        return ResponseEntity.ok(ApiResponse.ok("Đã bật bảo mật 2 lớp (Authenticator) thành công", null));
+    }
+
+    @PostMapping("/2fa/disable")
+    public ResponseEntity<ApiResponse<Void>> disable2fa(
+            @RequestHeader(value = "X-Auth-User", required = false) String authUser,
+            @Valid @RequestBody Disable2faRequest request) {
+        authService.disable2fa(authUser, request);
+        return ResponseEntity.ok(ApiResponse.ok("Đã tắt bảo mật 2 lớp", null));
     }
 
     @PostMapping("/register")
