@@ -8,7 +8,7 @@ Hệ thống web quản lý toàn bộ vòng đời đề tài Nghiên cứu kho
 
 - Quản lý tập trung đề tài NCKH theo từng **Đợt NCKH** trên quy mô toàn trường (**12 Khoa QNU**).
 - Hỗ trợ các nghiệp vụ chính: mở đợt NCKH theo mốc thời gian, đề xuất và kiểm tra trùng lặp đề tài, lập nhóm sinh viên (chủ nhiệm & thành viên), nộp hồ sơ theo biểu mẫu chuẩn QNU, thành lập hội đồng xét duyệt đề cương & hội đồng nghiệm thu, chấm điểm độc lập có kiểm tra xung đột lợi ích (COI), theo dõi tiến độ Kanban, trao đổi nhóm, thông báo, thống kê và kiểm toán thao tác.
-- Dữ liệu khởi tạo trong `init.sql` thu thập từ cổng thông tin và cơ sở dữ liệu KHCN Trường ĐH Quy Nhơn gồm: **12 khoa**, **601 giảng viên**, **154 sinh viên**, **697 đề tài**, **9 tài liệu đính kèm thật** và **5 biểu mẫu `.docx`/`.pdf` chính thức của QNU**.
+- Dữ liệu khởi tạo trong `init.sql`: **12 khoa**, **601 giảng viên**, **697 đề tài**, **9 tài liệu đính kèm** và **5 biểu mẫu `.docx`/`.pdf`** lấy từ nguồn công khai của Trường ĐH Quy Nhơn (`qnu.edu.vn`, `csdlkh.qnu.edu.vn`, `pkhcn-dmst.qnu.edu.vn`); cùng **154 sinh viên mẫu** mô phỏng danh sách sinh viên đa khoa phục vụ kiểm thử nghiệp vụ (trùng họ tên, phân quyền, đăng ký đề tài).
 
 ---
 
@@ -96,6 +96,7 @@ Các cơ chế bảo mật trong dự án sử dụng trực tiếp thư viện/
   - Refresh Token được xoay vòng (rotation) và lưu trong `HttpOnly Cookie` (`SameSite=Lax`).
   - **Single Active Session:** Mỗi phiên đăng nhập gắn `sid` trong JWT và lưu trên Redis (`qnu:session:active:<user>`). Đăng nhập ở nơi khác sẽ thu hồi ngay phiên cũ (`401`).
   - Khóa tạm khi nhập sai mật khẩu nhiều lần; tài khoản do `ADMIN` cấp mặc định bật cờ `mustChangePassword` buộc đổi mật khẩu ở lần đăng nhập đầu tiên.
+  - **Xác thực 2 lớp (2FA TOTP — RFC 6238):** Dùng thư viện `dev.samstevens.totp` tạo khóa bí mật và mã QR PNG thật để liên kết với Google / Microsoft Authenticator (`POST /api/v1/auth/2fa/setup`, `/enable`, `/disable`). Tài khoản đã bật 2FA sau khi nhập đúng mật khẩu sẽ nhận `mfaToken` ngắn hạn trên Redis (TTL 3 phút) và chưa được cấp JWT cho đến khi xác minh mã 6 số tại `POST /api/v1/auth/verify-2fa`.
 - **Bảo mật liên dịch vụ (Gateway -> Microservice):**
   - `GatewayContextFilter` xóa mọi header `X-Auth-*` / `X-Gateway-*` do client tự gửi lên, gắn lại thông tin người dùng từ JWT đã xác thực và ký **HMAC-SHA256** kèm timestamp.
   - `GatewayTrustFilter` trong `soa-security-common` kiểm tra chữ ký HMAC ở đầu mỗi microservice để chặn truy cập trực tiếp bỏ qua Gateway.
@@ -184,7 +185,7 @@ SOA_QuanLyDoAn/
 ### Các bước chạy hệ thống
 
 ```bash
-# 1. Build và chạy toàn bộ 58 unit test Backend (14 module)
+# 1. Build và chạy toàn bộ 59 unit test Backend (14 module)
 mvn -f backend/pom.xml -B package
 
 # 2. Khởi chạy 15 container (MySQL, Redis, RabbitMQ, API Gateway và 11 Microservices)
@@ -201,7 +202,7 @@ python3 -m http.server 4202 --directory build/web
 ```
 
 ### Chạy riêng bộ kiểm thử
-- Backend (58 unit tests): `mvn -f backend/pom.xml -B test`
+- Backend (59 unit tests): `mvn -f backend/pom.xml -B test`
 - Frontend Flutter: `cd frontend-flutter && flutter analyze && flutter test`
 
 ---
