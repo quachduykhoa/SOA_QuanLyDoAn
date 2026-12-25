@@ -36,3 +36,5 @@ HELP.md
 # Environment secrets
 .env
 .env.local
+infra/cloudflared/config.yml
+.wrangler/
