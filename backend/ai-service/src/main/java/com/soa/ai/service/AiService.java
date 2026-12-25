@@ -19,7 +19,6 @@ import feign.FeignException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.io.ByteArrayInputStream;
 import java.time.LocalDateTime;
@@ -136,18 +135,59 @@ public class AiService {
         }
     }
 
-    @Transactional
+    private String buildTopicText(DeTaiClientDTO dt) {
+        return String.join(" | ", safe(dt.maDeTai()), safe(dt.tenDeTai()), safe(dt.moTa()),
+                safe(dt.linhVuc()), safe(dt.tenGvhd()));
+    }
+
+    private String buildDocText(TaiLieuClientDTO tl, DeTaiClientDTO topic) {
+        return String.join(" | ", safe(tl.tenFile()).replace('_', ' '), safe(tl.loaiTaiLieu()).replace('_', ' '),
+                safe(tl.maDeTai()), topic != null ? safe(topic.tenDeTai()) : "",
+                topic != null ? safe(topic.linhVuc()) : "");
+    }
+
+    private Map<String, VectorIndex> loadVectorMap(String loaiDoiTuong) {
+        Map<String, VectorIndex> map = new HashMap<>();
+        for (VectorIndex idx : vectorIndexRepository.findByLoaiDoiTuong(loaiDoiTuong)) {
+            if (idx.getMaDoiTuong() != null) {
+                map.put(idx.getMaDoiTuong(), idx);
+            }
+        }
+        return map;
+    }
+
+    private Map<String, List<VectorIndex>> loadChunksByDocId() {
+        Map<String, List<VectorIndex>> map = new HashMap<>();
+        for (VectorIndex chunk : vectorIndexRepository.findByLoaiDoiTuong("TAILIEU_CHUNK")) {
+            String key = chunk.getMaDoiTuong();
+            if (key == null) continue;
+            int hashIdx = key.indexOf("#chunk_");
+            String docId = hashIdx >= 0 ? key.substring(0, hashIdx) : key;
+            map.computeIfAbsent(docId, k -> new ArrayList<>()).add(chunk);
+        }
+        return map;
+    }
+
+    private double[] resolveVector(VectorIndex cached, String fallbackText, int expectedDim) {
+        if (cached != null) {
+            double[] vec = embeddingService.fromJson(cached.getEmbeddingJson());
+            if (vec.length == expectedDim) {
+                return vec;
+            }
+        }
+        return embeddingService.computeLocalSemanticVector(fallbackText);
+    }
+
     public int reindexAll(String authRole, String authMaDinhDanh) {
         if (!"ADMIN".equals(authRole)) {
             throw new SecurityException("Chỉ Quản trị viên (ADMIN) mới có quyền kích hoạt đồng bộ lại chỉ mục vector AI");
         }
-        int expectedDim = embeddingService.embedText("qnu").length;
+        int expectedDim = embeddingService.getEmbeddingDim();
         Map<String, DeTaiClientDTO> topicMap = fetchTopicMap();
         int count = 0;
 
         for (DeTaiClientDTO dt : topicMap.values()) {
-            String sourceText = String.join(" | ", safe(dt.maDeTai()), safe(dt.tenDeTai()), safe(dt.moTa()), safe(dt.linhVuc()), safe(dt.tenGvhd()));
-            upsertVector("DETAI", dt.maDeTai(), dt.maDeTai(), dt.tenDeTai(), sourceText, expectedDim);
+            upsertVector("DETAI", dt.maDeTai(), dt.maDeTai(), dt.tenDeTai(), buildTopicText(dt), expectedDim);
             count++;
         }
 
@@ -157,9 +197,7 @@ public class AiService {
                 for (TaiLieuClientDTO tl : tlRes.data()) {
                     if ("CHI_MINH_TOI".equalsIgnoreCase(tl.cheDoXem())) continue;
                     DeTaiClientDTO topic = topicMap.get(tl.maDeTai());
-                    String docText = String.join(" | ", safe(tl.tenFile()).replace('_', ' '), safe(tl.loaiTaiLieu()).replace('_', ' '),
-                            safe(tl.maDeTai()), topic != null ? safe(topic.tenDeTai()) : "", topic != null ? safe(topic.linhVuc()) : "");
-                    upsertVector("TAILIEU", String.valueOf(tl.id()), tl.maDeTai(), tl.tenFile(), docText, expectedDim);
+                    upsertVector("TAILIEU", String.valueOf(tl.id()), tl.maDeTai(), tl.tenFile(), buildDocText(tl, topic), expectedDim);
                     count += 1 + indexDocumentChunks(tl, authRole, authMaDinhDanh, expectedDim);
                 }
             }
@@ -185,10 +223,10 @@ public class AiService {
         List<SemanticSearchItem> results = new ArrayList<>();
 
         if ("ALL".equals(targetLoai) || "DETAI".equals(targetLoai)) {
+            Map<String, VectorIndex> topicVectors = loadVectorMap("DETAI");
             for (DeTaiClientDTO dt : topicMap.values()) {
-                String sourceText = String.join(" | ", safe(dt.maDeTai()), safe(dt.tenDeTai()), safe(dt.moTa()), safe(dt.linhVuc()), safe(dt.tenGvhd()));
-                VectorIndex idx = upsertVector("DETAI", dt.maDeTai(), dt.maDeTai(), dt.tenDeTai(), sourceText, expectedDim);
-                double score = embeddingService.cosineSimilarity(queryVec, embeddingService.fromJson(idx.getEmbeddingJson()));
+                double[] vec = resolveVector(topicVectors.get(dt.maDeTai()), buildTopicText(dt), expectedDim);
+                double score = embeddingService.cosineSimilarity(queryVec, vec);
                 if (score > 0.05) {
                     results.add(new SemanticSearchItem("DETAI", dt.maDeTai(), dt.maDeTai(), dt.tenDeTai(),
                             "GVHD: " + safe(dt.tenGvhd()) + " • Lĩnh vực: " + safe(dt.linhVuc()),
@@ -198,19 +236,20 @@ public class AiService {
         }
 
         if ("ALL".equals(targetLoai) || "TAILIEU".equals(targetLoai)) {
+            Map<String, VectorIndex> docVectors = loadVectorMap("TAILIEU");
+            Map<String, List<VectorIndex>> chunksByDocId = loadChunksByDocId();
             try {
                 ApiResponse<List<TaiLieuClientDTO>> tlRes = storageClient.getVisibleDocuments(authRole, authMaDinhDanh);
                 if (tlRes != null && tlRes.data() != null) {
                     for (TaiLieuClientDTO tl : tlRes.data()) {
                         if ("CHI_MINH_TOI".equalsIgnoreCase(tl.cheDoXem())) continue;
+                        String docId = String.valueOf(tl.id());
                         DeTaiClientDTO topic = topicMap.get(tl.maDeTai());
-                        String docText = String.join(" | ", safe(tl.tenFile()).replace('_', ' '), safe(tl.loaiTaiLieu()).replace('_', ' '),
-                                safe(tl.maDeTai()), topic != null ? safe(topic.tenDeTai()) : "", topic != null ? safe(topic.linhVuc()) : "");
-                        VectorIndex metaIdx = upsertVector("TAILIEU", String.valueOf(tl.id()), tl.maDeTai(), tl.tenFile(), docText, expectedDim);
-                        double bestScore = embeddingService.cosineSimilarity(queryVec, embeddingService.fromJson(metaIdx.getEmbeddingJson()));
+                        double[] docVec = resolveVector(docVectors.get(docId), buildDocText(tl, topic), expectedDim);
+                        double bestScore = embeddingService.cosineSimilarity(queryVec, docVec);
                         String matchedSnippet = null;
 
-                        for (VectorIndex chunkIdx : vectorIndexRepository.findByLoaiDoiTuongAndMaDoiTuongStartingWith("TAILIEU_CHUNK", tl.id() + "#chunk_")) {
+                        for (VectorIndex chunkIdx : chunksByDocId.getOrDefault(docId, List.of())) {
                             double[] chunkVec = embeddingService.fromJson(chunkIdx.getEmbeddingJson());
                             if (chunkVec.length != expectedDim) continue;
                             double chunkScore = embeddingService.cosineSimilarity(queryVec, chunkVec);
@@ -223,7 +262,7 @@ public class AiService {
                         if (bestScore > 0.05) {
                             String baseMeta = "Đề tài: " + tl.maDeTai() + " • Loại: " + safe(tl.loaiTaiLieu()) + " • Chế độ: " + safe(tl.cheDoXem());
                             String desc = matchedSnippet != null ? baseMeta + " • Đoạn khớp: \"" + matchedSnippet + "\"" : baseMeta;
-                            results.add(new SemanticSearchItem("TAILIEU", String.valueOf(tl.id()), tl.maDeTai(), tl.tenFile(),
+                            results.add(new SemanticSearchItem("TAILIEU", docId, tl.maDeTai(), tl.tenFile(),
                                     desc, Math.round(bestScore * 1000.0) / 1000.0, tl));
                         }
                     }

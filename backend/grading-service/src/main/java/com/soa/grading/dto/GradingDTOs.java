@@ -1,5 +1,6 @@
 package com.soa.grading.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
@@ -27,6 +28,7 @@ public class GradingDTOs {
             String nhanXet) {}
 
     public record DiemTrungBinhDTO(String maDeTai, Double diemTrungBinh, int soLuongGiangVienCham, String xepLoai) {
+        @JsonIgnore
         public int getSoLuongPhieuCham() {
             return soLuongGiangVienCham;
         }

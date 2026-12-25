@@ -85,7 +85,11 @@ public class TaskService {
     private int clampProgress(Integer progress, String column) {
         if ("HOAN_THANH".equals(column)) return 100;
         if (progress == null) {
-            return "DANG_LAM".equals(column) ? 50 : ("CHO_DUYET".equals(column) ? 85 : 0);
+            return switch (column) {
+                case "DANG_LAM" -> 50;
+                case "CHO_DUYET" -> 85;
+                default -> 0;
+            };
         }
         return Math.max(0, Math.min(100, progress));
     }
@@ -132,10 +136,20 @@ public class TaskService {
         List<TienDoThanhVienDTO> memberStats = byMember.entrySet().stream().map(entry -> {
             String maSv = entry.getKey();
             List<CongViec> mTasks = entry.getValue();
-            String fallbackName = mTasks.stream().map(CongViec::getTenSvPhuTrach).filter(Objects::nonNull).findFirst().orElse(null);
-            int mDone = (int) mTasks.stream().filter(t -> "HOAN_THANH".equals(t.getCotTrangThai())).count();
-            int mDoing = (int) mTasks.stream().filter(t -> "DANG_LAM".equals(t.getCotTrangThai()) || "CHO_DUYET".equals(t.getCotTrangThai())).count();
-            double mAvg = mTasks.stream().mapToInt(t -> t.getTienDoPhanTram() != null ? t.getTienDoPhanTram() : 0).average().orElse(0.0);
+            String fallbackName = null;
+            int mDone = 0, mDoing = 0, mSum = 0;
+            for (CongViec t : mTasks) {
+                if (fallbackName == null && t.getTenSvPhuTrach() != null) {
+                    fallbackName = t.getTenSvPhuTrach();
+                }
+                if ("HOAN_THANH".equals(t.getCotTrangThai())) {
+                    mDone++;
+                } else if ("DANG_LAM".equals(t.getCotTrangThai()) || "CHO_DUYET".equals(t.getCotTrangThai())) {
+                    mDoing++;
+                }
+                mSum += t.getTienDoPhanTram() != null ? t.getTienDoPhanTram() : 0;
+            }
+            double mAvg = mTasks.isEmpty() ? 0.0 : (double) mSum / mTasks.size();
             return new TienDoThanhVienDTO(maSv, resolveMemberName(dt, maSv, fallbackName),
                     mTasks.size(), mDone, mDoing, Math.round(mAvg * 10.0) / 10.0);
         }).toList();
@@ -179,9 +193,12 @@ public class TaskService {
             cv.setMaSvPhuTrach(req.maSvPhuTrach());
             cv.setTenSvPhuTrach(resolveMemberName(dt, req.maSvPhuTrach(), req.tenSvPhuTrach()));
         }
-        if (req.doUuTien() != null) {
+        if (req.doUuTien() != null && !req.doUuTien().isBlank()) {
             String upper = req.doUuTien().trim().toUpperCase(Locale.ROOT);
-            cv.setDoUuTien(VALID_PRIORITIES.contains(upper) ? upper : "TRUNG_BINH");
+            if (!VALID_PRIORITIES.contains(upper)) {
+                throw new IllegalArgumentException("Độ ưu tiên không hợp lệ. Chỉ chấp nhận: " + VALID_PRIORITIES);
+            }
+            cv.setDoUuTien(upper);
         }
         if (req.hanHoanThanh() != null) cv.setHanHoanThanh(req.hanHoanThanh());
         if (req.tienDoPhanTram() != null || "HOAN_THANH".equals(cv.getCotTrangThai())) {

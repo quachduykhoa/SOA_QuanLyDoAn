@@ -42,7 +42,7 @@ public class ChatSummaryService {
             int startIdx = Math.max(0, messages.size() - 50);
             String transcript = messages.subList(startIdx, messages.size()).stream()
                     .map(m -> String.format("[%s - %s]: %s", safe(m.vaiTro()), safe(m.tenNguoiGui()),
-                            safe(m.noiDung()).replace("</transcript>", "")))
+                            safe(m.noiDung()).replaceAll("(?i)</transcript>", "")))
                     .collect(Collectors.joining("\n"));
             if (transcript.length() > 6000) transcript = transcript.substring(transcript.length() - 6000);
 

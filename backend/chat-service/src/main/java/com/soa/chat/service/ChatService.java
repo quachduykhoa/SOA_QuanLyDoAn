@@ -13,7 +13,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -95,10 +97,21 @@ public class ChatService {
         }
         List<DeTaiClientDTO> topics = (res != null && res.data() != null) ? res.data() : List.of();
 
+        List<DeTaiClientDTO> approvedTopics = topics.stream()
+                .filter(dt -> dt.maDeTai() != null && !dt.maDeTai().isBlank()
+                        && dt.trangThai() != null && APPROVED_TOPIC_STATUSES.contains(dt.trangThai()))
+                .toList();
+        if (approvedTopics.isEmpty()) return List.of();
+
+        List<String> topicIds = approvedTopics.stream().map(DeTaiClientDTO::maDeTai).toList();
+        Map<String, Long> lastReadMap = new HashMap<>();
+        for (ChatDaDoc doc : chatDaDocRepository.findByMaNguoiDungAndMaDeTaiIn(authMaDinhDanh, topicIds)) {
+            lastReadMap.put(doc.getMaDeTai(), doc.getLastReadMsgId() != null ? doc.getLastReadMsgId() : 0L);
+        }
+
         List<PhongChatDTO> rooms = new ArrayList<>();
-        for (DeTaiClientDTO dt : topics) {
-            if (dt.maDeTai() == null || dt.maDeTai().isBlank() || !APPROVED_TOPIC_STATUSES.contains(dt.trangThai())) continue;
-            long lastReadId = getLastReadId(dt.maDeTai(), authMaDinhDanh);
+        for (DeTaiClientDTO dt : approvedTopics) {
+            long lastReadId = lastReadMap.getOrDefault(dt.maDeTai(), 0L);
             long unread = tinNhanRepository.countByMaDeTaiAndIdGreaterThanAndMaNguoiGuiNot(dt.maDeTai(), lastReadId, authMaDinhDanh);
             String lastText = tinNhanRepository.findTopByMaDeTaiOrderByIdDesc(dt.maDeTai()).map(TinNhan::getNoiDung).orElse("");
             rooms.add(new PhongChatDTO(dt.maDeTai(), dt.tenDeTai(), dt.tenGvhd(), unread, lastText));

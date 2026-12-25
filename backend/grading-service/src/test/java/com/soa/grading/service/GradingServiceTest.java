@@ -45,11 +45,9 @@ class GradingServiceTest {
                 List.of(new ThanhVienHoiDongClientDTO("GV001", null)),
                 List.of(new PhanCongDeTaiClientDTO("DT01")));
         DeTaiClientDTO dt = new DeTaiClientDTO("DT01", "GV001", "DA_DUYET", null);
-        HoSoStatusClientDTO docOk = new HoSoStatusClientDTO("DT01", false, false, true);
 
         when(councilClient.getAllHoiDong()).thenReturn(ApiResponse.ok(List.of(hd)));
         when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(dt));
-        when(storageClient.getHoSoStatus("DT01")).thenReturn(ApiResponse.ok(docOk));
 
         NhapDiemRequest req = new NhapDiemRequest("DT01", "GV999", "Fake", "BAO_VE", 9.0, "Ok");
         assertThrows(SecurityException.class, () -> gradingService.nhapDiem(req, "GIANG_VIEN", "GV999", "Giảng viên ngoài"));

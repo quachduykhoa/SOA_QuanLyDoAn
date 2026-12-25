@@ -5,7 +5,6 @@ import com.soa.ai.client.DeTaiClient;
 import com.soa.ai.client.StorageClient;
 import com.soa.ai.dto.AiDTOs.*;
 import com.soa.ai.entity.TomTatChat;
-import com.soa.ai.entity.VectorIndex;
 import com.soa.ai.repository.TomTatChatRepository;
 import com.soa.ai.repository.VectorIndexRepository;
 import com.soa.common.dto.ApiResponse;
@@ -48,8 +47,7 @@ class AiServiceTest {
         DeTaiClientDTO dt2 = new DeTaiClientDTO("DT02", "Phát triển mô hình Deep Learning phân loại bệnh lá lúa", null, "Trí tuệ nhân tạo", null, null, "PGS.TS. Lan", null, null, null);
 
         when(deTaiClient.getAllDeTai()).thenReturn(ApiResponse.ok(List.of(dt1, dt2)));
-        when(vectorIndexRepository.findByLoaiDoiTuongAndMaDoiTuong(any(), any())).thenReturn(Optional.empty());
-        when(vectorIndexRepository.save(any(VectorIndex.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(vectorIndexRepository.findByLoaiDoiTuong("DETAI")).thenReturn(List.of());
 
         List<SemanticSearchItem> results = aiService.semanticSearch(
                 new SemanticSearchRequest("tri tue nhan tao hoc sau", "DETAI", 5), "SINH_VIEN", "SV001");

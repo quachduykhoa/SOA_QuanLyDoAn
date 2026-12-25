@@ -11,7 +11,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/thong-ke")
@@ -30,7 +29,7 @@ public class AnalyticsController {
     }
 
     @GetMapping("/theo-khoa")
-    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getThongKeTheoKhoa(
+    public ResponseEntity<ApiResponse<List<ThongKeKhoaDTO>>> getThongKeTheoKhoa(
             @RequestParam(required = false) String khoa) {
         return ResponseEntity.ok(ApiResponse.ok(analyticsService.getThongKeTheoKhoa(khoa)));
     }

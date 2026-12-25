@@ -36,7 +36,7 @@ public class GradingController {
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<DiemDTO>> suaDiem(
             @PathVariable Long id,
-            @RequestBody NhapDiemRequest req,
+            @Valid @RequestBody NhapDiemRequest req,
             @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
             @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh) {
         return ResponseEntity.ok(ApiResponse.ok("Cập nhật điểm thành công",

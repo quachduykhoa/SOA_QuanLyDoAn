@@ -180,8 +180,10 @@ public class StorageService {
     }
 
     private String validateUploadedFile(MultipartFile file) {
-        String cleaned = StringUtils.cleanPath(file.getOriginalFilename() != null ? file.getOriginalFilename() : "");
-        String baseName = Paths.get(cleaned).getFileName().toString();
+        String rawName = file.getOriginalFilename();
+        String cleaned = rawName != null ? StringUtils.cleanPath(rawName) : "";
+        Path fileName = cleaned.isBlank() ? null : Paths.get(cleaned).getFileName();
+        String baseName = fileName != null ? fileName.toString() : "";
         if (baseName.isBlank() || baseName.contains("..")) {
             throw new IllegalArgumentException("Tên tệp không hợp lệ");
         }
@@ -251,19 +253,36 @@ public class StorageService {
     private void saveAllowedViewers(Long taiLieuId, String cheDoXem, List<String> danhSachNguoiXem) {
         quyenXemRepository.deleteByTaiLieuId(taiLieuId);
         if (!"CHI_DINH".equals(cheDoXem) || danhSachNguoiXem == null) return;
-        danhSachNguoiXem.stream()
+        List<TaiLieuQuyenXem> viewers = danhSachNguoiXem.stream()
                 .filter(Objects::nonNull).map(String::trim).filter(s -> !s.isEmpty()).distinct()
-                .forEach(maUser -> quyenXemRepository.save(new TaiLieuQuyenXem(taiLieuId, maUser)));
+                .map(maUser -> new TaiLieuQuyenXem(taiLieuId, maUser))
+                .toList();
+        if (!viewers.isEmpty()) {
+            quyenXemRepository.saveAll(viewers);
+        }
     }
 
     private TaiLieuDTO toDto(TaiLieu tl, boolean canEdit) {
         List<String> viewers = "CHI_DINH".equals(tl.getCheDoXem())
                 ? quyenXemRepository.findByTaiLieuId(tl.getId()).stream().map(TaiLieuQuyenXem::getMaNguoiDung).toList()
                 : List.of();
+        return toDto(tl, canEdit, viewers);
+    }
+
+    private TaiLieuDTO toDto(TaiLieu tl, boolean canEdit, List<String> viewers) {
         return new TaiLieuDTO(
                 tl.getId(), tl.getMaDeTai(), tl.getTenFile(), tl.getDuongDan(), tl.getLoaiTaiLieu(),
                 tl.getKichThuoc(), tl.getNguoiUpload(), tl.getCheDoXem() != null ? tl.getCheDoXem() : "CHI_MINH_TOI",
                 viewers, canEdit, tl.getNgayUpload());
+    }
+
+    private boolean matchesSearch(TaiLieu tl, String[] tokens) {
+        if (tokens.length == 0) return true;
+        String searchable = (TextNormalizer.normalizeVietnamese(tl.getTenFile()) + " "
+                + TextNormalizer.normalizeVietnamese(tl.getMaDeTai()) + " "
+                + TextNormalizer.normalizeVietnamese(tl.getNguoiUpload()) + " "
+                + TextNormalizer.normalizeVietnamese(tl.getLoaiTaiLieu())).replace('_', ' ');
+        return Arrays.stream(tokens).allMatch(searchable::contains);
     }
 
     public boolean checkUploadPermission(String maDeTai, String authRole, String authMaDinhDanh) {
@@ -289,15 +308,25 @@ public class StorageService {
         String uploader = (authMaDinhDanh != null && !authMaDinhDanh.isBlank())
                 ? authMaDinhDanh : (authUser != null && !authUser.isBlank() ? authUser : "SYSTEM");
 
+        Path targetPath = resolveFilePath(savedFilename);
         try {
-            Files.copy(file.getInputStream(), resolveFilePath(savedFilename), StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(file.getInputStream(), targetPath, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             throw new IllegalStateException("Không thể lưu trữ tệp lên máy chủ. Vui lòng thử lại sau.", e);
         }
-        TaiLieu saved = taiLieuRepository.save(new TaiLieu(
-                maDeTai, originalFilename, savedFilename, docType, file.getSize(), uploader, visibility));
-        saveAllowedViewers(saved.getId(), visibility, danhSachNguoiXem);
-        return toDto(saved, true);
+        try {
+            TaiLieu saved = taiLieuRepository.save(new TaiLieu(
+                    maDeTai, originalFilename, savedFilename, docType, file.getSize(), uploader, visibility));
+            saveAllowedViewers(saved.getId(), visibility, danhSachNguoiXem);
+            return toDto(saved, true);
+        } catch (RuntimeException e) {
+            try {
+                Files.deleteIfExists(targetPath);
+            } catch (IOException ex) {
+                log.warn("Không thể xóa file mồ côi {}: {}", savedFilename, ex.getMessage());
+            }
+            throw e;
+        }
     }
 
     public HoSoDeTaiStatusDTO getHoSoStatus(String maDeTai) {
@@ -315,23 +344,40 @@ public class StorageService {
                 ? taiLieuRepository.findByMaDeTaiOrderByNgayUploadDesc(maDeTai.trim())
                 : taiLieuRepository.findAllByOrderByNgayUploadDesc();
 
-        Map<String, DeTaiClientDTO> topicCache = new HashMap<>();
+        Map<String, Optional<DeTaiClientDTO>> topicCache = new HashMap<>();
         List<HoiDongClientDTO> councils = "GIANG_VIEN".equals(authRole) ? fetchAllCouncilsSafe() : List.of();
         String normalizedQ = TextNormalizer.normalizeVietnamese(q).trim();
         String[] tokens = normalizedQ.isEmpty() ? new String[0] : normalizedQ.split("\\s+");
 
-        return source.stream()
+        List<TaiLieu> visible = source.stream()
                 .filter(tl -> loaiTaiLieu == null || loaiTaiLieu.isBlank() || loaiTaiLieu.equalsIgnoreCase(tl.getLoaiTaiLieu()))
+                .filter(tl -> matchesSearch(tl, tokens))
                 .filter(tl -> {
-                    if (tokens.length == 0) return true;
-                    String searchable = (TextNormalizer.normalizeVietnamese(tl.getTenFile()) + " "
-                            + TextNormalizer.normalizeVietnamese(tl.getMaDeTai()) + " "
-                            + TextNormalizer.normalizeVietnamese(tl.getNguoiUpload()) + " "
-                            + TextNormalizer.normalizeVietnamese(tl.getLoaiTaiLieu())).replace('_', ' ');
-                    return Arrays.stream(tokens).allMatch(searchable::contains);
+                    DeTaiClientDTO dt = topicCache.computeIfAbsent(
+                            tl.getMaDeTai(), c -> Optional.ofNullable(fetchDeTaiInfo(c, false))).orElse(null);
+                    return canView(tl, dt, authRole, authMaDinhDanh, councils);
                 })
-                .filter(tl -> canView(tl, topicCache.computeIfAbsent(tl.getMaDeTai(), c -> fetchDeTaiInfo(c, false)), authRole, authMaDinhDanh, councils))
-                .map(tl -> toDto(tl, canManage(topicCache.get(tl.getMaDeTai()), authRole, authMaDinhDanh)))
+                .toList();
+
+        List<Long> chiDinhIds = visible.stream()
+                .filter(tl -> "CHI_DINH".equals(tl.getCheDoXem()) && tl.getId() != null)
+                .map(TaiLieu::getId)
+                .toList();
+        Map<Long, List<String>> viewersByDocId = chiDinhIds.isEmpty()
+                ? Map.of()
+                : quyenXemRepository.findByTaiLieuIdIn(chiDinhIds).stream()
+                        .collect(Collectors.groupingBy(
+                                TaiLieuQuyenXem::getTaiLieuId,
+                                Collectors.mapping(TaiLieuQuyenXem::getMaNguoiDung, Collectors.toList())));
+
+        return visible.stream()
+                .map(tl -> {
+                    DeTaiClientDTO dt = topicCache.getOrDefault(tl.getMaDeTai(), Optional.empty()).orElse(null);
+                    List<String> viewers = "CHI_DINH".equals(tl.getCheDoXem())
+                            ? viewersByDocId.getOrDefault(tl.getId(), List.of())
+                            : List.of();
+                    return toDto(tl, canManage(dt, authRole, authMaDinhDanh), viewers);
+                })
                 .collect(Collectors.toList());
     }
 
@@ -374,7 +420,10 @@ public class StorageService {
         if (!canManage(dt, authRole, authMaDinhDanh)) {
             throw new SecurityException("Bạn không có quyền xóa tài liệu này");
         }
-        String status = dt != null ? dt.trangThai() : null;
+        if (dt == null) {
+            throw new IllegalStateException("Không thể xác thực trạng thái đề tài " + tl.getMaDeTai() + " từ detai-service nên không thể xóa tài liệu");
+        }
+        String status = dt.trangThai();
         if (status != null && LOCKED_DELETE_STATUSES.contains(status)) {
             throw new IllegalStateException("Đề tài " + tl.getMaDeTai() + " đang ở trạng thái " + status + " nên hồ sơ đã khóa, không thể xóa");
         }
@@ -390,12 +439,13 @@ public class StorageService {
                 throw new IllegalStateException("Không thể xóa báo cáo hoàn thành duy nhất khi đề tài đang chờ nghiệm thu hoặc đã gán Hội đồng bảo vệ (hãy upload bản mới trước nếu cần thay thế)");
             }
         }
-        try {
-            Files.deleteIfExists(resolveFilePath(tl.getDuongDan()));
-        } catch (IOException e) {
-            log.warn("Không thể xóa file vật lý: {}", e.getMessage());
-        }
+        String duongDan = tl.getDuongDan();
         quyenXemRepository.deleteByTaiLieuId(id);
         taiLieuRepository.delete(tl);
+        try {
+            Files.deleteIfExists(resolveFilePath(duongDan));
+        } catch (IOException e) {
+            log.warn("Không thể xóa file vật lý {}: {}", duongDan, e.getMessage());
+        }
     }
 }

@@ -30,6 +30,8 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -185,17 +187,7 @@ public class DeTaiService {
 
         int maxMembers = req.soLuongToiDa() != null ? req.soLuongToiDa() : MAX_MEMBERS_QNU;
         double budget = req.kinhPhiDuKien() != null ? req.kinhPhiDuKien() : 15000000.0;
-        if (req.linhVuc() == null || req.linhVuc().isBlank()) throw new IllegalArgumentException("Vui lòng chọn lĩnh vực nghiên cứu cho đề tài");
-        if (req.moTa() == null || req.moTa().isBlank()) throw new IllegalArgumentException("Vui lòng nhập mô tả đề tài đầy đủ trước khi đăng ký");
-        if (maGvhd == null || maGvhd.isBlank()) throw new IllegalArgumentException("Vui lòng chọn giảng viên hướng dẫn cho đề tài");
-        if (budget <= 0) throw new IllegalArgumentException("Kinh phí dự kiến phải lớn hơn 0");
-        if (maxMembers < 1 || maxMembers > MAX_MEMBERS_QNU) {
-            throw new IllegalArgumentException("Số lượng thành viên tối đa phải từ 1 đến " + MAX_MEMBERS_QNU + " (theo TT 26/2021/TT-BGDĐT)");
-        }
-        if (duplicateService != null) {
-            DuplicateCheckResult dup = duplicateService.checkDuplicate(req.tenDeTai(), req.moTa(), null);
-            if (dup.biChan()) throw new IllegalStateException(dup.thongDiep());
-        }
+        validateCreateTopicRequest(req, maGvhd, budget, maxMembers);
 
         String maDeTai = (req.maDeTai() != null && !req.maDeTai().isBlank())
                 ? req.maDeTai().trim().toUpperCase(Locale.ROOT)
@@ -204,16 +196,7 @@ public class DeTaiService {
             throw new IllegalArgumentException("Mã đề tài đã tồn tại: " + maDeTai);
         }
 
-        String resolvedMaDot = null;
-        if (dotRepository != null) {
-            DotNghienCuu cycle = (req.maDot() != null && !req.maDot().isBlank())
-                    ? dotRepository.findByMaDot(req.maDot().trim())
-                            .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy Đợt NCKH: " + req.maDot()))
-                    : dotRepository.findFirstByTrangThaiOrderByNgayTaoDesc("DANG_MO")
-                            .orElseThrow(() -> new IllegalStateException("Hiện chưa có Đợt NCKH nào đang mở."));
-            verifyCycleWindow(cycle, "DANG_KY");
-            resolvedMaDot = cycle.getMaDot();
-        }
+        String resolvedMaDot = resolveOpenCycleCode(req);
 
         String loaiDeTai = "SINH_VIEN";
         if (!"SINH_VIEN".equals(authRole) && req.loaiDeTai() != null && !req.loaiDeTai().isBlank()) {
@@ -271,6 +254,31 @@ public class DeTaiService {
             auditLogService.record(authMaDinhDanh, authRole, resolvedKhoa, "TAO_DE_TAI", saved.getMaDeTai(), "Tạo đề tài mới thuộc khoa " + resolvedKhoa);
         }
         return toDto(saved);
+    }
+
+    private void validateCreateTopicRequest(TaoDeTaiRequest req, String maGvhd, double budget, int maxMembers) {
+        if (req.linhVuc() == null || req.linhVuc().isBlank()) throw new IllegalArgumentException("Vui lòng chọn lĩnh vực nghiên cứu cho đề tài");
+        if (req.moTa() == null || req.moTa().isBlank()) throw new IllegalArgumentException("Vui lòng nhập mô tả đề tài đầy đủ trước khi đăng ký");
+        if (maGvhd == null || maGvhd.isBlank()) throw new IllegalArgumentException("Vui lòng chọn giảng viên hướng dẫn cho đề tài");
+        if (budget <= 0) throw new IllegalArgumentException("Kinh phí dự kiến phải lớn hơn 0");
+        if (maxMembers < 1 || maxMembers > MAX_MEMBERS_QNU) {
+            throw new IllegalArgumentException("Số lượng thành viên tối đa phải từ 1 đến " + MAX_MEMBERS_QNU + " (theo TT 26/2021/TT-BGDĐT)");
+        }
+        if (duplicateService != null) {
+            DuplicateCheckResult dup = duplicateService.checkDuplicate(req.tenDeTai(), req.moTa(), null);
+            if (dup.biChan()) throw new IllegalStateException(dup.thongDiep());
+        }
+    }
+
+    private String resolveOpenCycleCode(TaoDeTaiRequest req) {
+        if (dotRepository == null) return null;
+        DotNghienCuu cycle = (req.maDot() != null && !req.maDot().isBlank())
+                ? dotRepository.findByMaDot(req.maDot().trim())
+                        .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy Đợt NCKH: " + req.maDot()))
+                : dotRepository.findFirstByTrangThaiOrderByNgayTaoDesc("DANG_MO")
+                        .orElseThrow(() -> new IllegalStateException("Hiện chưa có Đợt NCKH nào đang mở."));
+        verifyCycleWindow(cycle, "DANG_KY");
+        return cycle.getMaDot();
     }
 
     @Transactional
@@ -479,9 +487,22 @@ public class DeTaiService {
             deTaiRepository.save(dt);
             log.info("Đã tự động hoàn tất hủy đề tài {} sau 24h", dt.getMaDeTai());
         }
-        if (cacheManager != null) {
-            Cache cache = cacheManager.getCache("danhSachDeTai");
-            if (cache != null) cache.clear();
+        evictTopicCacheAfterCommit();
+    }
+
+    private void evictTopicCacheAfterCommit() {
+        if (cacheManager == null) return;
+        Cache cache = cacheManager.getCache("danhSachDeTai");
+        if (cache == null) return;
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    cache.clear();
+                }
+            });
+        } else {
+            cache.clear();
         }
     }
 
@@ -615,7 +636,7 @@ public class DeTaiService {
         if ("CHU_NHIEM".equals(dk.getVaiTroThanhVien()) || "DAI_DIEN".equals(dk.getVaiTroThanhVien())) {
             throw new IllegalStateException("Không thể kick người đại diện / chủ nhiệm nhóm; GVHD hãy chuyển quyền đại diện trước");
         }
-        if ("XAC_NHAN".equals(dk.getTrangThai()) && dt.getSoLuongHienTai() > 1) {
+        if ("XAC_NHAN".equals(dk.getTrangThai()) && dt.getSoLuongHienTai() != null && dt.getSoLuongHienTai() > 0) {
             dt.setSoLuongHienTai(dt.getSoLuongHienTai() - 1);
             deTaiRepository.save(dt);
         }
@@ -640,7 +661,7 @@ public class DeTaiService {
         if ("SINH_VIEN".equals(authRole) && "XAC_NHAN".equals(dk.getTrangThai())) {
             throw new IllegalStateException("Thành viên chính thức không thể tự hủy đăng ký; hãy liên hệ GVHD hoặc Quản lý.");
         }
-        if ("XAC_NHAN".equals(dk.getTrangThai()) && dt != null && dt.getSoLuongHienTai() > 1) {
+        if ("XAC_NHAN".equals(dk.getTrangThai()) && dt != null && dt.getSoLuongHienTai() != null && dt.getSoLuongHienTai() > 0) {
             dt.setSoLuongHienTai(dt.getSoLuongHienTai() - 1);
             deTaiRepository.save(dt);
         }
@@ -667,21 +688,31 @@ public class DeTaiService {
             }
         }
 
-        List<HoiDongClientDTO> councils;
-        try {
-            ApiResponse<List<HoiDongClientDTO>> res = councilClient.getAllHoiDong();
-            councils = (res != null && res.data() != null ? res.data() : List.<HoiDongClientDTO>of()).stream()
-                    .filter(hd -> councilType.equalsIgnoreCase(hd.loaiHoiDong()))
-                    .filter(hd -> hd.deTaiList().stream().anyMatch(p -> dt.getMaDeTai().equals(p.maDeTai())))
-                    .toList();
-        } catch (Exception e) {
-            throw new IllegalStateException("Không thể kiểm tra hội đồng từ council-service: " + e.getMessage());
-        }
-
+        List<HoiDongClientDTO> councils = findMatchingCouncils(dt.getMaDeTai(), councilType);
         if (!isManager && councils.stream().noneMatch(hd -> hd.thanhVienList().stream().anyMatch(tv -> authMaDinhDanh.equals(tv.maGv())))) {
             throw new SecurityException("Chỉ thành viên Hội đồng " + gradeLabel + " độc lập hoặc cán bộ Quản lý NCKH mới có quyền thực hiện");
         }
 
+        verifyTopicEligibleForReview(dt, councilType);
+        if (councils.isEmpty()) {
+            throw new IllegalStateException("Đề tài " + dt.getMaDeTai() + " chưa được gán vào Hội đồng (" + councilType + ").");
+        }
+        return calculateIndependentCouncilAverage(dt, gradeType, gradeLabel);
+    }
+
+    private List<HoiDongClientDTO> findMatchingCouncils(String maDeTai, String councilType) {
+        try {
+            ApiResponse<List<HoiDongClientDTO>> res = councilClient.getAllHoiDong();
+            return (res != null && res.data() != null ? res.data() : List.<HoiDongClientDTO>of()).stream()
+                    .filter(hd -> councilType.equalsIgnoreCase(hd.loaiHoiDong()))
+                    .filter(hd -> hd.deTaiList().stream().anyMatch(p -> maDeTai.equals(p.maDeTai())))
+                    .toList();
+        } catch (Exception e) {
+            throw new IllegalStateException("Không thể kiểm tra hội đồng từ council-service: " + e.getMessage());
+        }
+    }
+
+    private void verifyTopicEligibleForReview(DeTai dt, String councilType) {
         boolean isProposal = "DE_CUONG".equals(councilType);
         if (isProposal) {
             if (!"CHO_DUYET".equals(dt.getTrangThai())) {
@@ -703,28 +734,26 @@ public class DeTaiService {
         if (!isProposal && !hoSo.hasBaoCaoNghiemThu()) {
             throw new IllegalStateException("Đề tài " + dt.getMaDeTai() + " chưa nộp báo cáo nghiệm thu (BAO_CAO_NGHIEM_THU).");
         }
-        if (councils.isEmpty()) {
-            throw new IllegalStateException("Đề tài " + dt.getMaDeTai() + " chưa được gán vào Hội đồng (" + councilType + ").");
-        }
+    }
 
+    private double calculateIndependentCouncilAverage(DeTai dt, String gradeType, String gradeLabel) {
+        ApiResponse<List<DiemClientDTO>> diemRes;
         try {
-            ApiResponse<List<DiemClientDTO>> diemRes = gradingClient.getDiemByDeTai(dt.getMaDeTai());
-            List<DiemClientDTO> valid = (diemRes != null && diemRes.data() != null ? diemRes.data() : List.<DiemClientDTO>of()).stream()
-                    .filter(s -> gradeType.equalsIgnoreCase(s.loaiDiem()) && s.diemSo() != null)
-                    .filter(s -> s.maGv() != null && !s.maGv().isBlank() && !s.maGv().equals(dt.getMaGvhd()))
-                    .toList();
-            long distinctGraders = valid.stream().map(DiemClientDTO::maGv).distinct().count();
-            if (distinctGraders < MIN_COUNCIL_QUORUM) {
-                throw new IllegalStateException("Đề tài " + dt.getMaDeTai() + " cần tối thiểu " + MIN_COUNCIL_QUORUM
-                        + " phiếu chấm " + gradeLabel + " độc lập từ Hội đồng (hiện có " + distinctGraders + " phiếu hợp lệ).");
-            }
-            double rawAvg = valid.stream().mapToDouble(DiemClientDTO::diemSo).average().orElse(0.0);
-            return Math.round(rawAvg * 100.0) / 100.0;
-        } catch (IllegalStateException e) {
-            throw e;
+            diemRes = gradingClient.getDiemByDeTai(dt.getMaDeTai());
         } catch (Exception e) {
             throw new IllegalStateException("Không thể kiểm tra điểm " + gradeLabel + " từ grading-service: " + e.getMessage());
         }
+        List<DiemClientDTO> valid = (diemRes != null && diemRes.data() != null ? diemRes.data() : List.<DiemClientDTO>of()).stream()
+                .filter(s -> gradeType.equalsIgnoreCase(s.loaiDiem()) && s.diemSo() != null)
+                .filter(s -> s.maGv() != null && !s.maGv().isBlank() && !s.maGv().equals(dt.getMaGvhd()))
+                .toList();
+        long distinctGraders = valid.stream().map(DiemClientDTO::maGv).distinct().count();
+        if (distinctGraders < MIN_COUNCIL_QUORUM) {
+            throw new IllegalStateException("Đề tài " + dt.getMaDeTai() + " cần tối thiểu " + MIN_COUNCIL_QUORUM
+                    + " phiếu chấm " + gradeLabel + " độc lập từ Hội đồng (hiện có " + distinctGraders + " phiếu hợp lệ).");
+        }
+        double rawAvg = valid.stream().mapToDouble(DiemClientDTO::diemSo).average().orElse(0.0);
+        return Math.round(rawAvg * 100.0) / 100.0;
     }
 
     private HoSoStatusClientDTO fetchHoSoStatus(String maDeTai) {
@@ -769,61 +798,56 @@ public class DeTaiService {
         }
         LocalDate today = LocalDate.now();
         switch (stage) {
-            case "DANG_KY" -> {
-                if (today.isBefore(dot.getNgayMoDangKy()) || today.isAfter(dot.getHanDangKy())) {
-                    throw new IllegalStateException("Ngoài thời gian đăng ký Đợt " + dot.getMaDot()
+            case "DANG_KY" -> requireWithinWindow(today, dot.getNgayMoDangKy(), dot.getHanDangKy(),
+                    "Ngoài thời gian đăng ký Đợt " + dot.getMaDot()
                             + " (" + dot.getNgayMoDangKy() + " → " + dot.getHanDangKy() + ").");
-                }
-            }
-            case "CHAM_DE_CUONG" -> {
-                if (today.isBefore(dot.getTuNgayChamDeCuong()) || today.isAfter(dot.getHanChamDeCuong())) {
-                    throw new IllegalStateException("Ngoài thời gian chấm Đề cương Đợt " + dot.getMaDot()
+            case "CHAM_DE_CUONG" -> requireWithinWindow(today, dot.getTuNgayChamDeCuong(), dot.getHanChamDeCuong(),
+                    "Ngoài thời gian chấm Đề cương Đợt " + dot.getMaDot()
                             + " (" + dot.getTuNgayChamDeCuong() + " → " + dot.getHanChamDeCuong() + ").");
-                }
-            }
-            case "NOP_BAO_CAO" -> {
-                if (today.isAfter(dot.getHanNopBaoCao())) {
-                    throw new IllegalStateException("Đã quá hạn nộp Báo cáo hoàn thành Đợt " + dot.getMaDot() + " (hạn " + dot.getHanNopBaoCao() + ").");
-                }
-            }
-            case "CHAM_NGHIEM_THU" -> {
-                if (today.isBefore(dot.getTuNgayChamNghiemThu()) || today.isAfter(dot.getHanChamNghiemThu())) {
-                    throw new IllegalStateException("Ngoài thời gian chấm Nghiệm thu Đợt " + dot.getMaDot()
+            case "NOP_BAO_CAO" -> requireWithinWindow(today, dot.getNgayMoDangKy(), dot.getHanNopBaoCao(),
+                    "Ngoài thời gian nộp Báo cáo hoàn thành Đợt " + dot.getMaDot()
+                            + " (" + dot.getNgayMoDangKy() + " → " + dot.getHanNopBaoCao() + ").");
+            case "CHAM_NGHIEM_THU" -> requireWithinWindow(today, dot.getTuNgayChamNghiemThu(), dot.getHanChamNghiemThu(),
+                    "Ngoài thời gian chấm Nghiệm thu Đợt " + dot.getMaDot()
                             + " (" + dot.getTuNgayChamNghiemThu() + " → " + dot.getHanChamNghiemThu() + ").");
-                }
-            }
             default -> {}
         }
     }
 
+    private void requireWithinWindow(LocalDate today, LocalDate start, LocalDate end, String message) {
+        if (today.isBefore(start) || today.isAfter(end)) {
+            throw new IllegalStateException(message);
+        }
+    }
+
     private void verifyActiveStudent(String maSv) {
+        ApiResponse<SinhVienClientDTO> res;
         try {
-            ApiResponse<SinhVienClientDTO> res = userClient.getSinhVienByMa(maSv);
-            if (res == null || res.data() == null || !"DANG_HOC".equals(res.data().trangThai())) {
-                throw new IllegalArgumentException("Sinh viên không hợp lệ hoặc đã bị khóa");
-            }
+            res = userClient.getSinhVienByMa(maSv);
         } catch (FeignException.NotFound e) {
             throw new IllegalArgumentException("Không tìm thấy sinh viên trong hệ thống: " + maSv);
-        } catch (IllegalArgumentException e) {
-            throw e;
         } catch (Exception e) {
             throw new IllegalStateException("Không thể kết nối đến user-service để xác thực sinh viên: " + e.getMessage());
+        }
+        if (res == null || res.data() == null || !"DANG_HOC".equals(res.data().trangThai())) {
+            throw new IllegalArgumentException("Sinh viên không hợp lệ hoặc đã bị khóa");
         }
     }
 
     private DeTai findUnfinishedTopicForStudent(String maSv, String excludeMaDeTai) {
         if (maSv == null || maSv.isBlank()) return null;
         List<DangKy> regs = dangKyRepository.findByMaSv(maSv.trim());
-        if (regs == null) return null;
-        for (DangKy dk : regs) {
-            if ((!"XAC_NHAN".equals(dk.getTrangThai()) && !"CHO_DUYET".equals(dk.getTrangThai()))
-                    || (excludeMaDeTai != null && excludeMaDeTai.equals(dk.getMaDeTai()))) {
-                continue;
-            }
-            Optional<DeTai> dtOpt = deTaiRepository.findByMaDeTai(dk.getMaDeTai());
-            if (dtOpt.isPresent() && !FINISHED_STATUSES.contains(dtOpt.get().getTrangThai())) return dtOpt.get();
-        }
-        return null;
+        if (regs == null || regs.isEmpty()) return null;
+        Set<String> candidateCodes = regs.stream()
+                .filter(dk -> "XAC_NHAN".equals(dk.getTrangThai()) || "CHO_DUYET".equals(dk.getTrangThai()))
+                .map(DangKy::getMaDeTai)
+                .filter(code -> code != null && (excludeMaDeTai == null || !excludeMaDeTai.equals(code)))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (candidateCodes.isEmpty()) return null;
+        return deTaiRepository.findByMaDeTaiIn(candidateCodes).stream()
+                .filter(dt -> !FINISHED_STATUSES.contains(dt.getTrangThai()))
+                .findFirst()
+                .orElse(null);
     }
 
     private void verifyAdvisorOrManager(DeTai dt, String authRole, String authMaDinhDanh, String errorMessage) {

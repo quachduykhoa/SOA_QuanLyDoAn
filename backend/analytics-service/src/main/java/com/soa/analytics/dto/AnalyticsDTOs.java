@@ -60,6 +60,10 @@ public class AnalyticsDTOs {
         public void setDaHoanThanh(int v) { this.daHoanThanh = v; }
     }
 
+    public record ThongKeKhoaDTO(
+            String maKhoa, int tongSo, int choDuyet, int dangThucHien,
+            int choNghiemThu, int daNghiemThu, int huyTuChoi, double tyLeDat) implements Serializable {}
+
     public record TiLeKetQuaDTO(
             String kyBaoCao, int tongSo, int soLuongDat, int soLuongKhongDat, double tyLeDatPhanTram) {}
 

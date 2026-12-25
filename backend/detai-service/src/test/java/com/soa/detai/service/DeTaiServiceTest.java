@@ -119,7 +119,7 @@ class DeTaiServiceTest {
         when(deTaiRepository.findByMaDeTai("DT02")).thenReturn(Optional.of(target));
         when(dangKyRepository.findByMaSvAndMaDeTai("SV002", "DT02")).thenReturn(Optional.empty());
         when(dangKyRepository.findByMaSv("SV002")).thenReturn(List.of(existingReg));
-        when(deTaiRepository.findByMaDeTai("DT01")).thenReturn(Optional.of(active));
+        when(deTaiRepository.findByMaDeTaiIn(any())).thenReturn(List.of(active));
 
         assertThrows(IllegalStateException.class, () -> deTaiService.dangKyDeTai(new DangKyRequest("DT02", "SV002")));
     }

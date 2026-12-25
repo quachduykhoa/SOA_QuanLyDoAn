@@ -10,7 +10,6 @@ import com.soa.grading.repository.DiemRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -33,6 +32,20 @@ public class GradingService {
         this.councilClient = councilClient;
         this.deTaiClient = deTaiClient;
         this.storageClient = storageClient;
+    }
+
+    private void validateScore(Double diemSo) {
+        if (diemSo == null || Double.isNaN(diemSo) || Double.isInfinite(diemSo) || diemSo < 0.0 || diemSo > 10.0) {
+            throw new IllegalArgumentException("Điểm số phải nằm trong khoảng từ 0.0 đến 10.0");
+        }
+    }
+
+    private String rankScore(double avg) {
+        if (avg >= 9.0) return "XUAT_SAC";
+        if (avg >= 8.0) return "GIOI";
+        if (avg >= 7.0) return "KHA";
+        if (avg >= 5.0) return "DAT";
+        return "KHONG_DAT";
     }
 
     private DiemDTO toDto(Diem d) {
@@ -97,11 +110,14 @@ public class GradingService {
         }
     }
 
-    private void verifyGradingAccess(DeTaiClientDTO topic, String loaiDiem, String authRole,
-                                     String authMaDinhDanh, boolean requireCouncilAssigned, String ownerMaGv, String ownerErrMsg) {
-        if (ownerMaGv != null && (!"GIANG_VIEN".equals(authRole) || authMaDinhDanh == null || !authMaDinhDanh.trim().equals(ownerMaGv))) {
-            throw new SecurityException(ownerErrMsg);
+    private void verifyOwner(String ownerMaGv, String authRole, String authMaDinhDanh, String errMsg) {
+        if (!"GIANG_VIEN".equals(authRole) || authMaDinhDanh == null || !authMaDinhDanh.trim().equals(ownerMaGv)) {
+            throw new SecurityException(errMsg);
         }
+    }
+
+    private void verifyCouncilMember(DeTaiClientDTO topic, String loaiDiem, String authRole,
+                                     String authMaDinhDanh, boolean requireCouncilAssigned) {
         List<HoiDongClientDTO> councils;
         try {
             ApiResponse<List<HoiDongClientDTO>> res = councilClient.getAllHoiDong();
@@ -137,17 +153,15 @@ public class GradingService {
         }
     }
 
-    @Transactional
     public DiemDTO nhapDiem(NhapDiemRequest req, String authRole, String authMaDinhDanh, String authName) {
         if (req == null || req.maDeTai() == null || req.maDeTai().isBlank()) {
             throw new IllegalArgumentException("Mã đề tài không được để trống");
         }
-        if (req.diemSo() == null || Double.isNaN(req.diemSo()) || Double.isInfinite(req.diemSo()) || req.diemSo() < 0.0 || req.diemSo() > 10.0) {
-            throw new IllegalArgumentException("Điểm số phải nằm trong khoảng từ 0.0 đến 10.0");
-        }
+        validateScore(req.diemSo());
         String maDeTai = req.maDeTai().trim();
         String loaiDiem = normalizeLoaiDiem(req.loaiDiem());
         DeTaiClientDTO topic = fetchTopicInfo(maDeTai);
+        verifyCouncilMember(topic, loaiDiem, authRole, authMaDinhDanh, true);
         verifyTopicAndWindow(topic, loaiDiem);
 
         HoSoStatusClientDTO docStatus;
@@ -165,7 +179,6 @@ public class GradingService {
             throw new IllegalStateException("Đề tài " + maDeTai + " chưa nộp Báo cáo hoàn thành (BAO_CAO_NGHIEM_THU) nên Hội đồng chưa thể chấm điểm Bảo vệ.");
         }
 
-        verifyGradingAccess(topic, loaiDiem, authRole, authMaDinhDanh, true, null, null);
         String effectiveMaGv = authMaDinhDanh.trim();
         String effectiveTenGv = (authName != null && !authName.isBlank()) ? authName.trim() : req.tenGv();
 
@@ -175,40 +188,37 @@ public class GradingService {
         return toDto(diemRepository.save(new Diem(maDeTai, effectiveMaGv, effectiveTenGv, loaiDiem, req.diemSo(), req.nhanXet())));
     }
 
-    @Transactional
     public DiemDTO suaDiem(Long id, NhapDiemRequest req, String authRole, String authMaDinhDanh) {
         if (req == null) throw new IllegalArgumentException("Dữ liệu cập nhật điểm không được để trống");
         Diem d = diemRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy bản ghi điểm: " + id));
         String targetLoaiDiem = (req.loaiDiem() != null && !req.loaiDiem().isBlank()) ? normalizeLoaiDiem(req.loaiDiem()) : d.getLoaiDiem();
-        DeTaiClientDTO topic = fetchTopicInfo(d.getMaDeTai());
-
-        verifyGradingAccess(topic, targetLoaiDiem, authRole, authMaDinhDanh, false, d.getMaGv(),
+        if (req.diemSo() != null) {
+            validateScore(req.diemSo());
+        }
+        verifyOwner(d.getMaGv(), authRole, authMaDinhDanh,
                 "Separation of Duties: Bạn chỉ có thể sửa phiếu điểm do chính mình chấm (ADMIN/QUAN_LY không được can thiệp điểm).");
+        DeTaiClientDTO topic = fetchTopicInfo(d.getMaDeTai());
+        verifyCouncilMember(topic, targetLoaiDiem, authRole, authMaDinhDanh, false);
         verifyTopicAndWindow(topic, targetLoaiDiem);
 
         if (!targetLoaiDiem.equals(d.getLoaiDiem())
                 && diemRepository.existsByMaDeTaiAndMaGvAndLoaiDiem(d.getMaDeTai(), d.getMaGv(), targetLoaiDiem)) {
             throw new IllegalArgumentException("Giảng viên " + d.getMaGv() + " đã chấm điểm " + targetLoaiDiem + " cho đề tài " + d.getMaDeTai());
         }
-        if (req.diemSo() != null) {
-            if (Double.isNaN(req.diemSo()) || Double.isInfinite(req.diemSo()) || req.diemSo() < 0.0 || req.diemSo() > 10.0) {
-                throw new IllegalArgumentException("Điểm số phải nằm trong khoảng từ 0.0 đến 10.0");
-            }
-            d.setDiemSo(req.diemSo());
-        }
+        if (req.diemSo() != null) d.setDiemSo(req.diemSo());
         if (req.nhanXet() != null) d.setNhanXet(req.nhanXet());
         d.setLoaiDiem(targetLoaiDiem);
         return toDto(diemRepository.save(d));
     }
 
-    @Transactional
     public void xoaDiem(Long id, String authRole, String authMaDinhDanh) {
         Diem d = diemRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy bản ghi điểm: " + id));
-        DeTaiClientDTO topic = fetchTopicInfo(d.getMaDeTai());
-        verifyGradingAccess(topic, d.getLoaiDiem(), authRole, authMaDinhDanh, false, d.getMaGv(),
+        verifyOwner(d.getMaGv(), authRole, authMaDinhDanh,
                 "Separation of Duties: Bạn chỉ có thể xóa phiếu điểm do chính mình chấm (ADMIN/QUAN_LY không được xóa điểm giảng viên).");
+        DeTaiClientDTO topic = fetchTopicInfo(d.getMaDeTai());
+        verifyCouncilMember(topic, d.getLoaiDiem(), authRole, authMaDinhDanh, false);
         verifyTopicAndWindow(topic, d.getLoaiDiem());
         diemRepository.delete(d);
     }
@@ -232,7 +242,6 @@ public class GradingService {
         if (targetScores.isEmpty()) return new DiemTrungBinhDTO(maDeTai, 0.0, 0, "CHUA_CHAM");
 
         double avg = Math.round((targetScores.stream().mapToDouble(Diem::getDiemSo).sum() / targetScores.size()) * 100.0) / 100.0;
-        String xepLoai = avg >= 9.0 ? "XUAT_SAC" : avg >= 8.0 ? "GIOI" : avg >= 7.0 ? "KHA" : avg >= 5.0 ? "DAT" : "KHONG_DAT";
-        return new DiemTrungBinhDTO(maDeTai, avg, targetScores.size(), xepLoai);
+        return new DiemTrungBinhDTO(maDeTai, avg, targetScores.size(), rankScore(avg));
     }
 }

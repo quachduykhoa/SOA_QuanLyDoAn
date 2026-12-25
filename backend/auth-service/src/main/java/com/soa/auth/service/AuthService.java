@@ -70,12 +70,7 @@ public class AuthService {
         TaiKhoan tk = taiKhoanRepository.findByTenDangNhap(request.tenDangNhap().trim())
                 .orElseThrow(() -> new IllegalArgumentException("Tên đăng nhập hoặc mật khẩu không chính xác"));
 
-        if (!"HOAT_DONG".equalsIgnoreCase(tk.getTrangThai())) {
-            throw new SecurityException("Tài khoản đã bị khóa hoặc tạm ngừng hoạt động. Vui lòng liên hệ quản trị viên.");
-        }
-        if (tk.getLockedUntil() != null && LocalDateTime.now().isBefore(tk.getLockedUntil())) {
-            throw new SecurityException("Tài khoản tạm khóa do nhập sai mật khẩu quá 5 lần. Vui lòng thử lại sau 15 phút.");
-        }
+        assertAccountActive(tk);
 
         if (!passwordEncoder.matches(request.matKhau(), tk.getMatKhau())) {
             int fails = tk.getFailedLoginAttempts() + 1;
@@ -117,6 +112,7 @@ public class AuthService {
         }
         TaiKhoan tk = taiKhoanRepository.findByTenDangNhap(username)
                 .orElseThrow(() -> new IllegalArgumentException("Tài khoản không tồn tại"));
+        assertAccountActive(tk);
         if (!tk.isTotpEnabled() || !totpService.verifyCode(tk.getTotpSecret(), request.code())) {
             throw new IllegalArgumentException("Mã xác thực 6 số không đúng hoặc đã hết hạn");
         }
@@ -269,8 +265,10 @@ public class AuthService {
 
     @Transactional
     public QuenMatKhauResponse quenMatKhau(QuenMatKhauRequest request) {
-        String raw = request != null && !isBlank(request.email()) ? request.email()
-                : (request != null ? request.tenDangNhap() : null);
+        String raw = null;
+        if (request != null) {
+            raw = !isBlank(request.email()) ? request.email() : request.tenDangNhap();
+        }
         if (isBlank(raw)) {
             throw new IllegalArgumentException("Vui lòng cung cấp địa chỉ email hoặc tên đăng nhập");
         }
@@ -472,19 +470,28 @@ public class AuthService {
         }
     }
 
+    private void assertAccountActive(TaiKhoan tk) {
+        if (!"HOAT_DONG".equalsIgnoreCase(tk.getTrangThai())) {
+            throw new SecurityException("Tài khoản đã bị khóa hoặc tạm ngừng hoạt động. Vui lòng liên hệ quản trị viên.");
+        }
+        if (tk.getLockedUntil() != null && LocalDateTime.now().isBefore(tk.getLockedUntil())) {
+            throw new SecurityException("Tài khoản tạm khóa do nhập sai mật khẩu quá 5 lần. Vui lòng thử lại sau 15 phút.");
+        }
+    }
+
     private void ensureStudentProfileSafe(String maSv, String hoTen, String email) {
+        SinhVienSyncDTO existing;
         try {
             ApiResponse<SinhVienSyncDTO> existingRes = userClient.getSinhVienByMa(maSv);
-            SinhVienSyncDTO existing = existingRes != null ? existingRes.data() : null;
-            if (existing != null && !isBlank(existing.email()) && !existing.email().trim().equalsIgnoreCase(email)) {
-                throw new SecurityException("Mã sinh viên " + maSv + " đã có hồ sơ trong trường với email khác. Không thể chiếm quyền đăng ký.");
-            }
+            existing = existingRes != null ? existingRes.data() : null;
         } catch (FeignException.NotFound e) {
             userClient.createSinhVien(new SinhVienSyncDTO(maSv, hoTen, email, "DANG_HOC"));
-        } catch (SecurityException e) {
-            throw e;
+            return;
         } catch (Exception e) {
             throw new IllegalStateException("Không thể đồng bộ hồ sơ sinh viên với user-service: " + e.getMessage());
+        }
+        if (existing != null && !isBlank(existing.email()) && !existing.email().trim().equalsIgnoreCase(email)) {
+            throw new SecurityException("Mã sinh viên " + maSv + " đã có hồ sơ trong trường với email khác. Không thể chiếm quyền đăng ký.");
         }
     }
 

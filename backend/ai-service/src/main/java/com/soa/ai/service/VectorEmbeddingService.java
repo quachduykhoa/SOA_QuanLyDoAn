@@ -19,6 +19,7 @@ public class VectorEmbeddingService {
 
     private static final Logger log = LoggerFactory.getLogger(VectorEmbeddingService.class);
     private static final int LOCAL_DIM = 256;
+    private static final int GEMINI_DIM = 768;
     private static final String GEMINI_EMBED_URL =
             "https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent";
 
@@ -44,6 +45,10 @@ public class VectorEmbeddingService {
         factory.setConnectTimeout(5000);
         factory.setReadTimeout(15000);
         this.restClient = RestClient.builder().requestFactory(factory).build();
+    }
+
+    public int getEmbeddingDim() {
+        return geminiApiKey.isEmpty() ? LOCAL_DIM : GEMINI_DIM;
     }
 
     public double[] embedText(String text) {
@@ -143,6 +148,7 @@ public class VectorEmbeddingService {
         try {
             return objectMapper.readValue(json, double[].class);
         } catch (Exception e) {
+            log.warn("Không thể parse vector embedding JSON: {}", e.getMessage());
             return new double[0];
         }
     }

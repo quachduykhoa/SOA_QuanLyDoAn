@@ -37,22 +37,23 @@ public class AnalyticsService {
         this.circuitBreakerFactory = circuitBreakerFactory;
     }
 
+    private List<DeTaiClientDTO> callDeTaiService() {
+        ApiResponse<List<DeTaiClientDTO>> res = deTaiClient.getAllDeTai();
+        return (res != null && res.data() != null) ? res.data() : List.of();
+    }
+
     private List<DeTaiClientDTO> fetchTopics(String khoa) {
         List<DeTaiClientDTO> all;
         if (circuitBreakerFactory != null) {
             all = circuitBreakerFactory.create("detaiService").run(
-                    () -> {
-                        ApiResponse<List<DeTaiClientDTO>> res = deTaiClient.getAllDeTai();
-                        return (res != null && res.data() != null) ? res.data() : List.of();
-                    },
+                    this::callDeTaiService,
                     e -> {
                         log.warn("Circuit Breaker fallback — không thể kết nối detai-service: {}", e.getMessage());
                         return List.of();
                     });
         } else {
             try {
-                ApiResponse<List<DeTaiClientDTO>> res = deTaiClient.getAllDeTai();
-                all = (res != null && res.data() != null) ? res.data() : List.of();
+                all = callDeTaiService();
             } catch (Exception e) {
                 log.warn("Không thể kết nối detai-service: {}", e.getMessage());
                 all = List.of();
@@ -83,39 +84,31 @@ public class AnalyticsService {
     }
 
     @Cacheable(value = "thongKeTheoKhoa", key = "#khoa != null && !#khoa.isBlank() ? #khoa.trim().toUpperCase() : 'ALL'", unless = "#result == null || #result.isEmpty()")
-    public List<Map<String, Object>> getThongKeTheoKhoa(String khoa) {
-        class Counter {
-            int tongSo, choDuyet, dangThucHien, choNghiemThu, daNghiemThu, huyTuChoi;
-        }
-        Map<String, Counter> byKhoa = new LinkedHashMap<>();
+    public List<ThongKeKhoaDTO> getThongKeTheoKhoa(String khoa) {
+        Map<String, ThongKeKhoaDTO> byKhoa = new LinkedHashMap<>();
         for (DeTaiClientDTO dt : fetchTopics(khoa)) {
             String maKhoa = (dt.maKhoa() != null && !dt.maKhoa().isBlank()) ? dt.maKhoa().trim().toUpperCase(Locale.ROOT) : "KHAC";
             String status = dt.trangThai() != null ? dt.trangThai() : "CHO_DUYET";
-            Counter c = byKhoa.computeIfAbsent(maKhoa, k -> new Counter());
-            c.tongSo++;
-            switch (status) {
-                case "CHO_DUYET" -> c.choDuyet++;
-                case "CHO_NGHIEM_THU" -> c.choNghiemThu++;
-                case "DA_NGHIEM_THU" -> c.daNghiemThu++;
-                case "TU_CHOI", "DA_HUY", "CHO_HUY" -> c.huyTuChoi++;
-                default -> c.dangThucHien++;
-            }
+            byKhoa.compute(maKhoa, (k, cur) -> {
+                int tong = (cur != null ? cur.tongSo() : 0) + 1;
+                int choDuyet = cur != null ? cur.choDuyet() : 0;
+                int dangThucHien = cur != null ? cur.dangThucHien() : 0;
+                int choNghiemThu = cur != null ? cur.choNghiemThu() : 0;
+                int daNghiemThu = cur != null ? cur.daNghiemThu() : 0;
+                int huyTuChoi = cur != null ? cur.huyTuChoi() : 0;
+                switch (status) {
+                    case "CHO_DUYET" -> choDuyet++;
+                    case "CHO_NGHIEM_THU" -> choNghiemThu++;
+                    case "DA_NGHIEM_THU" -> daNghiemThu++;
+                    case "TU_CHOI", "DA_HUY", "CHO_HUY" -> huyTuChoi++;
+                    default -> dangThucHien++;
+                }
+                double tyLe = Math.round(((double) daNghiemThu / tong) * 1000.0) / 10.0;
+                return new ThongKeKhoaDTO(k, tong, choDuyet, dangThucHien, choNghiemThu, daNghiemThu, huyTuChoi, tyLe);
+            });
         }
-        return byKhoa.entrySet().stream()
-                .sorted((a, b) -> Integer.compare(b.getValue().tongSo, a.getValue().tongSo))
-                .map(e -> {
-                    Counter c = e.getValue();
-                    Map<String, Object> row = new LinkedHashMap<>();
-                    row.put("maKhoa", e.getKey());
-                    row.put("tongSo", c.tongSo);
-                    row.put("choDuyet", c.choDuyet);
-                    row.put("dangThucHien", c.dangThucHien);
-                    row.put("choNghiemThu", c.choNghiemThu);
-                    row.put("daNghiemThu", c.daNghiemThu);
-                    row.put("huyTuChoi", c.huyTuChoi);
-                    row.put("tyLeDat", c.tongSo > 0 ? Math.round(((double) c.daNghiemThu / c.tongSo) * 1000.0) / 10.0 : 0.0);
-                    return row;
-                })
+        return byKhoa.values().stream()
+                .sorted(Comparator.comparingInt(ThongKeKhoaDTO::tongSo).reversed())
                 .collect(Collectors.toCollection(ArrayList::new));
     }
 
@@ -144,9 +137,14 @@ public class AnalyticsService {
     public TienDoDeTaiDTO getTienDoThucHien(String khoa) {
         int dungTienDo = 0, chamTienDo = 0, daHoanThanh = 0;
         for (DeTaiClientDTO dt : fetchTopics(khoa)) {
-            if ("DA_NGHIEM_THU".equals(dt.trangThai())) daHoanThanh++;
-            else if ("DA_HUY".equals(dt.trangThai()) || "TU_CHOI".equals(dt.trangThai())) chamTienDo++;
-            else dungTienDo++;
+            String status = dt.trangThai();
+            if ("DA_NGHIEM_THU".equals(status)) {
+                daHoanThanh++;
+            } else if ("DA_HUY".equals(status) || "TU_CHOI".equals(status)) {
+                chamTienDo++;
+            } else if ("DA_DUYET".equals(status) || "DANG_THUC_HIEN".equals(status) || "CHO_NGHIEM_THU".equals(status)) {
+                dungTienDo++;
+            }
         }
         return new TienDoDeTaiDTO(dungTienDo, chamTienDo, daHoanThanh);
     }

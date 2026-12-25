@@ -7,6 +7,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -20,8 +21,10 @@ public class TokenBlacklistService {
     private static final Duration BLACKLIST_TTL = Duration.ofMinutes(16);
     private static final Duration MFA_TTL = Duration.ofMinutes(3);
 
+    private record Challenge(String username, Instant expiresAt) {}
+
     private final StringRedisTemplate redis;
-    private final Map<String, String> localMfa = new ConcurrentHashMap<>();
+    private final Map<String, Challenge> localMfa = new ConcurrentHashMap<>();
 
     public TokenBlacklistService(@Autowired(required = false) StringRedisTemplate redis) {
         this.redis = redis;
@@ -53,8 +56,12 @@ public class TokenBlacklistService {
                 redis.opsForValue().set(MFA_CHALLENGE_PREFIX + mfaToken, username, MFA_TTL);
                 return;
             }
-        } catch (Exception ignored) {}
-        localMfa.put(mfaToken, username);
+        } catch (Exception e) {
+            log.warn("Không thể lưu MFA challenge vào Redis, dùng bộ nhớ cục bộ: {}", e.getMessage());
+        }
+        Instant now = Instant.now();
+        pruneExpiredChallenges(now);
+        localMfa.put(mfaToken, new Challenge(username, now.plus(MFA_TTL)));
     }
 
     public String getMfaUsername(String mfaToken) {
@@ -64,8 +71,17 @@ public class TokenBlacklistService {
                 String val = redis.opsForValue().get(MFA_CHALLENGE_PREFIX + mfaToken);
                 if (val != null) return val;
             }
-        } catch (Exception ignored) {}
-        return localMfa.get(mfaToken);
+        } catch (Exception e) {
+            log.warn("Không thể đọc MFA challenge từ Redis, kiểm tra bộ nhớ cục bộ: {}", e.getMessage());
+        }
+        Instant now = Instant.now();
+        pruneExpiredChallenges(now);
+        Challenge challenge = localMfa.get(mfaToken);
+        if (challenge == null || now.isAfter(challenge.expiresAt())) {
+            localMfa.remove(mfaToken);
+            return null;
+        }
+        return challenge.username();
     }
 
     public void deleteMfaChallenge(String mfaToken) {
@@ -73,6 +89,12 @@ public class TokenBlacklistService {
         localMfa.remove(mfaToken);
         try {
             if (redis != null) redis.delete(MFA_CHALLENGE_PREFIX + mfaToken);
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            log.warn("Không thể xóa MFA challenge khỏi Redis: {}", e.getMessage());
+        }
+    }
+
+    private void pruneExpiredChallenges(Instant now) {
+        localMfa.entrySet().removeIf(entry -> now.isAfter(entry.getValue().expiresAt()));
     }
 }

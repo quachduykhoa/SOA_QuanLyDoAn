@@ -10,5 +10,6 @@ import java.util.Optional;
 @Repository
 public interface VectorIndexRepository extends JpaRepository<VectorIndex, Long> {
     Optional<VectorIndex> findByLoaiDoiTuongAndMaDoiTuong(String loaiDoiTuong, String maDoiTuong);
+    List<VectorIndex> findByLoaiDoiTuong(String loaiDoiTuong);
     List<VectorIndex> findByLoaiDoiTuongAndMaDoiTuongStartingWith(String loaiDoiTuong, String prefix);
 }

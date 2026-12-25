@@ -23,7 +23,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
-import java.util.Optional;
 
 @Component
 public class GatewayContextFilter implements GlobalFilter, Ordered {
@@ -60,30 +59,29 @@ public class GatewayContextFilter implements GlobalFilter, Ordered {
                 .map(ctx -> ctx.getAuthentication())
                 .filter(JwtAuthenticationToken.class::isInstance)
                 .cast(JwtAuthenticationToken.class)
-                .map(auth -> Optional.of(auth.getToken()))
-                .defaultIfEmpty(Optional.empty())
-                .flatMap(optJwt -> {
-                    if (optJwt.isEmpty()) {
-                        return chain.filter(exchange.mutate()
-                                .request(signRequest(request, method, path, null))
-                                .build());
-                    }
-                    Jwt jwt = optJwt.get();
-                    return checkSession(jwt).flatMap(reason -> {
-                        if (!reason.isEmpty()) {
-                            return GatewaySecurityConfig.writeJsonError(exchange, HttpStatus.UNAUTHORIZED, reason);
-                        }
-                        if (Boolean.TRUE.equals(jwt.getClaim("mustChangePassword"))
-                                && !"/api/v1/auth/doi-mat-khau".equals(path)
-                                && !"/api/v1/auth/logout".equals(path)) {
-                            return GatewaySecurityConfig.writeJsonError(exchange, HttpStatus.FORBIDDEN,
-                                    "Tài khoản đang dùng mật khẩu tạm — bắt buộc đổi mật khẩu lần đầu trước khi sử dụng hệ thống");
-                        }
-                        return chain.filter(exchange.mutate()
-                                .request(signRequest(request, method, path, jwt))
-                                .build());
-                    });
-                });
+                .map(JwtAuthenticationToken::getToken)
+                .flatMap(jwt -> handleAuthenticated(exchange, chain, request, method, path, jwt))
+                .switchIfEmpty(Mono.defer(() -> chain.filter(exchange.mutate()
+                        .request(signRequest(request, method, path, null))
+                        .build())));
+    }
+
+    private Mono<Void> handleAuthenticated(ServerWebExchange exchange, GatewayFilterChain chain,
+                                           ServerHttpRequest request, HttpMethod method, String path, Jwt jwt) {
+        return checkSession(jwt).flatMap(reason -> {
+            if (!reason.isEmpty()) {
+                return GatewaySecurityConfig.writeJsonError(exchange, HttpStatus.UNAUTHORIZED, reason);
+            }
+            if (Boolean.TRUE.equals(jwt.getClaim("mustChangePassword"))
+                    && !"/api/v1/auth/doi-mat-khau".equals(path)
+                    && !"/api/v1/auth/logout".equals(path)) {
+                return GatewaySecurityConfig.writeJsonError(exchange, HttpStatus.FORBIDDEN,
+                        "Tài khoản đang dùng mật khẩu tạm — bắt buộc đổi mật khẩu lần đầu trước khi sử dụng hệ thống");
+            }
+            return chain.filter(exchange.mutate()
+                    .request(signRequest(request, method, path, jwt))
+                    .build());
+        });
     }
 
     private Mono<String> checkSession(Jwt jwt) {
