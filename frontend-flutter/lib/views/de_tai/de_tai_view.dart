@@ -89,45 +89,10 @@ class _DeTaiViewState extends State<DeTaiView> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (vm.activeDot != null)
-              Container(
-                width: double.infinity,
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FBFF),
-                  borderRadius: BorderRadius.circular(8),
-                  border: const Border(
-                    left: BorderSide(color: QnuColors.navy, width: 4),
-                  ),
-                ),
-                child: Text(
-                  '📅 ${vm.activeDot!.maDot} — ${vm.activeDot!.tenDot} (${vm.activeDot!.tenGiaiDoanHienTai})',
-                  style: QnuText.bold,
-                ),
+              InfoCallout(
+                '📅 ${vm.activeDot!.maDot} — ${vm.activeDot!.tenDot} (${vm.activeDot!.tenGiaiDoanHienTai})',
               ),
             MessageBanner(error: vm.error, success: vm.successMsg),
-            if (!vm.isSemanticMode)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    for (final e in _stages.entries)
-                      ChoiceChip(
-                        label: Text(
-                          e.value,
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        selected: vm.filterStatus == e.key,
-                        onSelected: (_) {
-                          vm.filterStatus = e.key;
-                          vm.searchDeTai(page: 0);
-                        },
-                      ),
-                  ],
-                ),
-              ),
             _buildFilterBar(vm, user),
             const SizedBox(height: 12),
             _buildContent(vm, user),
@@ -179,7 +144,7 @@ class _DeTaiViewState extends State<DeTaiView> {
                 child: KhoaDropdown(
                   khoaList: vm.khoaList,
                   value: vm.filterKhoa,
-                  allLabel: 'Toàn trường (12 Khoa QNU)',
+                  allLabel: 'Toàn trường',
                   onChanged: (v) {
                     vm.filterKhoa = v;
                     vm.searchDeTai(page: 0);
@@ -266,7 +231,7 @@ class _DeTaiViewState extends State<DeTaiView> {
         Align(
           alignment: Alignment.centerLeft,
           child: Text(
-            'Hiển thị ${vm.deTaiList.length} / ${vm.totalElements} đề tài (Trang ${vm.currentPage + 1}/${vm.totalPages})',
+            '${vm.deTaiList.length} / ${vm.totalElements} đề tài • Trang ${vm.currentPage + 1}/${vm.totalPages}',
             style: QnuText.muted,
           ),
         ),

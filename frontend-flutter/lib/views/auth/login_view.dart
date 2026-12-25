@@ -150,7 +150,7 @@ class _LoginViewState extends State<LoginView>
         ),
         const SizedBox(height: 6),
         const Text(
-          'Mở ứng dụng Google / Microsoft Authenticator trên điện thoại và nhập mã 6 số.',
+          'Nhập mã 6 số từ ứng dụng Authenticator.',
           textAlign: TextAlign.center,
           style: QnuText.muted,
         ),
@@ -166,7 +166,7 @@ class _LoginViewState extends State<LoginView>
             fontWeight: FontWeight.bold,
           ),
           decoration: const InputDecoration(
-            labelText: 'Mã 6 số (2FA)',
+            labelText: 'Mã 6 số',
             counterText: '',
           ),
           onSubmitted: (_) => _submit2fa(),
@@ -266,42 +266,42 @@ class _LoginViewState extends State<LoginView>
   Widget _buildRegisterForm(AuthViewModel vm) {
     String? requiredField(String? v) =>
         (v == null || v.trim().isEmpty) ? 'Bắt buộc' : null;
-    final fields = [
-      (_regUserCtrl, 'Tên đăng nhập *', requiredField, false),
-      (
-        _regPassCtrl,
-        'Mật khẩu (≥ 8 ký tự, chữ + số) *',
-        (String? v) => (v == null || v.length < 8)
-            ? 'Tối thiểu 8 ký tự gồm chữ và số'
-            : null,
-        true,
-      ),
-      (_regNameCtrl, 'Họ và tên *', requiredField, false),
-      (
-        _regEmailCtrl,
-        'Email (@st.qnu.edu.vn) *',
-        (String? v) =>
-            (v == null || !v.contains('@')) ? 'Email không hợp lệ' : null,
-        false,
-      ),
-      (_regMaSvCtrl, 'Mã sinh viên *', requiredField, false),
-    ];
     return Form(
       key: _regFormKey,
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
           children: [
-            for (final (ctrl, label, validator, obscure) in fields)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: TextFormField(
-                  controller: ctrl,
-                  obscureText: obscure,
-                  decoration: InputDecoration(labelText: label),
-                  validator: validator,
-                ),
-              ),
+            TextFormField(
+              controller: _regUserCtrl,
+              decoration: const InputDecoration(labelText: 'Tên đăng nhập *'),
+              validator: requiredField,
+            ),
+            TextFormField(
+              controller: _regPassCtrl,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Mật khẩu *'),
+              validator: (v) => (v == null || v.length < 8)
+                  ? 'Tối thiểu 8 ký tự gồm chữ và số'
+                  : null,
+            ),
+            TextFormField(
+              controller: _regNameCtrl,
+              decoration: const InputDecoration(labelText: 'Họ và tên *'),
+              validator: requiredField,
+            ),
+            TextFormField(
+              controller: _regEmailCtrl,
+              decoration: const InputDecoration(labelText: 'Email sinh viên *'),
+              validator: (v) =>
+                  (v == null || !v.contains('@')) ? 'Email không hợp lệ' : null,
+            ),
+            TextFormField(
+              controller: _regMaSvCtrl,
+              decoration: const InputDecoration(labelText: 'Mã sinh viên *'),
+              validator: requiredField,
+            ),
             const SizedBox(height: 4),
             FilledButton(
               onPressed: vm.isLoading ? null : _submitRegister,

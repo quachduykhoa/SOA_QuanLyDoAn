@@ -189,7 +189,7 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
                     value: _loaiDeTai,
                     labelText: 'Loại đề tài',
                     items: const {
-                      'SINH_VIEN': 'NCKH Sinh viên (GV mở kêu gọi SV)',
+                      'SINH_VIEN': 'NCKH Sinh viên',
                       'GIANG_VIEN': 'NCKH Cấp cơ sở Giảng viên',
                     },
                     onChanged: (v) => setState(() => _loaiDeTai = v),
@@ -329,6 +329,8 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
   Map<String, dynamic> _hoSo = {};
   List<HoiDong> _councils = [];
   List<DiemPhieu> _scores = [];
+  bool _loading = true;
+  bool _busy = false;
   String? _dialogErr;
 
   @override
@@ -344,34 +346,38 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
   }
 
   Future<void> _loadData() async {
-    final results = await Future.wait([
-      widget.viewModel
-          .getHoSoStatus(widget.dt.maDeTai)
-          .catchError((_) => <String, dynamic>{}),
-      widget.nghiepVuViewModel?.loadTopicEvaluation(widget.dt.maDeTai) ??
-          Future.value((councils: <HoiDong>[], scores: <DiemPhieu>[])),
-    ]);
+    final hoSoFuture = widget.viewModel
+        .getHoSoStatus(widget.dt.maDeTai)
+        .catchError((_) => <String, dynamic>{});
+    final evalFuture =
+        widget.nghiepVuViewModel?.loadTopicEvaluation(widget.dt.maDeTai) ??
+        Future.value((councils: <HoiDong>[], scores: <DiemPhieu>[]));
+    final hoSo = await hoSoFuture;
+    final eval = await evalFuture;
     if (!mounted) return;
-    final eval =
-        results[1] as ({List<HoiDong> councils, List<DiemPhieu> scores});
     setState(() {
-      _hoSo = results[0] as Map<String, dynamic>;
+      _hoSo = hoSo;
       _councils = eval.councils;
       _scores = eval.scores;
+      _loading = false;
     });
   }
 
   Future<void> _run(Future<bool> Function() fn) async {
-    setState(() => _dialogErr = null);
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _dialogErr = null;
+    });
     final ok = await fn();
     if (!mounted) return;
     if (ok) {
       Navigator.pop(context);
     } else {
-      setState(
-        () =>
-            _dialogErr = widget.viewModel.error ?? 'Thao tác không thành công.',
-      );
+      setState(() {
+        _busy = false;
+        _dialogErr = widget.viewModel.error ?? 'Thao tác không thành công.';
+      });
     }
   }
 
@@ -405,7 +411,7 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
     if (text) {
       return TextButton.icon(
         style: TextButton.styleFrom(foregroundColor: color),
-        onPressed: () => _run(fn),
+        onPressed: _busy ? null : () => _run(fn),
         icon: Icon(icon, size: 16),
         label: Text(label),
       );
@@ -415,7 +421,7 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
         style: color != null
             ? OutlinedButton.styleFrom(foregroundColor: color)
             : null,
-        onPressed: () => _run(fn),
+        onPressed: _busy ? null : () => _run(fn),
         icon: Icon(icon, size: 16),
         label: Text(label),
       );
@@ -424,7 +430,7 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
       style: color != null
           ? FilledButton.styleFrom(backgroundColor: color)
           : null,
-      onPressed: () => _run(fn),
+      onPressed: _busy ? null : () => _run(fn),
       icon: Icon(icon, size: 16),
       label: Text(label),
     );
@@ -511,6 +517,33 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
   }
 
   Widget _buildChecklist(DeTai dt) {
+    if (_loading) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF8FAFC),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: const Color(0xFFCBD5E1)),
+        ),
+        child: const Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 10,
+          children: [
+            SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            Text(
+              'Đang kiểm tra điều kiện nghiệp vụ QNU...',
+              style: QnuText.small,
+            ),
+          ],
+        ),
+      );
+    }
+
     bool hasHd(String t) => _councils.any(
       (h) =>
           h.loaiHoiDong == t && h.deTai.any((p) => p['maDeTai'] == dt.maDeTai),
@@ -548,24 +581,15 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
         spacing: 4,
         children: [
           const Text('Bảng kiểm điều kiện nghiệp vụ QNU:', style: QnuText.bold),
-          check(
-            _hoSo['hasThuyetMinh'] == true,
-            'Bản Thuyết minh (THUYET_MINH)',
-          ),
-          check(hasHd('DE_CUONG'), 'Đã gán Hội đồng Đề cương (DE_CUONG)'),
+          check(_hoSo['hasThuyetMinh'] == true, 'Bản thuyết minh'),
+          check(hasHd('DE_CUONG'), 'Đã gán Hội đồng Đề cương'),
           check(
             dc.length >= 2,
             'Phiếu chấm Đề cương độc lập: ${dc.length}/2 phiếu (ĐTB: ${avg(dc).toStringAsFixed(2)})',
           ),
           const Divider(height: 10),
-          check(
-            _hoSo['hasBaoCaoNghiemThu'] == true,
-            'Báo cáo hoàn thành (BAO_CAO_NGHIEM_THU)',
-          ),
-          check(
-            hasHd('BAO_VE_CHINH_THUC'),
-            'Đã gán Hội đồng Nghiệm thu (BAO_VE_CHINH_THUC)',
-          ),
+          check(_hoSo['hasBaoCaoNghiemThu'] == true, 'Báo cáo hoàn thành'),
+          check(hasHd('BAO_VE_CHINH_THUC'), 'Đã gán Hội đồng Nghiệm thu'),
           check(
             bv.length >= 2,
             'Phiếu chấm Bảo vệ độc lập: ${bv.length}/2 phiếu (ĐTB: ${avg(bv).toStringAsFixed(2)})',
@@ -628,12 +652,14 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
                           ),
                           minimumSize: Size.zero,
                         ),
-                        onPressed: () => _run(
-                          () => widget.viewModel.phanCongDaiDien(
-                            dt.maDeTai,
-                            tv.maSv,
-                          ),
-                        ),
+                        onPressed: _busy
+                            ? null
+                            : () => _run(
+                                () => widget.viewModel.phanCongDaiDien(
+                                  dt.maDeTai,
+                                  tv.maSv,
+                                ),
+                              ),
                         child: const Text(
                           'Giao đại diện',
                           style: TextStyle(fontSize: 11),
@@ -648,10 +674,14 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
                           ),
                           minimumSize: Size.zero,
                         ),
-                        onPressed: () => _run(
-                          () =>
-                              widget.viewModel.kickThanhVien(dt.maDeTai, tv.id),
-                        ),
+                        onPressed: _busy
+                            ? null
+                            : () => _run(
+                                () => widget.viewModel.kickThanhVien(
+                                  dt.maDeTai,
+                                  tv.id,
+                                ),
+                              ),
                         child: const Text(
                           'Đuổi',
                           style: TextStyle(fontSize: 11),
@@ -688,23 +718,27 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
                   style: FilledButton.styleFrom(
                     backgroundColor: const Color(0xFF16A34A),
                   ),
-                  onPressed: () => _run(
-                    () => widget.viewModel.duyetThanhVien(
-                      dt.maDeTai,
-                      sv.id,
-                      true,
-                    ),
-                  ),
+                  onPressed: _busy
+                      ? null
+                      : () => _run(
+                          () => widget.viewModel.duyetThanhVien(
+                            dt.maDeTai,
+                            sv.id,
+                            true,
+                          ),
+                        ),
                   child: const Text('Duyệt', style: TextStyle(fontSize: 12)),
                 ),
                 OutlinedButton(
-                  onPressed: () => _run(
-                    () => widget.viewModel.duyetThanhVien(
-                      dt.maDeTai,
-                      sv.id,
-                      false,
-                    ),
-                  ),
+                  onPressed: _busy
+                      ? null
+                      : () => _run(
+                          () => widget.viewModel.duyetThanhVien(
+                            dt.maDeTai,
+                            sv.id,
+                            false,
+                          ),
+                        ),
                   child: const Text('Từ chối', style: TextStyle(fontSize: 12)),
                 ),
               ],
@@ -734,9 +768,7 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
         if (dt.trangThai == 'CHO_DUYET' && _canReview)
           TextField(
             controller: _rejectCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Lý do (nếu chọn Không chấp nhận)',
-            ),
+            decoration: const InputDecoration(labelText: 'Lý do từ chối'),
           ),
         Wrap(
           spacing: 8,
@@ -782,11 +814,7 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
                 color: const Color(0xFF16A34A),
               ),
             if (dt.trangThai == 'CHO_HUY' && _isAdvisorOrManager)
-              _btn(
-                Icons.restore,
-                'Khôi phục (Bỏ hủy)',
-                () => vm.boHuyDeTai(dt.maDeTai),
-              ),
+              _btn(Icons.restore, 'Khôi phục', () => vm.boHuyDeTai(dt.maDeTai)),
             if (canCancel)
               _btn(
                 Icons.cancel_schedule_send_outlined,

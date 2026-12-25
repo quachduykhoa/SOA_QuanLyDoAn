@@ -27,6 +27,31 @@ class DeTaiViewModel extends ChangeNotifier {
 
   DeTaiViewModel(this.model);
 
+  Future<void> loadKhoaList() async {
+    try {
+      khoaList = await model.getKhoaList();
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> loadDots() async {
+    isLoading = true;
+    error = null;
+    notifyListeners();
+    try {
+      if (khoaList.isEmpty) {
+        khoaList = await model.getKhoaList();
+      }
+      dotList = await model.getDotList();
+      activeDot = await model.getDotHienTai();
+    } catch (e) {
+      error = e.toString();
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> initCatalog() async {
     try {
       khoaList = await model.getKhoaList();

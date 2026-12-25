@@ -13,12 +13,18 @@ import 'views/layout/qnu_theme.dart';
 void main() {
   final apiClient = ApiClient();
   final authViewModel = AuthViewModel(AuthModel(apiClient));
-  apiClient.onUnauthorized = authViewModel.forceLogout;
+  final deTaiViewModel = DeTaiViewModel(DeTaiModel(apiClient));
+  final nghiepVuViewModel = NghiepVuViewModel(NghiepVuModel(apiClient));
+  apiClient.onUnauthorized = (reason) {
+    authViewModel.forceLogout(reason);
+    deTaiViewModel.resetSession();
+    nghiepVuViewModel.resetSession();
+  };
   runApp(
     QnuNckhApp(
       authViewModel: authViewModel,
-      deTaiViewModel: DeTaiViewModel(DeTaiModel(apiClient)),
-      nghiepVuViewModel: NghiepVuViewModel(NghiepVuModel(apiClient)),
+      deTaiViewModel: deTaiViewModel,
+      nghiepVuViewModel: nghiepVuViewModel,
     ),
   );
 }

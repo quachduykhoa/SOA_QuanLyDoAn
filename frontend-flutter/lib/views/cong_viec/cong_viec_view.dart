@@ -20,6 +20,13 @@ class CongViecChatView extends StatefulWidget {
 }
 
 class _CongViecChatViewState extends State<CongViecChatView> {
+  static const _kanbanColumns = {
+    'CAN_LAM',
+    'DANG_LAM',
+    'CHO_DUYET',
+    'HOAN_THANH',
+  };
+
   final _taskTitleCtrl = TextEditingController();
   final _chatCtrl = TextEditingController();
   String _selectedMaDeTai = '';
@@ -112,7 +119,7 @@ class _CongViecChatViewState extends State<CongViecChatView> {
                     children: [
                       const TabBar(
                         tabs: [
-                          Tab(text: 'Bảng Công việc (Kanban)'),
+                          Tab(text: 'Bảng công việc'),
                           Tab(text: 'Chat nhóm đề tài'),
                         ],
                       ),
@@ -177,7 +184,9 @@ class _CongViecChatViewState extends State<CongViecChatView> {
                           'Phụ trách: ${cv.tenSvPhuTrach} • Tiến độ: ${cv.tienDoPhanTram}%',
                         ),
                         trailing: DropdownButton<String>(
-                          value: cv.cotTrangThai,
+                          value: _kanbanColumns.contains(cv.cotTrangThai)
+                              ? cv.cotTrangThai
+                              : 'CAN_LAM',
                           items: const [
                             DropdownMenuItem(
                               value: 'CAN_LAM',
@@ -236,10 +245,7 @@ class _CongViecChatViewState extends State<CongViecChatView> {
                           style: const TextStyle(color: Colors.white),
                         ),
                       ),
-                      title: Text(
-                        '${m.tenNguoiGui} (${m.vaiTro})',
-                        style: QnuText.bold,
-                      ),
+                      title: Text(m.tenNguoiGui, style: QnuText.bold),
                       subtitle: Text(m.noiDung),
                     );
                   },

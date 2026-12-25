@@ -25,33 +25,42 @@ class HomeView extends StatefulWidget {
   State<HomeView> createState() => _HomeViewState();
 }
 
+class _WorkflowStep {
+  final String number;
+  final IconData icon;
+  final String title;
+  final String description;
+
+  const _WorkflowStep(this.number, this.icon, this.title, this.description);
+}
+
 class _HomeViewState extends State<HomeView> {
   static const _steps = [
-    (
+    _WorkflowStep(
       '01',
       Icons.description_outlined,
       'Đăng ký đề cương',
       'SV / GV lập thuyết minh, xác định mục tiêu, kinh phí và nộp trực tuyến.',
     ),
-    (
+    _WorkflowStep(
       '02',
       Icons.account_balance_outlined,
       'Thẩm định hội đồng',
       'Hội đồng khoa học cấp Khoa/Trường họp thẩm định đề cương và phê duyệt.',
     ),
-    (
+    _WorkflowStep(
       '03',
       Icons.build_outlined,
       'Triển khai nghiên cứu',
       'Nhóm đề tài thực hiện nghiên cứu, cập nhật Kanban và báo cáo tiến độ.',
     ),
-    (
+    _WorkflowStep(
       '04',
       Icons.fact_check_outlined,
       'Chấm điểm & Bảo vệ',
       'Bảo vệ trước hội đồng chấm điểm độc lập, tự động tính điểm trung bình.',
     ),
-    (
+    _WorkflowStep(
       '05',
       Icons.workspace_premium_outlined,
       'Nghiệm thu & Lưu trữ',
@@ -362,7 +371,7 @@ class _HomeViewState extends State<HomeView> {
   );
 
   Widget _buildWorkflow(bool isWide) {
-    Widget step((String, IconData, String, String) s) => Column(
+    Widget step(_WorkflowStep s) => Column(
       spacing: 10,
       children: [
         Container(
@@ -371,15 +380,15 @@ class _HomeViewState extends State<HomeView> {
             color: const Color(0xFFE0F2FE),
             borderRadius: BorderRadius.circular(20),
           ),
-          child: Text(s.$1, style: QnuText.bold),
+          child: Text(s.number, style: QnuText.bold),
         ),
         CircleAvatar(
           radius: 26,
           backgroundColor: QnuColors.navyDark,
-          child: Icon(s.$2, color: Colors.white, size: 24),
+          child: Icon(s.icon, color: Colors.white, size: 24),
         ),
-        Text(s.$3, textAlign: TextAlign.center, style: QnuText.h2),
-        Text(s.$4, textAlign: TextAlign.center, style: QnuText.muted),
+        Text(s.title, textAlign: TextAlign.center, style: QnuText.h2),
+        Text(s.description, textAlign: TextAlign.center, style: QnuText.muted),
       ],
     );
 

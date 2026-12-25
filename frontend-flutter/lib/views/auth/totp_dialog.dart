@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -26,6 +27,7 @@ class _TotpDialogState extends State<_TotpDialog> {
   final _codeCtrl = TextEditingController();
   final _pwdCtrl = TextEditingController();
   TotpSetupData? _setup;
+  Uint8List? _qrBytes;
   bool _loading = false;
   String? _error;
   String? _success;
@@ -54,7 +56,21 @@ class _TotpDialogState extends State<_TotpDialog> {
 
   Future<void> _generateQr() => _runBusy(() async {
     final data = await widget.vm.setup2fa();
-    if (mounted) setState(() => _setup = data);
+    Uint8List? bytes;
+    try {
+      final raw = data.qrImageBase64.contains(',')
+          ? data.qrImageBase64.split(',').last
+          : data.qrImageBase64;
+      bytes = base64Decode(raw);
+    } catch (_) {
+      bytes = null;
+    }
+    if (mounted) {
+      setState(() {
+        _setup = data;
+        _qrBytes = bytes;
+      });
+    }
   });
 
   Future<void> _enable() => _runBusy(() async {
@@ -63,7 +79,8 @@ class _TotpDialogState extends State<_TotpDialog> {
     _codeCtrl.clear();
     setState(() {
       _setup = null;
-      _success = 'Đã bật bảo mật 2 lớp (Authenticator) thành công.';
+      _qrBytes = null;
+      _success = 'Đã bật bảo mật 2 lớp.';
     });
   });
 
@@ -79,7 +96,7 @@ class _TotpDialogState extends State<_TotpDialog> {
   Widget build(BuildContext context) {
     final enabled = widget.vm.currentUser?.totpEnabled == true;
     return AlertDialog(
-      title: const Text('Bảo mật 2 lớp (Google / Microsoft Authenticator)'),
+      title: const Text('Bảo mật 2 lớp'),
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
@@ -89,10 +106,11 @@ class _TotpDialogState extends State<_TotpDialog> {
             children: [
               MessageBanner(error: _error, success: _success),
               if (enabled) ...[
-                const MessageBanner(
-                  success:
-                      'Tài khoản đang được bảo vệ bằng 2FA (Authenticator).',
-                ),
+                if (_success == null)
+                  const MessageBanner(success: 'Đang bật 2FA.'),
+                const SizedBox(height: 6),
+                const Text('Xác nhận để tắt:', style: QnuText.bold),
+                const SizedBox(height: 8),
                 TextField(
                   controller: _pwdCtrl,
                   obscureText: true,
@@ -106,7 +124,7 @@ class _TotpDialogState extends State<_TotpDialog> {
                   keyboardType: TextInputType.number,
                   maxLength: 6,
                   decoration: const InputDecoration(
-                    labelText: 'Mã 6 số từ ứng dụng Authenticator',
+                    labelText: 'Mã 6 số',
                     counterText: '',
                   ),
                 ),
@@ -116,32 +134,32 @@ class _TotpDialogState extends State<_TotpDialog> {
                   style: OutlinedButton.styleFrom(
                     foregroundColor: QnuColors.crimson,
                   ),
-                  child: const Text('Tắt bảo mật 2 lớp'),
+                  child: const Text('Tắt 2FA'),
                 ),
               ] else if (_setup == null) ...[
                 const Text(
-                  'Khi bật 2FA, mỗi lần đăng nhập bạn cần nhập thêm mã 6 số đổi mỗi 30 giây từ app Google / Microsoft Authenticator trên điện thoại.',
+                  'Quét mã QR bằng ứng dụng Authenticator để thêm lớp bảo vệ khi đăng nhập.',
                   style: TextStyle(fontSize: 13),
                 ),
                 const SizedBox(height: 14),
                 FilledButton.icon(
                   onPressed: _loading ? null : _generateQr,
                   icon: const Icon(Icons.qr_code_2),
-                  label: const Text('Tạo mã QR liên kết Authenticator'),
+                  label: const Text('Tạo mã QR'),
                 ),
               ] else ...[
-                const Text(
-                  '1. Mở app Google / Microsoft Authenticator và quét mã QR:',
-                  style: QnuText.bold,
-                ),
+                const Text('1. Quét mã QR:', style: QnuText.bold),
                 const SizedBox(height: 10),
-                Center(
-                  child: Image.memory(
-                    base64Decode(_setup!.qrImageBase64),
-                    width: 190,
-                    height: 190,
+                if (_qrBytes != null)
+                  Center(
+                    child: Image.memory(_qrBytes!, width: 190, height: 190),
+                  )
+                else
+                  const Text(
+                    'Không thể hiển thị mã QR. Vui lòng nhập khóa thủ công bên dưới.',
+                    textAlign: TextAlign.center,
+                    style: QnuText.muted,
                   ),
-                ),
                 const SizedBox(height: 8),
                 SelectableText(
                   'Khóa thủ công: ${_setup!.secret}',
@@ -154,14 +172,14 @@ class _TotpDialogState extends State<_TotpDialog> {
                   keyboardType: TextInputType.number,
                   maxLength: 6,
                   decoration: const InputDecoration(
-                    labelText: '2. Nhập mã 6 số hiển thị trên điện thoại',
+                    labelText: '2. Mã 6 số xác nhận',
                     counterText: '',
                   ),
                 ),
                 const SizedBox(height: 10),
                 FilledButton(
                   onPressed: _loading ? null : _enable,
-                  child: const Text('Xác nhận bật 2FA'),
+                  child: const Text('Bật 2FA'),
                 ),
               ],
             ],

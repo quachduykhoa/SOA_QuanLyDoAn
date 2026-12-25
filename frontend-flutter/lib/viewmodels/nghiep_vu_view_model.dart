@@ -153,14 +153,15 @@ class NghiepVuViewModel extends ChangeNotifier {
 
   Future<({List<HoiDong> councils, List<DiemPhieu> scores})>
   loadTopicEvaluation(String maDeTai) async {
-    final results = await Future.wait([
-      model.getHoiDongList().catchError((_) => <HoiDong>[]),
-      model.getDiemByDeTai(maDeTai).catchError((_) => <DiemPhieu>[]),
-    ]);
-    return (
-      councils: results[0] as List<HoiDong>,
-      scores: results[1] as List<DiemPhieu>,
+    final councilsFuture = model.getHoiDongList().catchError(
+      (_) => <HoiDong>[],
     );
+    final scoresFuture = model
+        .getDiemByDeTai(maDeTai)
+        .catchError((_) => <DiemPhieu>[]);
+    final councils = await councilsFuture;
+    final scores = await scoresFuture;
+    return (councils: councils, scores: scores);
   }
 
   Future<void> loadHoiDong() => _run(() async {

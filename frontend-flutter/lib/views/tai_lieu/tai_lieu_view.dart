@@ -38,11 +38,13 @@ class _TaiLieuViewState extends State<TaiLieuView> {
   final _maDeTaiFilterCtrl = TextEditingController();
   String _loaiFilter = '';
   int _activeTab = 0;
+  bool _docsLoaded = false;
 
   @override
   void initState() {
     super.initState();
     if (widget.authViewModel?.currentUser != null) {
+      _docsLoaded = true;
       widget.viewModel.loadTaiLieu();
     }
   }
@@ -54,11 +56,14 @@ class _TaiLieuViewState extends State<TaiLieuView> {
     super.dispose();
   }
 
-  void _applyFilter() => widget.viewModel.loadTaiLieu(
-    maDeTai: _maDeTaiFilterCtrl.text.trim().toUpperCase(),
-    q: _searchCtrl.text.trim(),
-    loaiTaiLieu: _loaiFilter,
-  );
+  void _applyFilter() {
+    _docsLoaded = true;
+    widget.viewModel.loadTaiLieu(
+      maDeTai: _maDeTaiFilterCtrl.text.trim().toUpperCase(),
+      q: _searchCtrl.text.trim(),
+      loaiTaiLieu: _loaiFilter,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -99,7 +104,7 @@ class _TaiLieuViewState extends State<TaiLieuView> {
               spacing: 8,
               children: [
                 ChoiceChip(
-                  label: const Text('📄 Biểu mẫu chuẩn QNU (5 tệp gốc)'),
+                  label: const Text('Biểu mẫu chuẩn QNU'),
                   selected: _activeTab == 0,
                   onSelected: (_) => setState(() => _activeTab = 0),
                 ),
@@ -111,7 +116,7 @@ class _TaiLieuViewState extends State<TaiLieuView> {
                     selected: _activeTab == 1,
                     onSelected: (_) {
                       setState(() => _activeTab = 1);
-                      if (vm.taiLieuList.isEmpty) _applyFilter();
+                      if (!_docsLoaded) _applyFilter();
                     },
                   ),
               ],
@@ -132,21 +137,8 @@ class _TaiLieuViewState extends State<TaiLieuView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: double.infinity,
-          margin: const EdgeInsets.only(bottom: 14),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF8FBFF),
-            borderRadius: BorderRadius.circular(8),
-            border: const Border(
-              left: BorderSide(color: QnuColors.navy, width: 4),
-            ),
-          ),
-          child: const Text(
-            'Toàn bộ 5 tệp bên dưới là văn bản Quy chế & Biểu mẫu Word (.docx) / PDF gốc tải trực tiếp từ Cổng Phòng KHCN & ĐMST Trường Đại học Quy Nhơn (pkhcn-dmst.qnu.edu.vn).',
-            style: QnuText.bold,
-          ),
+        const InfoCallout(
+          'Biểu mẫu gốc từ Phòng KHCN & ĐMST — Trường Đại học Quy Nhơn.',
         ),
         for (final t in qnuTemplates)
           TemplateTile(
@@ -412,19 +404,16 @@ class _UploadFileDialogState extends State<_UploadFileDialog> {
             children: [
               TextField(
                 controller: _maCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Mã đề tài * (VD: DT01)',
-                ),
+                decoration: const InputDecoration(labelText: 'Mã đề tài *'),
               ),
               const SizedBox(height: 10),
               QnuDropdown<String>(
                 value: _loaiTaiLieu,
                 labelText: 'Loại tài liệu *',
                 items: const {
-                  'THUYET_MINH': 'Bản Thuyết minh đề tài (THUYET_MINH)',
-                  'BAO_CAO_TIEN_DO': 'Báo cáo tiến độ (BAO_CAO_TIEN_DO)',
-                  'BAO_CAO_NGHIEM_THU':
-                      'Báo cáo tổng kết / Nghiệm thu (BAO_CAO_NGHIEM_THU)',
+                  'THUYET_MINH': 'Bản thuyết minh',
+                  'BAO_CAO_TIEN_DO': 'Báo cáo tiến độ',
+                  'BAO_CAO_NGHIEM_THU': 'Báo cáo nghiệm thu',
                 },
                 onChanged: (v) => setState(() => _loaiTaiLieu = v),
               ),
@@ -433,8 +422,8 @@ class _UploadFileDialogState extends State<_UploadFileDialog> {
                 value: _cheDoXem,
                 labelText: 'Quyền xem tài liệu',
                 items: const {
-                  'CONG_KHAI': 'Công khai toàn cổng (CONG_KHAI)',
-                  'CHI_MINH_TOI': 'Nội bộ nhóm & Hội đồng (CHI_MINH_TOI)',
+                  'CONG_KHAI': 'Công khai',
+                  'CHI_MINH_TOI': 'Nội bộ nhóm & Hội đồng',
                 },
                 onChanged: (v) => setState(() => _cheDoXem = v),
               ),

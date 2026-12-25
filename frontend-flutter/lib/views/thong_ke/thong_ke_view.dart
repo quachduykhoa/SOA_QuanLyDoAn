@@ -32,7 +32,7 @@ class _ThongKeViewState extends State<ThongKeView> {
     final canAudit =
         widget.authViewModel.currentUser?.isAdminOrManager ?? false;
     if (widget.deTaiViewModel.khoaList.isEmpty) {
-      widget.deTaiViewModel.initCatalog();
+      widget.deTaiViewModel.loadKhoaList();
     }
     widget.viewModel.loadThongKe(khoa: _selectedKhoa, includeAudit: canAudit);
   }
@@ -76,11 +76,11 @@ class _ThongKeViewState extends State<ThongKeView> {
               builder: (context, _) => KhoaDropdown(
                 khoaList: widget.deTaiViewModel.khoaList,
                 value: _selectedKhoa,
-                allLabel: 'Toàn trường QNU (12 Khoa)',
+                allLabel: 'Toàn trường',
                 labelText: 'Phạm vi Khoa',
                 onChanged: (v) {
                   setState(() => _selectedKhoa = v);
-                  vm.loadThongKe(khoa: _selectedKhoa, includeAudit: canAudit);
+                  vm.loadThongKe(khoa: _selectedKhoa);
                 },
               ),
             ),
@@ -92,7 +92,7 @@ class _ThongKeViewState extends State<ThongKeView> {
               ),
               onPressed: () => vm.xuatBaoCaoExcel(khoa: _selectedKhoa),
               icon: const Icon(Icons.download_rounded, size: 18),
-              label: const Text('Xuất Excel (.csv)'),
+              label: const Text('Xuất CSV'),
             ),
         ],
       ),
@@ -106,14 +106,12 @@ class _ThongKeViewState extends State<ThongKeView> {
                 spacing: 8,
                 children: [
                   ChoiceChip(
-                    label: const Text('📊 Tổng hợp số liệu (12 Khoa)'),
+                    label: const Text('Tổng hợp số liệu'),
                     selected: _activeTab == 0,
                     onSelected: (_) => setState(() => _activeTab = 0),
                   ),
                   ChoiceChip(
-                    label: const Text(
-                      '🔐 Nhật ký Kiểm toán (Audit Log SHA-256)',
-                    ),
+                    label: const Text('Nhật ký kiểm toán'),
                     selected: _activeTab == 1,
                     onSelected: (_) => setState(() => _activeTab = 1),
                   ),

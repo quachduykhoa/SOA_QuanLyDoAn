@@ -27,7 +27,7 @@ class _TaiKhoanViewState extends State<TaiKhoanView> {
       listenable: vm,
       builder: (context, _) => PageBox(
         maxWidth: 1120,
-        title: 'QUẢN TRỊ TÀI KHOẢN (ADMIN)',
+        title: 'QUẢN TRỊ TÀI KHOẢN',
         trailing: FilledButton.icon(
           onPressed: () => showDialog(
             context: context,
@@ -148,7 +148,7 @@ class _CreateAccountDialogState extends State<_CreateAccountDialog> {
     String? req(String? v) =>
         (v == null || v.trim().isEmpty) ? 'Bắt buộc' : null;
     return AlertDialog(
-      title: const Text('Cấp tài khoản mới (sinh MK tạm)'),
+      title: const Text('Cấp tài khoản mới'),
       content: SizedBox(
         width: 420,
         child: Form(
@@ -178,19 +178,17 @@ class _CreateAccountDialogState extends State<_CreateAccountDialog> {
                 const SizedBox(height: 8),
                 TextFormField(
                   controller: _idCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Mã định danh (GV/SV/QL)',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Mã định danh'),
                 ),
                 const SizedBox(height: 8),
                 QnuDropdown<String>(
                   value: _role,
                   labelText: 'Vai trò',
                   items: const {
-                    'GIANG_VIEN': 'GIANG_VIEN',
-                    'QUAN_LY': 'QUAN_LY (Toàn trường)',
-                    'SINH_VIEN': 'SINH_VIEN',
-                    'ADMIN': 'ADMIN (Quản trị IT)',
+                    'GIANG_VIEN': 'Giảng viên',
+                    'QUAN_LY': 'Quản lý',
+                    'SINH_VIEN': 'Sinh viên',
+                    'ADMIN': 'Quản trị viên',
                   },
                   onChanged: (v) => setState(() {
                     _role = v;
@@ -205,9 +203,7 @@ class _CreateAccountDialogState extends State<_CreateAccountDialog> {
                   const SizedBox(height: 8),
                   TextFormField(
                     initialValue: _maKhoa,
-                    decoration: const InputDecoration(
-                      labelText: 'Mã Khoa trực thuộc (VD: CNTT, TOAN, KTKT...)',
-                    ),
+                    decoration: const InputDecoration(labelText: 'Mã Khoa'),
                     onChanged: (v) => _maKhoa = v.trim().toUpperCase(),
                   ),
                 ],

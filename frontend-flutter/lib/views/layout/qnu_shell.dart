@@ -277,7 +277,7 @@ class _QnuShellState extends State<QnuShell> {
                           border: Border.all(color: QnuColors.border),
                         ),
                         child: Text(
-                          '${user.hoTen} (${user.vaiTro})',
+                          user.hoTen,
                           style: const TextStyle(
                             color: QnuColors.navyDark,
                             fontSize: 11.5,
@@ -507,7 +507,7 @@ class _QnuShellState extends State<QnuShell> {
             color: Colors.black,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: const Text(
-              'Bản quyền thuộc Trường Đại học Quy Nhơn © 2026 — Hệ thống Quản lý Nghiên cứu Khoa học (SOA Microservices).',
+              'Bản quyền thuộc Trường Đại học Quy Nhơn © 2026 — Hệ thống Quản lý Nghiên cứu Khoa học.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
             ),
@@ -606,9 +606,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
       listenable: widget.authViewModel,
       builder: (context, _) => AlertDialog(
         title: Text(
-          widget.mustChange
-              ? '🔒 Bắt buộc đổi mật khẩu lần đầu'
-              : '🔑 Đổi mật khẩu tài khoản',
+          widget.mustChange ? 'Đổi mật khẩu lần đầu' : 'Đổi mật khẩu',
         ),
         content: SizedBox(
           width: 400,
@@ -619,8 +617,8 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
             children: [
               Text(
                 widget.mustChange
-                    ? 'Tài khoản đang dùng mật khẩu tạm do Quản trị viên cấp. Vui lòng đổi sang mật khẩu cá nhân mới (≥ 8 ký tự gồm chữ và số).'
-                    : 'Nhập mật khẩu hiện tại và mật khẩu mới (≥ 8 ký tự gồm chữ và số).',
+                    ? 'Tài khoản đang dùng mật khẩu tạm. Vui lòng đặt mật khẩu mới (tối thiểu 8 ký tự gồm chữ và số).'
+                    : 'Nhập mật khẩu hiện tại và mật khẩu mới.',
                 style: QnuText.muted,
               ),
               MessageBanner(error: widget.authViewModel.error),
@@ -634,9 +632,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
               TextField(
                 controller: _newCtrl,
                 obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Mật khẩu mới (≥ 8 ký tự, chữ + số)',
-                ),
+                decoration: const InputDecoration(labelText: 'Mật khẩu mới'),
               ),
             ],
           ),

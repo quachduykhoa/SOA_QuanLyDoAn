@@ -19,6 +19,9 @@ Future<({String name, Uint8List bytes})?> pickLocalFile() {
   final completer = Completer<({String name, Uint8List bytes})?>();
   final input = html.FileUploadInputElement()
     ..accept = '.pdf,.doc,.docx,.xlsx,.txt,.zip,.rar';
+  input.addEventListener('cancel', (_) {
+    if (!completer.isCompleted) completer.complete(null);
+  });
   input.onChange.listen((_) {
     final file = input.files?.isNotEmpty == true ? input.files!.first : null;
     if (file == null) {
@@ -26,7 +29,11 @@ Future<({String name, Uint8List bytes})?> pickLocalFile() {
       return;
     }
     final reader = html.FileReader();
+    reader.onError.listen((_) {
+      if (!completer.isCompleted) completer.complete(null);
+    });
     reader.onLoadEnd.listen((_) {
+      if (completer.isCompleted) return;
       final result = reader.result;
       if (result is Uint8List) {
         completer.complete((name: file.name, bytes: result));

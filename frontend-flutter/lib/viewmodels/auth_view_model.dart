@@ -181,6 +181,8 @@ class AuthViewModel extends ChangeNotifier {
     currentUser = null;
     notifications = [];
     accounts = [];
+    pendingMfaToken = null;
+    pendingMfaUsername = null;
     error = reason;
     tempPasswordBanner = null;
     isLoading = false;

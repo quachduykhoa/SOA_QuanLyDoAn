@@ -142,7 +142,7 @@ class _HoiDongViewState extends State<HoiDongView> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: Text('Gán Đề tài cho ${hd.maHoiDong} (${hd.loaiHoiDong})'),
+          title: Text('Gán đề tài cho ${hd.maHoiDong}'),
           content: SizedBox(
             width: 480,
             child: list.isEmpty
@@ -447,7 +447,7 @@ class _HoiDongViewState extends State<HoiDongView> {
                   child: TextField(
                     controller: _diemCtrl,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Điểm (0-10)'),
+                    decoration: const InputDecoration(labelText: 'Điểm'),
                   ),
                 ),
                 SizedBox(
@@ -595,9 +595,8 @@ class _CreateCouncilDialogState extends State<_CreateCouncilDialog> {
                 value: _loai,
                 labelText: 'Loại Hội đồng *',
                 items: const {
-                  'DE_CUONG': 'Hội đồng Xét duyệt Đề cương (DE_CUONG)',
-                  'BAO_VE_CHINH_THUC':
-                      'Hội đồng Bảo vệ & Nghiệm thu (BAO_VE_CHINH_THUC)',
+                  'DE_CUONG': 'Hội đồng Đề cương',
+                  'BAO_VE_CHINH_THUC': 'Hội đồng Nghiệm thu',
                 },
                 onChanged: (v) => setState(() => _loai = v),
               ),
@@ -614,9 +613,7 @@ class _CreateCouncilDialogState extends State<_CreateCouncilDialog> {
                   Expanded(
                     child: TextField(
                       controller: _ngayCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Ngày họp (YYYY-MM-DD)',
-                      ),
+                      decoration: const InputDecoration(labelText: 'Ngày họp'),
                     ),
                   ),
                   Expanded(

@@ -28,7 +28,7 @@ class _DotNckhViewState extends State<DotNckhView> {
   @override
   void initState() {
     super.initState();
-    widget.viewModel.initCatalog();
+    widget.viewModel.loadDots();
   }
 
   @override
@@ -212,16 +212,24 @@ class _CreateDotDialog extends StatefulWidget {
   State<_CreateDotDialog> createState() => _CreateDotDialogState();
 }
 
+class _Milestone {
+  final String key;
+  final String label;
+  final int daysOffset;
+
+  const _Milestone(this.key, this.label, this.daysOffset);
+}
+
 class _CreateDotDialogState extends State<_CreateDotDialog> {
   static const _milestones = [
-    ('ngayMoDangKy', 'Mở đăng ký', 0),
-    ('hanDangKy', 'Hạn đăng ký', 30),
-    ('hanNopThuyetMinh', 'Hạn nộp TM', 45),
-    ('tuNgayChamDeCuong', 'Từ ngày chấm ĐC', 46),
-    ('hanChamDeCuong', 'Hạn chấm ĐC', 65),
-    ('hanNopBaoCao', 'Hạn nộp BC hoàn thành', 150),
-    ('tuNgayChamNghiemThu', 'Từ ngày nghiệm thu', 155),
-    ('hanChamNghiemThu', 'Hạn nghiệm thu', 180),
+    _Milestone('ngayMoDangKy', 'Mở đăng ký', 0),
+    _Milestone('hanDangKy', 'Hạn đăng ký', 30),
+    _Milestone('hanNopThuyetMinh', 'Hạn nộp TM', 45),
+    _Milestone('tuNgayChamDeCuong', 'Từ ngày chấm ĐC', 46),
+    _Milestone('hanChamDeCuong', 'Hạn chấm ĐC', 65),
+    _Milestone('hanNopBaoCao', 'Hạn nộp BC hoàn thành', 150),
+    _Milestone('tuNgayChamNghiemThu', 'Từ ngày nghiệm thu', 155),
+    _Milestone('hanChamNghiemThu', 'Hạn nghiệm thu', 180),
   ];
 
   late final TextEditingController _maCtrl;
@@ -247,9 +255,9 @@ class _CreateDotDialogState extends State<_CreateDotDialog> {
       text: 'Triển khai theo Quy chế NCKH Trường ĐH Quy Nhơn',
     );
     _dateCtrls = {
-      for (final (key, _, days) in _milestones)
-        key: TextEditingController(
-          text: _fmtDate(now.add(Duration(days: days))),
+      for (final m in _milestones)
+        m.key: TextEditingController(
+          text: _fmtDate(now.add(Duration(days: m.daysOffset))),
         ),
     };
   }
@@ -286,7 +294,7 @@ class _CreateDotDialogState extends State<_CreateDotDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Tạo Đợt NCKH mới (Lịch trình 8 mốc)'),
+      title: const Text('Tạo Đợt NCKH mới'),
       content: SizedBox(
         width: 520,
         child: SingleChildScrollView(
@@ -306,7 +314,7 @@ class _CreateDotDialogState extends State<_CreateDotDialog> {
                     child: KhoaDropdown(
                       khoaList: widget.viewModel.khoaList,
                       value: _maKhoa,
-                      allLabel: 'Cấp Trường (Toàn QNU)',
+                      allLabel: 'Cấp Trường',
                       labelText: 'Phạm vi Khoa',
                       onChanged: (v) => setState(() => _maKhoa = v),
                     ),
@@ -326,10 +334,7 @@ class _CreateDotDialogState extends State<_CreateDotDialog> {
               const SizedBox(height: 12),
               const Align(
                 alignment: Alignment.centerLeft,
-                child: Text(
-                  'Lịch trình 8 mốc (YYYY-MM-DD, đã điền sẵn thứ tự chuẩn):',
-                  style: QnuText.bold,
-                ),
+                child: Text('Lịch trình 8 mốc:', style: QnuText.bold),
               ),
               const SizedBox(height: 8),
               for (int i = 0; i < _milestones.length; i += 2)
@@ -339,18 +344,18 @@ class _CreateDotDialogState extends State<_CreateDotDialog> {
                     children: [
                       Expanded(
                         child: TextField(
-                          controller: _dateCtrls[_milestones[i].$1],
+                          controller: _dateCtrls[_milestones[i].key],
                           decoration: InputDecoration(
-                            labelText: _milestones[i].$2,
+                            labelText: _milestones[i].label,
                           ),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: TextField(
-                          controller: _dateCtrls[_milestones[i + 1].$1],
+                          controller: _dateCtrls[_milestones[i + 1].key],
                           decoration: InputDecoration(
-                            labelText: _milestones[i + 1].$2,
+                            labelText: _milestones[i + 1].label,
                           ),
                         ),
                       ),

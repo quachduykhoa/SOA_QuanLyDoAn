@@ -56,7 +56,7 @@ class _NhanSuViewState extends State<NhanSuView> {
           children: [
             const TabBar(
               tabs: [
-                Tab(text: 'Nhà khoa học (Giảng viên)'),
+                Tab(text: 'Giảng viên'),
                 Tab(text: 'Sinh viên'),
               ],
             ),
