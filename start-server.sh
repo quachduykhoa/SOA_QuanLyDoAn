@@ -112,7 +112,7 @@ fi
 
 if [ ! -x "$CLOUDFLARED_BIN" ] || [ ! -f "$TUNNEL_CONFIG" ]; then
   echo "Lỗi: Thiếu cloudflared ($CLOUDFLARED_BIN) hoặc $TUNNEL_CONFIG." >&2
-  echo "Xem hướng dẫn tại infra/cloudflared/README.md hoặc chạy './start-server.sh --local'." >&2
+  echo "Copy infra/cloudflared/config.example.yml thành config.yml hoặc chạy './start-server.sh --local'." >&2
   exit 1
 fi
 
