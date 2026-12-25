@@ -34,7 +34,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     public WebSocketConfig(
             WsTicketService wsTicketService,
             ChatService chatService,
-            @Value("${app.cors.allowed-origins:http://localhost:4200,http://127.0.0.1:4200,http://localhost:4201,http://127.0.0.1:4201}") String originsRaw) {
+            @Value("${app.cors.allowed-origins:http://localhost:*,http://127.0.0.1:*}") String originsRaw) {
         this.wsTicketService = wsTicketService;
         this.chatService = chatService;
         this.allowedOrigins = Arrays.stream(originsRaw.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toArray(String[]::new);
@@ -48,7 +48,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
-        registry.addEndpoint("/ws/chat").setAllowedOrigins(allowedOrigins).addInterceptors(new HandshakeInterceptor() {
+        registry.addEndpoint("/ws/chat").setAllowedOriginPatterns(allowedOrigins).addInterceptors(new HandshakeInterceptor() {
             @Override
             public boolean beforeHandshake(ServerHttpRequest request, ServerHttpResponse response,
                                            WebSocketHandler wsHandler, Map<String, Object> attributes) {
@@ -69,6 +69,12 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         });
     }
 
+    private String getAttr(Map<String, Object> attrs, String key) {
+        if (attrs == null) return "";
+        Object val = attrs.get(key);
+        return val != null ? String.valueOf(val) : "";
+    }
+
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
         registration.interceptors(new ChannelInterceptor() {
@@ -77,8 +83,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                 StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
                 if (accessor == null || accessor.getCommand() == null) return message;
                 Map<String, Object> attrs = accessor.getSessionAttributes();
-                String role = attrs != null ? String.valueOf(attrs.getOrDefault("authRole", "")) : "";
-                String maDinhDanh = attrs != null ? String.valueOf(attrs.getOrDefault("authMaDinhDanh", "")) : "";
+                String role = getAttr(attrs, "authRole");
+                String maDinhDanh = getAttr(attrs, "authMaDinhDanh");
                 StompCommand cmd = accessor.getCommand();
 
                 if (StompCommand.CONNECT.equals(cmd) && maDinhDanh.isBlank()) {

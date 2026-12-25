@@ -14,7 +14,10 @@ class ApiException implements Exception {
 }
 
 class ApiClient {
-  static const baseUrl = 'http://localhost:5001/api/v1';
+  static const baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://localhost:5001/api/v1',
+  );
   static const _timeout = Duration(seconds: 15);
 
   String? accessToken;
@@ -110,9 +113,9 @@ class ApiClient {
   }
 
   Map<String, dynamic> _parseJson(Uint8List bodyBytes) {
-    final text = utf8.decode(bodyBytes);
-    if (text.isEmpty) return {};
     try {
+      final text = utf8.decode(bodyBytes, allowMalformed: true);
+      if (text.isEmpty) return {};
       final decoded = jsonDecode(text);
       return decoded is Map<String, dynamic> ? decoded : {};
     } catch (_) {

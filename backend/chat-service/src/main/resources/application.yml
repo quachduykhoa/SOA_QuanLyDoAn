@@ -39,6 +39,6 @@ app:
   security:
     internal-secret: ${INTERNAL_GATEWAY_SECRET:QNU_NCKH_Internal_ZeroTrust_HMAC_2026}
   cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200,http://127.0.0.1:4200,http://localhost:4201,http://127.0.0.1:4201,http://localhost:4202,http://127.0.0.1:4202}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*}
   services:
     detai-url: ${DETAI_SERVICE_URL:http://localhost:8082}

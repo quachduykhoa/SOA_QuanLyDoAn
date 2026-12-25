@@ -19,29 +19,6 @@ spring:
       timeout: 1500ms
   cloud:
     gateway:
-      globalcors:
-        corsConfigurations:
-          '[/**]':
-            allowedOrigins:
-              - "http://localhost:4200"
-              - "http://127.0.0.1:4200"
-              - "http://localhost:4201"
-              - "http://127.0.0.1:4201"
-              - "http://localhost:4202"
-              - "http://127.0.0.1:4202"
-            allowedMethods:
-              - GET
-              - POST
-              - PUT
-              - DELETE
-              - OPTIONS
-            allowedHeaders:
-              - Authorization
-              - Content-Type
-              - X-Requested-With
-              - Accept
-              - Origin
-            allowCredentials: true
       routes:
         - id: auth-service
           uri: ${AUTH_SERVICE_URL:http://localhost:8084}
@@ -122,6 +99,8 @@ spring:
                 key-resolver: "#{@clientIpKeyResolver}"
 
 app:
+  cors:
+    allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:*,http://127.0.0.1:*}
   security:
     internal-secret: ${INTERNAL_GATEWAY_SECRET:QNU_NCKH_Internal_ZeroTrust_HMAC_2026}
     trust-proxy-headers: ${TRUST_PROXY_HEADERS:false}
