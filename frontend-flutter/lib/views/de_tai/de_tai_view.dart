@@ -287,8 +287,12 @@ class _DeTaiViewState extends State<DeTaiView> {
     final canJoin =
         user != null &&
         user.isStudent &&
+        dt.loaiDeTai != 'GIANG_VIEN' &&
         dt.soLuongHienTai < dt.soLuongToiDa &&
-        dt.trangThai == 'CHO_DUYET';
+        dt.trangThai == 'CHO_DUYET' &&
+        dt.maSvChuNhiem != user.maDinhDanh &&
+        !dt.thanhVienList.any((tv) => tv.maSv == user.maDinhDanh) &&
+        !dt.dangKyChoDuyetList.any((tv) => tv.maSv == user.maDinhDanh);
     return [
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,

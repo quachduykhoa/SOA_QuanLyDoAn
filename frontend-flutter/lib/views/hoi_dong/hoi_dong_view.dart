@@ -58,19 +58,32 @@ class _HoiDongViewState extends State<HoiDongView> {
   }
 
   void _openAssignMemberDialog(HoiDong hd) {
-    final gvs = widget.viewModel.giangVienList;
+    final existingGvs = {for (final tv in hd.thanhVien) '${tv['maGv'] ?? ''}'};
+    final topicCodes = {for (final p in hd.deTai) '${p['maDeTai'] ?? ''}'};
+    final coiGvs = {
+      for (final dt in widget.deTaiViewModel.myTopics)
+        if (topicCodes.contains(dt.maDeTai)) dt.maGvhd,
+    };
+    final gvs = widget.viewModel.giangVienList
+        .where((g) => !existingGvs.contains(g.maGv) && !coiGvs.contains(g.maGv))
+        .toList();
     if (gvs.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Danh sách Giảng viên chưa tải xong, vui lòng thử lại.',
-          ),
+          content: Text('Không còn Giảng viên khả dụng để phân công.'),
         ),
       );
       return;
     }
+    final takenRoles = {
+      for (final tv in hd.thanhVien) '${tv['vaiTro'] ?? ''}',
+    }..remove('UY_VIEN');
+    final availableRoles = Map.fromEntries(
+      _vaiTroItems.entries.where((e) => !takenRoles.contains(e.key)),
+    );
     var selectedMaGv = gvs.first.maGv;
-    var vaiTro = 'PHAN_BIEN_1';
+    var vaiTro = availableRoles.keys.first;
+    String? localErr;
 
     showDialog(
       context: context,
@@ -78,26 +91,27 @@ class _HoiDongViewState extends State<HoiDongView> {
         builder: (ctx, setLocal) => AlertDialog(
           title: Text('Phân công Giảng viên — ${hd.maHoiDong}'),
           content: SizedBox(
-            width: 440,
+            width: 460,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               spacing: 10,
               children: [
-                QnuDropdown<String>(
+                QnuSearchDropdown(
                   value: selectedMaGv,
-                  labelText: 'Chọn Giảng viên *',
+                  labelText: 'Chọn hoặc tìm Giảng viên *',
                   items: {
                     for (final g in gvs)
                       g.maGv: '${g.maGv} — ${g.hoTen} (${g.khoa})',
                   },
-                  onChanged: (v) => setLocal(() => selectedMaGv = v),
+                  onSelected: (v) => setLocal(() => selectedMaGv = v),
                 ),
                 QnuDropdown<String>(
                   value: vaiTro,
                   labelText: 'Vai trò trong Hội đồng',
-                  items: _vaiTroItems,
+                  items: availableRoles,
                   onChanged: (v) => setLocal(() => vaiTro = v),
                 ),
+                MessageBanner(error: localErr),
               ],
             ),
           ),
@@ -115,7 +129,12 @@ class _HoiDongViewState extends State<HoiDongView> {
                   gv.hoTen,
                   vaiTro,
                 );
-                if (ok && ctx.mounted) Navigator.pop(ctx);
+                if (!ctx.mounted) return;
+                if (ok) {
+                  Navigator.pop(ctx);
+                } else {
+                  setLocal(() => localErr = widget.viewModel.error);
+                }
               },
               child: const Text('Phân công'),
             ),
@@ -126,17 +145,26 @@ class _HoiDongViewState extends State<HoiDongView> {
   }
 
   void _openAssignTopicDialog(HoiDong hd) {
-    final all = widget.deTaiViewModel.deTaiList;
-    final candidates = all.where((dt) {
-      if (hd.loaiHoiDong == 'DE_CUONG') return dt.trangThai == 'CHO_DUYET';
-      return const {
-        'CHO_NGHIEM_THU',
-        'DANG_THUC_HIEN',
-        'DA_DUYET',
-      }.contains(dt.trangThai);
-    }).toList();
-    final list = candidates.isNotEmpty ? candidates : all;
+    final councilGvs = {for (final tv in hd.thanhVien) '${tv['maGv'] ?? ''}'};
+    final assignedSameType = {
+      for (final c in widget.viewModel.hoiDongList)
+        if (c.loaiHoiDong == hd.loaiHoiDong)
+          for (final p in c.deTai) '${p['maDeTai'] ?? ''}',
+    };
+    final targetStatus = hd.loaiHoiDong == 'DE_CUONG'
+        ? 'CHO_DUYET'
+        : 'CHO_NGHIEM_THU';
+    final list = widget.deTaiViewModel.myTopics
+        .where(
+          (dt) =>
+              dt.trangThai == targetStatus &&
+              (hd.maDot == null || dt.maDot == hd.maDot) &&
+              !assignedSameType.contains(dt.maDeTai) &&
+              !councilGvs.contains(dt.maGvhd),
+        )
+        .toList();
     var selectedMa = list.isNotEmpty ? list.first.maDeTai : '';
+    String? localErr;
 
     showDialog(
       context: context,
@@ -145,20 +173,29 @@ class _HoiDongViewState extends State<HoiDongView> {
           title: Text('Gán đề tài cho ${hd.maHoiDong}'),
           content: SizedBox(
             width: 480,
-            child: list.isEmpty
-                ? const Text(
-                    'Không có đề tài phù hợp trong danh sách hiện tại.',
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 10,
+              children: [
+                if (list.isEmpty)
+                  Text(
+                    hd.loaiHoiDong == 'DE_CUONG'
+                        ? 'Không có đề tài Chờ duyệt phù hợp (cùng đợt, chưa gán hội đồng và không trùng GVHD).'
+                        : 'Không có đề tài Chờ nghiệm thu phù hợp (cùng đợt, chưa gán hội đồng và không trùng GVHD).',
                   )
-                : QnuDropdown<String>(
+                else
+                  QnuSearchDropdown(
                     value: selectedMa,
-                    labelText: 'Chọn đề tài cần thẩm định / bảo vệ',
+                    labelText: 'Chọn hoặc tìm đề tài phù hợp',
                     items: {
                       for (final dt in list)
-                        dt.maDeTai:
-                            '${dt.maDeTai} [${dt.trangThai}] — ${dt.tenDeTai}',
+                        dt.maDeTai: '${dt.maDeTai} — ${dt.tenDeTai}',
                     },
-                    onChanged: (v) => setLocal(() => selectedMa = v),
+                    onSelected: (v) => setLocal(() => selectedMa = v),
                   ),
+                MessageBanner(error: localErr),
+              ],
+            ),
           ),
           actions: [
             TextButton(
@@ -174,7 +211,12 @@ class _HoiDongViewState extends State<HoiDongView> {
                     dt.maDeTai,
                     dt.tenDeTai,
                   );
-                  if (ok && ctx.mounted) Navigator.pop(ctx);
+                  if (!ctx.mounted) return;
+                  if (ok) {
+                    Navigator.pop(ctx);
+                  } else {
+                    setLocal(() => localErr = widget.viewModel.error);
+                  }
                 },
                 child: const Text('Gán đề tài'),
               ),
@@ -185,13 +227,6 @@ class _HoiDongViewState extends State<HoiDongView> {
   }
 
   Future<void> _submitGrade() async {
-    final maDeTai = _effectiveGradingCode();
-    if (maDeTai.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Vui lòng chọn đề tài cần chấm điểm.')),
-      );
-      return;
-    }
     final score = double.tryParse(_diemCtrl.text.trim().replaceAll(',', '.'));
     if (score == null || score < 0 || score > 10) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -202,7 +237,7 @@ class _HoiDongViewState extends State<HoiDongView> {
       return;
     }
     final ok = await widget.viewModel.nhapDiem(
-      maDeTai: maDeTai,
+      maDeTai: _effectiveGradingCode(),
       loaiDiem: _loaiDiem,
       diemSo: score,
       nhanXet: _nhanXetCtrl.text.trim(),
@@ -213,11 +248,29 @@ class _HoiDongViewState extends State<HoiDongView> {
     }
   }
 
+  Map<String, String> _gradingTopics() {
+    final user = widget.authViewModel.currentUser;
+    if (user != null && user.isLecturer) {
+      return {
+        for (final hd in widget.viewModel.hoiDongList)
+          if (hd.thanhVien.any((tv) => tv['maGv'] == user.maDinhDanh))
+            for (final p in hd.deTai)
+              if ('${p['maDeTai'] ?? ''}'.isNotEmpty)
+                '${p['maDeTai']}':
+                    '${p['maDeTai']} — ${p['tenDeTai'] ?? ''} (${hd.maHoiDong})',
+      };
+    }
+    return {
+      for (final t in widget.deTaiViewModel.myTopics)
+        t.maDeTai: '${t.maDeTai} — ${t.tenDeTai}',
+    };
+  }
+
   String _effectiveGradingCode() {
-    final topics = widget.deTaiViewModel.myTopics;
-    return topics.any((t) => t.maDeTai == _selectedMaDeTai)
+    final items = _gradingTopics();
+    return items.containsKey(_selectedMaDeTai)
         ? _selectedMaDeTai
-        : (topics.isNotEmpty ? topics.first.maDeTai : '');
+        : (items.isNotEmpty ? items.keys.first : '');
   }
 
   List<HoiDong> _filteredCouncils(List<HoiDong> list) {
@@ -419,7 +472,7 @@ class _HoiDongViewState extends State<HoiDongView> {
   );
 
   Widget _buildGrading(NghiepVuViewModel vm, bool isLecturer) {
-    final topics = widget.deTaiViewModel.myTopics;
+    final topicItems = _gradingTopics();
     final maDeTai = _effectiveGradingCode();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -430,15 +483,14 @@ class _HoiDongViewState extends State<HoiDongView> {
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            if (topics.isNotEmpty)
+            if (topicItems.isNotEmpty)
               QnuSearchDropdown(
-                width: 420,
+                width: 440,
                 value: maDeTai,
-                labelText: 'Chọn hoặc tìm đề tài',
-                items: {
-                  for (final t in topics)
-                    t.maDeTai: '${t.maDeTai} — ${t.tenDeTai}',
-                },
+                labelText: isLecturer
+                    ? 'Đề tài thuộc Hội đồng bạn tham gia'
+                    : 'Chọn hoặc tìm đề tài',
+                items: topicItems,
                 onSelected: (v) {
                   setState(() => _selectedMaDeTai = v);
                   vm.loadDiem(v);
@@ -488,7 +540,7 @@ class _HoiDongViewState extends State<HoiDongView> {
                   style: FilledButton.styleFrom(
                     backgroundColor: QnuColors.crimson,
                   ),
-                  onPressed: _submitGrade,
+                  onPressed: maDeTai.isEmpty ? null : _submitGrade,
                   child: const Text('Lưu điểm'),
                 ),
               ],
@@ -551,6 +603,8 @@ class _CreateCouncilDialogState extends State<_CreateCouncilDialog> {
   );
   String _loai = 'DE_CUONG';
   late String _maKhoa;
+  String? _maDot;
+  String? _err;
 
   @override
   void initState() {
@@ -567,6 +621,11 @@ class _CreateCouncilDialogState extends State<_CreateCouncilDialog> {
     _maKhoa = khoaList.any((k) => k.maKhoa == 'CNTT')
         ? 'CNTT'
         : (khoaList.isNotEmpty ? khoaList.first.maKhoa : 'CNTT');
+    final openDots = widget.deTaiViewModel.dotList
+        .where((d) => d.trangThai == 'DANG_MO')
+        .toList();
+    _maDot =
+        widget.deTaiViewModel.activeDot?.maDot ?? openDots.firstOrNull?.maDot;
   }
 
   @override
@@ -580,21 +639,30 @@ class _CreateCouncilDialogState extends State<_CreateCouncilDialog> {
 
   Future<void> _submit() async {
     if (_maCtrl.text.trim().isEmpty || _tenCtrl.text.trim().isEmpty) return;
+    setState(() => _err = null);
     final ok = await widget.viewModel.taoHoiDong({
       'maHoiDong': _maCtrl.text.trim().toUpperCase(),
       'tenHoiDong': _tenCtrl.text.trim(),
       'loaiHoiDong': _loai,
       'maKhoa': _maKhoa,
-      'maDot': widget.deTaiViewModel.activeDot?.maDot,
+      'maDot': _maDot,
       'ngayHop': _ngayCtrl.text.trim(),
       'diaDiem': _diaDiemCtrl.text.trim(),
     });
-    if (ok && mounted) Navigator.pop(context);
+    if (!mounted) return;
+    if (ok) {
+      Navigator.pop(context);
+    } else {
+      setState(() => _err = widget.viewModel.error);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final khoaList = widget.deTaiViewModel.khoaList;
+    final openDots = widget.deTaiViewModel.dotList
+        .where((d) => d.trangThai == 'DANG_MO')
+        .toList();
     return AlertDialog(
       title: const Text('Thành lập Hội đồng Khoa học mới'),
       content: SizedBox(
@@ -615,6 +683,16 @@ class _CreateCouncilDialogState extends State<_CreateCouncilDialog> {
                   hintText: 'VD: Hội đồng Thẩm định Đề cương CNTT đợt 1',
                 ),
               ),
+              if (openDots.isNotEmpty)
+                QnuDropdown<String>(
+                  value: _maDot ?? openDots.first.maDot,
+                  labelText: 'Đợt NCKH *',
+                  items: {
+                    for (final d in openDots)
+                      d.maDot: '${d.maDot} — ${d.tenDot}',
+                  },
+                  onChanged: (v) => setState(() => _maDot = v),
+                ),
               QnuDropdown<String>(
                 value: _loai,
                 labelText: 'Loại Hội đồng *',
@@ -648,6 +726,7 @@ class _CreateCouncilDialogState extends State<_CreateCouncilDialog> {
                   ),
                 ],
               ),
+              MessageBanner(error: _err),
             ],
           ),
         ),

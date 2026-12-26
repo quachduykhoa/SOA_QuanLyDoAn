@@ -24,17 +24,14 @@ class ThongKeView extends StatefulWidget {
 
 class _ThongKeViewState extends State<ThongKeView> {
   String _selectedKhoa = '';
-  int _activeTab = 0;
 
   @override
   void initState() {
     super.initState();
-    final canAudit =
-        widget.authViewModel.currentUser?.isAdminOrManager ?? false;
     if (widget.deTaiViewModel.khoaList.isEmpty) {
       widget.deTaiViewModel.loadKhoaList();
     }
-    widget.viewModel.loadThongKe(khoa: _selectedKhoa, includeAudit: canAudit);
+    widget.viewModel.loadThongKe(khoa: _selectedKhoa);
   }
 
   String _tenKhoaDisplay(String maKhoa) {
@@ -57,13 +54,13 @@ class _ThongKeViewState extends State<ThongKeView> {
   @override
   Widget build(BuildContext context) {
     final vm = widget.viewModel;
-    final canAudit =
+    final canExport =
         widget.authViewModel.currentUser?.isAdminOrManager ?? false;
 
     return PageBox(
       maxWidth: 1180,
       subtitle: 'BÁO CÁO & GIÁM SÁT TOÀN TRƯỜNG',
-      title: 'THỐNG KÊ NGHIÊN CỨU KHOA HỌC & KIỂM TOÁN',
+      title: 'THỐNG KÊ NGHIÊN CỨU KHOA HỌC',
       trailing: Wrap(
         spacing: 10,
         runSpacing: 8,
@@ -85,7 +82,7 @@ class _ThongKeViewState extends State<ThongKeView> {
               ),
             ),
           ),
-          if (canAudit)
+          if (canExport)
             FilledButton.icon(
               style: FilledButton.styleFrom(
                 backgroundColor: const Color(0xFF15803D),
@@ -96,42 +93,15 @@ class _ThongKeViewState extends State<ThongKeView> {
             ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (canAudit)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: Wrap(
-                spacing: 8,
-                children: [
-                  ChoiceChip(
-                    label: const Text('Tổng hợp số liệu'),
-                    selected: _activeTab == 0,
-                    onSelected: (_) => setState(() => _activeTab = 0),
-                  ),
-                  ChoiceChip(
-                    label: const Text('Nhật ký kiểm toán'),
-                    selected: _activeTab == 1,
-                    onSelected: (_) => setState(() => _activeTab = 1),
-                  ),
-                ],
-              ),
-            ),
-          ListenableBuilder(
-            listenable: vm,
-            builder: (context, _) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                MessageBanner(error: vm.error, success: vm.successMsg),
-                if (_activeTab == 0 || !canAudit)
-                  _buildStats(vm)
-                else
-                  _buildAudit(vm),
-              ],
-            ),
-          ),
-        ],
+      child: ListenableBuilder(
+        listenable: vm,
+        builder: (context, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            MessageBanner(error: vm.error, success: vm.successMsg),
+            _buildStats(vm),
+          ],
+        ),
       ),
     );
   }
@@ -291,57 +261,6 @@ class _ThongKeViewState extends State<ThongKeView> {
             ],
           ),
         ],
-      ],
-    );
-  }
-
-  Widget _buildAudit(NghiepVuViewModel vm) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 10,
-          runSpacing: 8,
-          children: [
-            FilledButton.icon(
-              onPressed: vm.verifyAuditChain,
-              icon: const Icon(Icons.verified_user_outlined, size: 18),
-              label: const Text('Xác minh chuỗi băm SHA-256'),
-            ),
-            OutlinedButton.icon(
-              onPressed: vm.loadAuditLogs,
-              icon: const Icon(Icons.refresh, size: 18),
-              label: const Text('Tải lại nhật ký'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        if (vm.auditLogs.isEmpty)
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: Text('Chưa có bản ghi kiểm toán nào.')),
-            ),
-          )
-        else
-          for (final a in vm.auditLogs.take(50))
-            Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
-                leading: const Icon(Icons.history, color: QnuColors.navy),
-                title: Text(
-                  '${a['action']} — ${a['resourceId'] ?? ''} (${a['actorRole'] ?? ''}: ${a['actorUser'] ?? ''})',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                  ),
-                ),
-                subtitle: Text(
-                  '${a['detail'] ?? ''}\nThời gian: ${a['createdAt'] ?? ''} • Khoa: ${a['actorMaKhoa'] ?? 'QNU'}',
-                  style: QnuText.small,
-                ),
-              ),
-            ),
       ],
     );
   }

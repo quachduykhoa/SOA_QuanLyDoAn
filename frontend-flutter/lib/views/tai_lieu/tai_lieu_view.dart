@@ -77,69 +77,88 @@ class _TaiLieuViewState extends State<TaiLieuView> {
   @override
   Widget build(BuildContext context) {
     final vm = widget.viewModel;
-    final isLoggedIn = widget.authViewModel?.currentUser != null;
+    final user = widget.authViewModel?.currentUser;
+    final isLoggedIn = user != null;
 
     return ListenableBuilder(
-      listenable: vm,
-      builder: (context, _) => PageBox(
-        maxWidth: 1180,
-        subtitle: 'PHÒNG KHOA HỌC CÔNG NGHỆ & ĐỔI MỚI SÁNG TẠO — ĐH QUY NHƠN',
-        title: 'KHO BIỂU MẪU CHUẨN QNU & HỒ SƠ TÀI LIỆU ĐỀ TÀI',
-        trailing: (isLoggedIn && _activeTab == 1)
-            ? FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: QnuColors.crimson,
-                ),
-                onPressed: () => showDialog(
-                  context: context,
-                  builder: (_) => _UploadFileDialog(
-                    viewModel: vm,
-                    topics: widget.deTaiViewModel?.myTopics ?? const [],
-                    initialMaDeTai: _maDeTaiFilterCtrl.text
-                        .trim()
-                        .toUpperCase(),
-                    filterMaDeTai: _maDeTaiFilterCtrl.text.trim().toUpperCase(),
-                    filterQ: _searchCtrl.text.trim(),
-                    filterLoai: _loaiFilter,
+      listenable: Listenable.merge([
+        vm,
+        if (widget.deTaiViewModel != null) widget.deTaiViewModel!,
+      ]),
+      builder: (context, _) {
+        final rawTopics = widget.deTaiViewModel?.myTopics ?? const <DeTai>[];
+        final uploadTopics = (user != null && user.isStudent)
+            ? rawTopics
+                  .where((t) => t.maSvChuNhiem == user.maDinhDanh)
+                  .toList()
+            : rawTopics;
+        final canUpload =
+            isLoggedIn &&
+            _activeTab == 1 &&
+            (!user.isStudent || uploadTopics.isNotEmpty);
+
+        return PageBox(
+          maxWidth: 1180,
+          subtitle: 'PHÒNG KHOA HỌC CÔNG NGHỆ & ĐỔI MỚI SÁNG TẠO — ĐH QUY NHƠN',
+          title: 'KHO BIỂU MẪU CHUẨN QNU & HỒ SƠ TÀI LIỆU ĐỀ TÀI',
+          trailing: canUpload
+              ? FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: QnuColors.crimson,
                   ),
-                ),
-                icon: const Icon(Icons.upload_file),
-                label: const Text('Nộp tài liệu mới'),
-              )
-            : null,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: 8,
-              children: [
-                ChoiceChip(
-                  label: const Text('Biểu mẫu chuẩn QNU'),
-                  selected: _activeTab == 0,
-                  onSelected: (_) => setState(() => _activeTab = 0),
-                ),
-                if (isLoggedIn)
-                  ChoiceChip(
-                    label: Text(
-                      '🗂 Hồ sơ Tài liệu Đề tài (${vm.taiLieuList.length})',
+                  onPressed: () => showDialog(
+                    context: context,
+                    builder: (_) => _UploadFileDialog(
+                      viewModel: vm,
+                      topics: uploadTopics,
+                      initialMaDeTai: _maDeTaiFilterCtrl.text
+                          .trim()
+                          .toUpperCase(),
+                      filterMaDeTai: _maDeTaiFilterCtrl.text
+                          .trim()
+                          .toUpperCase(),
+                      filterQ: _searchCtrl.text.trim(),
+                      filterLoai: _loaiFilter,
                     ),
-                    selected: _activeTab == 1,
-                    onSelected: (_) {
-                      setState(() => _activeTab = 1);
-                      if (!_docsLoaded) _applyFilter();
-                    },
                   ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            MessageBanner(error: vm.error, success: vm.successMsg),
-            if (_activeTab == 0 || !isLoggedIn)
-              _buildTemplatesSection(vm)
-            else
-              _buildProjectDocsSection(vm),
-          ],
-        ),
-      ),
+                  icon: const Icon(Icons.upload_file),
+                  label: const Text('Nộp tài liệu mới'),
+                )
+              : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                children: [
+                  ChoiceChip(
+                    label: const Text('Biểu mẫu chuẩn QNU'),
+                    selected: _activeTab == 0,
+                    onSelected: (_) => setState(() => _activeTab = 0),
+                  ),
+                  if (isLoggedIn)
+                    ChoiceChip(
+                      label: Text(
+                        '🗂 Hồ sơ Tài liệu Đề tài (${vm.taiLieuList.length})',
+                      ),
+                      selected: _activeTab == 1,
+                      onSelected: (_) {
+                        setState(() => _activeTab = 1);
+                        if (!_docsLoaded) _applyFilter();
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              MessageBanner(error: vm.error, success: vm.successMsg),
+              if (_activeTab == 0 || !isLoggedIn)
+                _buildTemplatesSection(vm)
+              else
+                _buildProjectDocsSection(vm),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -471,10 +490,8 @@ class _UploadFileDialogState extends State<_UploadFileDialog> {
                       : 'Đã chọn: $_pickedName (${_formatFileSize(_pickedBytes?.length ?? 0)})',
                 ),
               ),
-              if (_localErr != null) ...[
-                const SizedBox(height: 8),
-                MessageBanner(error: _localErr),
-              ],
+              const SizedBox(height: 8),
+              MessageBanner(error: _localErr),
             ],
           ),
         ),

@@ -150,7 +150,7 @@ class _NhanSuViewState extends State<NhanSuView> {
                                       ),
                                     ),
                                     subtitle: Text(
-                                      'Khoa: ${sv.khoa} • Lớp: ${sv.lop} • GPA: ${sv.gpa} • ${sv.email}',
+                                      'Khoa: ${sv.khoa} • Lớp: ${sv.lop} • ${sv.email}',
                                     ),
                                     trailing: statusBadge(sv.trangThai),
                                   ),

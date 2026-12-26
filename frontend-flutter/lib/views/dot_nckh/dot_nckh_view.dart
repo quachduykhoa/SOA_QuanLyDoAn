@@ -165,36 +165,8 @@ class _DotNckhViewState extends State<DotNckhView> {
             Text(d.tenDot, style: QnuText.h2),
             const SizedBox(height: 4),
             Text(
-              'Giai đoạn hiện tại: ${d.tenGiaiDoanHienTai}',
-              style: const TextStyle(
-                fontSize: 12,
-                color: QnuColors.navy,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 14,
-              runSpacing: 6,
-              children: [
-                Text(
-                  '1. Đăng ký: ${d.ngayMoDangKy} → ${d.hanDangKy}',
-                  style: QnuText.small,
-                ),
-                Text(
-                  '2. Thuyết minh: ${d.hanNopThuyetMinh}',
-                  style: QnuText.small,
-                ),
-                Text(
-                  '3. Chấm ĐC: ${d.tuNgayChamDeCuong} → ${d.hanChamDeCuong}',
-                  style: QnuText.small,
-                ),
-                Text('4. Nộp BC: ${d.hanNopBaoCao}', style: QnuText.small),
-                Text(
-                  '5. Nghiệm thu: ${d.tuNgayChamNghiemThu} → ${d.hanChamNghiemThu}',
-                  style: QnuText.small,
-                ),
-              ],
+              'Thời gian: ${d.ngayMoDangKy} → ${d.hanChamNghiemThu}',
+              style: QnuText.small,
             ),
           ],
         ),
@@ -212,30 +184,12 @@ class _CreateDotDialog extends StatefulWidget {
   State<_CreateDotDialog> createState() => _CreateDotDialogState();
 }
 
-class _Milestone {
-  final String key;
-  final String label;
-  final int daysOffset;
-
-  const _Milestone(this.key, this.label, this.daysOffset);
-}
-
 class _CreateDotDialogState extends State<_CreateDotDialog> {
-  static const _milestones = [
-    _Milestone('ngayMoDangKy', 'Mở đăng ký', 0),
-    _Milestone('hanDangKy', 'Hạn đăng ký', 30),
-    _Milestone('hanNopThuyetMinh', 'Hạn nộp TM', 45),
-    _Milestone('tuNgayChamDeCuong', 'Từ ngày chấm ĐC', 46),
-    _Milestone('hanChamDeCuong', 'Hạn chấm ĐC', 65),
-    _Milestone('hanNopBaoCao', 'Hạn nộp BC hoàn thành', 150),
-    _Milestone('tuNgayChamNghiemThu', 'Từ ngày nghiệm thu', 155),
-    _Milestone('hanChamNghiemThu', 'Hạn nghiệm thu', 180),
-  ];
-
   late final TextEditingController _maCtrl;
   late final TextEditingController _tenCtrl;
   late final TextEditingController _moTaCtrl;
-  late final Map<String, TextEditingController> _dateCtrls;
+  late final TextEditingController _startCtrl;
+  late final TextEditingController _endCtrl;
   String _maKhoa = '';
 
   String _fmtDate(DateTime d) =>
@@ -254,12 +208,10 @@ class _CreateDotDialogState extends State<_CreateDotDialog> {
     _moTaCtrl = TextEditingController(
       text: 'Triển khai theo Quy chế NCKH Trường ĐH Quy Nhơn',
     );
-    _dateCtrls = {
-      for (final m in _milestones)
-        m.key: TextEditingController(
-          text: _fmtDate(now.add(Duration(days: m.daysOffset))),
-        ),
-    };
+    _startCtrl = TextEditingController(text: _fmtDate(now));
+    _endCtrl = TextEditingController(
+      text: _fmtDate(now.add(const Duration(days: 180))),
+    );
   }
 
   @override
@@ -267,13 +219,14 @@ class _CreateDotDialogState extends State<_CreateDotDialog> {
     _maCtrl.dispose();
     _tenCtrl.dispose();
     _moTaCtrl.dispose();
-    for (final c in _dateCtrls.values) {
-      c.dispose();
-    }
+    _startCtrl.dispose();
+    _endCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
+    final start = _startCtrl.text.trim();
+    final end = _endCtrl.text.trim();
     final ok = await widget.viewModel.taoDot({
       'maDot': _maCtrl.text.trim().toUpperCase(),
       'tenDot': _tenCtrl.text.trim(),
@@ -281,7 +234,14 @@ class _CreateDotDialogState extends State<_CreateDotDialog> {
       'maKhoa': _maKhoa.isEmpty ? null : _maKhoa,
       'loaiDot': _maKhoa.isEmpty ? 'CAP_TRUONG' : 'CAP_KHOA',
       'trangThai': 'DANG_MO',
-      for (final e in _dateCtrls.entries) e.key: e.value.text.trim(),
+      'ngayMoDangKy': start,
+      'hanDangKy': end,
+      'hanNopThuyetMinh': end,
+      'tuNgayChamDeCuong': start,
+      'hanChamDeCuong': end,
+      'hanNopBaoCao': end,
+      'tuNgayChamNghiemThu': start,
+      'hanChamNghiemThu': end,
     });
     if (!mounted) return;
     if (ok) {
@@ -332,40 +292,29 @@ class _CreateDotDialogState extends State<_CreateDotDialog> {
                 decoration: const InputDecoration(labelText: 'Mô tả kế hoạch'),
               ),
               const SizedBox(height: 12),
-              const Align(
-                alignment: Alignment.centerLeft,
-                child: Text('Lịch trình 8 mốc:', style: QnuText.bold),
-              ),
-              const SizedBox(height: 8),
-              for (int i = 0; i < _milestones.length; i += 2)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _dateCtrls[_milestones[i].key],
-                          decoration: InputDecoration(
-                            labelText: _milestones[i].label,
-                          ),
-                        ),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _startCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Ngày bắt đầu *',
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: _dateCtrls[_milestones[i + 1].key],
-                          decoration: InputDecoration(
-                            labelText: _milestones[i + 1].label,
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-              if (widget.viewModel.error != null) ...[
-                const SizedBox(height: 6),
-                MessageBanner(error: widget.viewModel.error),
-              ],
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _endCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Ngày kết thúc *',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              MessageBanner(error: widget.viewModel.error),
             ],
           ),
         ),

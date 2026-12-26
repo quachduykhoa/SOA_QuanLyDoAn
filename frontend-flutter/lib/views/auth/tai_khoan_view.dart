@@ -76,17 +76,19 @@ class _TaiKhoanViewState extends State<TaiKhoanView> {
                           onPressed: () => vm.resetTempPassword(acc),
                           child: const Text('Reset MK'),
                         ),
-                        FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: acc.trangThai == 'HOAT_DONG'
-                                ? QnuColors.crimson
-                                : QnuColors.navy,
+                        if (acc.tenDangNhap.toLowerCase() !=
+                            vm.currentUser?.tenDangNhap.toLowerCase())
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: acc.trangThai == 'HOAT_DONG'
+                                  ? QnuColors.crimson
+                                  : QnuColors.navy,
+                            ),
+                            onPressed: () => vm.toggleAccountStatus(acc),
+                            child: Text(
+                              acc.trangThai == 'HOAT_DONG' ? 'Khóa' : 'Mở',
+                            ),
                           ),
-                          onPressed: () => vm.toggleAccountStatus(acc),
-                          child: Text(
-                            acc.trangThai == 'HOAT_DONG' ? 'Khóa' : 'Mở',
-                          ),
-                        ),
                       ],
                     ),
                   ),

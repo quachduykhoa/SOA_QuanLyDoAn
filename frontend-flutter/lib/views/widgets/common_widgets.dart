@@ -578,3 +578,6 @@ class QnuSearchDropdown extends StatelessWidget {
     );
   }
 }
+
+String? qnuRequired(String? v, [String msg = 'Bắt buộc nhập']) =>
+    (v == null || v.trim().isEmpty) ? msg : null;

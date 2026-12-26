@@ -74,6 +74,7 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
 
   String _linhVuc = _linhVucList.first;
   late String _maKhoa;
+  String? _maDot;
   String _loaiDeTai = 'SINH_VIEN';
   String _selectedMaGv = '';
   String _selectedMaSv = '';
@@ -87,6 +88,13 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
     super.initState();
     final u = widget.user;
     _maKhoa = u.maKhoa ?? 'CNTT';
+    final openDots = widget.viewModel.dotList
+        .where((d) => d.trangThai == 'DANG_MO')
+        .toList();
+    _maDot =
+        openDots.where((d) => d.choPhepDangKy).map((d) => d.maDot).firstOrNull ??
+        widget.viewModel.activeDot?.maDot ??
+        openDots.firstOrNull?.maDot;
     if (u.isLecturer) _selectedMaGv = u.maDinhDanh;
     if (u.isStudent) _selectedMaSv = u.maDinhDanh;
     _loadAvailablePeople();
@@ -141,6 +149,7 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
       'linhVuc': _linhVuc,
       'loaiDeTai': _loaiDeTai,
       'maKhoa': _maKhoa,
+      if (_maDot != null) 'maDot': _maDot,
       'maSvChuNhiem': _loaiDeTai == 'GIANG_VIEN' ? '' : _selectedMaSv,
       'maGvhd': _selectedMaGv,
       'tenGvhd': tenGv,
@@ -158,6 +167,9 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
   @override
   Widget build(BuildContext context) {
     final user = widget.user;
+    final openDots = widget.viewModel.dotList
+        .where((d) => d.trangThai == 'DANG_MO')
+        .toList();
     return AlertDialog(
       title: const Text('Đề xuất / Tạo mới Đề tài NCKH'),
       content: SizedBox(
@@ -172,9 +184,7 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
                 TextFormField(
                   controller: _tenCtrl,
                   decoration: const InputDecoration(labelText: 'Tên đề tài *'),
-                  validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'Bắt buộc nhập tên đề tài'
-                      : null,
+                  validator: (v) => qnuRequired(v, 'Bắt buộc nhập tên đề tài'),
                 ),
                 TextFormField(
                   controller: _moTaCtrl,
@@ -182,10 +192,18 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
                   decoration: const InputDecoration(
                     labelText: 'Mô tả mục tiêu nghiên cứu *',
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'Bắt buộc nhập mô tả'
-                      : null,
+                  validator: (v) => qnuRequired(v, 'Bắt buộc nhập mô tả'),
                 ),
+                if (openDots.isNotEmpty)
+                  QnuDropdown<String>(
+                    value: _maDot ?? openDots.first.maDot,
+                    labelText: 'Đợt NCKH *',
+                    items: {
+                      for (final d in openDots)
+                        d.maDot: '${d.maDot} — ${d.tenDot}',
+                    },
+                    onChanged: (v) => setState(() => _maDot = v),
+                  ),
                 if (!user.isStudent)
                   QnuDropdown<String>(
                     value: _loaiDeTai,
@@ -362,9 +380,21 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
       (widget.user.isStudent &&
           widget.user.maDinhDanh == widget.dt.maSvChuNhiem);
 
-  bool get _canReview =>
-      widget.user.isManager ||
-      (widget.user.isLecturer && widget.user.maDinhDanh != widget.dt.maGvhd);
+  Iterable<HoiDong> _councilsFor(String loaiHoiDong) => _councils.where(
+    (h) =>
+        h.loaiHoiDong == loaiHoiDong &&
+        h.deTai.any((p) => p['maDeTai'] == widget.dt.maDeTai),
+  );
+
+  bool _canReview(String loaiHoiDong) {
+    if (widget.user.isManager) return true;
+    if (!widget.user.isLecturer || widget.user.maDinhDanh == widget.dt.maGvhd) {
+      return false;
+    }
+    return _councilsFor(loaiHoiDong).any(
+      (h) => h.thanhVien.any((tv) => tv['maGv'] == widget.user.maDinhDanh),
+    );
+  }
 
   bool get _isFinished => const {
     'DA_NGHIEM_THU',
@@ -724,9 +754,12 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
     final vm = widget.viewModel;
     final inProgress =
         dt.trangThai == 'DA_DUYET' || dt.trangThai == 'DANG_THUC_HIEN';
+    final canReviewProposal = _canReview('DE_CUONG');
+    final canReviewDefense = _canReview('BAO_VE_CHINH_THUC');
     final canCancel =
         (dt.trangThai == 'CHO_DUYET' && _isOwnerOrAdvisor) ||
-        (inProgress && _isAdvisorOrManager);
+        ((inProgress || dt.trangThai == 'CHO_NGHIEM_THU') &&
+            _isAdvisorOrManager);
     final canDelete =
         widget.user.isManager ||
         (_isOwnerOrAdvisor &&
@@ -737,7 +770,7 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
       spacing: 8,
       children: [
         const Text('Thao tác xử lý vòng đời:', style: QnuText.bold),
-        if (dt.trangThai == 'CHO_DUYET' && _canReview)
+        if (dt.trangThai == 'CHO_DUYET' && canReviewProposal)
           TextField(
             controller: _rejectCtrl,
             decoration: const InputDecoration(labelText: 'Lý do từ chối'),
@@ -746,7 +779,7 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            if (dt.trangThai == 'CHO_DUYET' && _canReview) ...[
+            if (dt.trangThai == 'CHO_DUYET' && canReviewProposal) ...[
               _btn(
                 Icons.check_circle_outline,
                 'Duyệt triển khai',
@@ -778,7 +811,7 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
                 'Nộp BC Nghiệm thu',
                 () => vm.nopBaoCaoNghiemThu(dt.maDeTai),
               ),
-            if (dt.trangThai == 'CHO_NGHIEM_THU' && _canReview)
+            if (dt.trangThai == 'CHO_NGHIEM_THU' && canReviewDefense)
               _btn(
                 Icons.emoji_events_outlined,
                 'Xác nhận Nghiệm thu',

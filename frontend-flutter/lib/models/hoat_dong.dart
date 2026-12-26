@@ -34,7 +34,6 @@ class SinhVien {
   final String email;
   final String khoa;
   final String lop;
-  final double gpa;
   final String trangThai;
 
   const SinhVien({
@@ -43,7 +42,6 @@ class SinhVien {
     required this.email,
     required this.khoa,
     required this.lop,
-    required this.gpa,
     required this.trangThai,
   });
 
@@ -53,7 +51,6 @@ class SinhVien {
     email: (json['email'] ?? '').toString(),
     khoa: (json['khoa'] ?? '').toString(),
     lop: (json['lop'] ?? '').toString(),
-    gpa: (json['gpa'] as num?)?.toDouble() ?? 0,
     trangThai: (json['trangThai'] ?? '').toString(),
   );
 }
