@@ -413,6 +413,7 @@ class _QnuShellState extends State<QnuShell> {
     'TAILIEU' => TaiLieuView(
       viewModel: widget.nghiepVuViewModel,
       authViewModel: widget.authViewModel,
+      deTaiViewModel: widget.deTaiViewModel,
     ),
     'CONGVIEC' => CongViecChatView(
       viewModel: widget.nghiepVuViewModel,

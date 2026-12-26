@@ -71,65 +71,69 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
   final _formKey = GlobalKey<FormState>();
   final _tenCtrl = TextEditingController();
   final _moTaCtrl = TextEditingController();
-  late final TextEditingController _gvCtrl, _tenGvCtrl, _svCtrl;
 
   String _linhVuc = _linhVucList.first;
   late String _maKhoa;
   String _loaiDeTai = 'SINH_VIEN';
-  Map<String, dynamic>? _dupResult;
+  String _selectedMaGv = '';
+  String _selectedMaSv = '';
+  List<GiangVien> _gvList = [];
+  List<SinhVien> _svList = [];
+  bool _loadingPeople = true;
   String? _dialogErr;
-  bool _checkingDup = false;
 
   @override
   void initState() {
     super.initState();
     final u = widget.user;
-    _gvCtrl = TextEditingController(
-      text: u.isLecturer ? u.maDinhDanh : 'GV004',
-    );
-    _tenGvCtrl = TextEditingController(
-      text: u.isLecturer ? u.hoTen : 'ThS. Phạm Quốc Bảo',
-    );
-    _svCtrl = TextEditingController(text: u.isStudent ? u.maDinhDanh : '');
     _maKhoa = u.maKhoa ?? 'CNTT';
+    if (u.isLecturer) _selectedMaGv = u.maDinhDanh;
+    if (u.isStudent) _selectedMaSv = u.maDinhDanh;
+    _loadAvailablePeople();
+  }
+
+  Future<void> _loadAvailablePeople() async {
+    setState(() => _loadingPeople = true);
+    try {
+      final res = await widget.viewModel.getNhanSuKhaDung(_loaiDeTai);
+      if (!mounted) return;
+      setState(() {
+        _gvList = res.giangVien;
+        _svList = res.sinhVien;
+        if (!widget.user.isLecturer &&
+            !_gvList.any((g) => g.maGv == _selectedMaGv)) {
+          _selectedMaGv = _gvList.isNotEmpty ? _gvList.first.maGv : '';
+        }
+        if (!widget.user.isStudent &&
+            _selectedMaSv.isNotEmpty &&
+            !_svList.any((s) => s.maSv == _selectedMaSv)) {
+          _selectedMaSv = '';
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _gvList = []);
+    } finally {
+      if (mounted) setState(() => _loadingPeople = false);
+    }
   }
 
   @override
   void dispose() {
     _tenCtrl.dispose();
     _moTaCtrl.dispose();
-    _gvCtrl.dispose();
-    _tenGvCtrl.dispose();
-    _svCtrl.dispose();
     super.dispose();
-  }
-
-  Future<void> _checkDuplicate() async {
-    if (_tenCtrl.text.trim().isEmpty) {
-      setState(
-        () => _dialogErr = 'Vui lòng nhập tên đề tài trước khi kiểm tra trùng.',
-      );
-      return;
-    }
-    setState(() {
-      _checkingDup = true;
-      _dialogErr = null;
-    });
-    try {
-      final res = await widget.viewModel.kiemTraTrung(
-        _tenCtrl.text.trim(),
-        _moTaCtrl.text.trim(),
-      );
-      if (mounted) setState(() => _dupResult = res);
-    } catch (e) {
-      if (mounted) setState(() => _dialogErr = e.toString());
-    } finally {
-      if (mounted) setState(() => _checkingDup = false);
-    }
   }
 
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    final u = widget.user;
+    final tenGv = u.isLecturer
+        ? u.hoTen
+        : _gvList
+                  .where((g) => g.maGv == _selectedMaGv)
+                  .map((g) => g.hoTen)
+                  .firstOrNull ??
+              '';
     setState(() => _dialogErr = null);
     final ok = await widget.viewModel.taoDeTai({
       'tenDeTai': _tenCtrl.text.trim(),
@@ -137,9 +141,9 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
       'linhVuc': _linhVuc,
       'loaiDeTai': _loaiDeTai,
       'maKhoa': _maKhoa,
-      'maSvChuNhiem': _svCtrl.text.trim(),
-      'maGvhd': _gvCtrl.text.trim(),
-      'tenGvhd': _tenGvCtrl.text.trim(),
+      'maSvChuNhiem': _loaiDeTai == 'GIANG_VIEN' ? '' : _selectedMaSv,
+      'maGvhd': _selectedMaGv,
+      'tenGvhd': tenGv,
       'kinhPhiDuKien': 15000000,
       'soLuongToiDa': 5,
     });
@@ -147,9 +151,7 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
     if (ok) {
       Navigator.pop(context);
     } else {
-      setState(
-        () => _dialogErr = widget.viewModel.error ?? 'Không thể tạo đề tài.',
-      );
+      setState(() => _dialogErr = widget.viewModel.error);
     }
   }
 
@@ -192,41 +194,56 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
                       'SINH_VIEN': 'NCKH Sinh viên',
                       'GIANG_VIEN': 'NCKH Cấp cơ sở Giảng viên',
                     },
-                    onChanged: (v) => setState(() => _loaiDeTai = v),
+                    onChanged: (v) {
+                      setState(() {
+                        _loaiDeTai = v;
+                        if (v == 'GIANG_VIEN') _selectedMaSv = '';
+                      });
+                      _loadAvailablePeople();
+                    },
                   ),
-                TextFormField(
-                  controller: _svCtrl,
-                  readOnly: user.isStudent,
-                  decoration: InputDecoration(
-                    labelText: 'Mã SV chủ nhiệm',
-                    hintText: user.isLecturer
-                        ? 'Để trống nếu kêu gọi SV đăng ký'
-                        : 'VD: SV001',
-                  ),
-                ),
-                Row(
-                  spacing: 8,
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: _gvCtrl,
-                        readOnly: user.isLecturer,
-                        decoration: const InputDecoration(
-                          labelText: 'Mã GVHD *',
-                        ),
+                if (_loadingPeople)
+                  const LinearProgressIndicator(minHeight: 3)
+                else ...[
+                  if (user.isStudent)
+                    InputDecorator(
+                      decoration: const InputDecoration(
+                        labelText: 'SV chủ nhiệm',
                       ),
+                      child: Text('${user.maDinhDanh} — ${user.hoTen}'),
+                    )
+                  else if (_loaiDeTai == 'SINH_VIEN')
+                    QnuDropdown<String>(
+                      value: _selectedMaSv,
+                      labelText: 'SV chủ nhiệm',
+                      items: {
+                        '': 'Chưa chọn (mở kêu gọi SV đăng ký)',
+                        for (final s in _svList)
+                          s.maSv: '${s.maSv} — ${s.hoTen} (${s.lop})',
+                      },
+                      onChanged: (v) => setState(() => _selectedMaSv = v),
                     ),
-                    Expanded(
-                      child: TextFormField(
-                        controller: _tenGvCtrl,
-                        readOnly: user.isLecturer,
-                        decoration: const InputDecoration(
-                          labelText: 'Tên GVHD *',
-                        ),
-                      ),
+                  if (user.isLecturer)
+                    InputDecorator(
+                      decoration: const InputDecoration(labelText: 'GVHD'),
+                      child: Text('${user.maDinhDanh} — ${user.hoTen}'),
+                    )
+                  else if (_gvList.isNotEmpty)
+                    QnuDropdown<String>(
+                      value: _selectedMaGv,
+                      labelText: 'Giảng viên hướng dẫn *',
+                      items: {
+                        for (final g in _gvList)
+                          g.maGv: '${g.maGv} — ${g.hoTen} (${g.khoa})',
+                      },
+                      onChanged: (v) => setState(() => _selectedMaGv = v),
+                    )
+                  else
+                    const Text(
+                      'Hiện không còn giảng viên hướng dẫn khả dụng trong đợt này.',
+                      style: TextStyle(color: QnuColors.crimson, fontSize: 13),
                     ),
-                  ],
-                ),
+                ],
                 if (widget.viewModel.khoaList.isNotEmpty)
                   KhoaDropdown(
                     khoaList: widget.viewModel.khoaList,
@@ -240,20 +257,7 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
                   items: {for (final lv in _linhVucList) lv: lv},
                   onChanged: (v) => setState(() => _linhVuc = v),
                 ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.fact_check_outlined, size: 18),
-                    label: Text(
-                      _checkingDup
-                          ? 'Đang đối chiếu...'
-                          : 'Kiểm tra trùng các năm trước',
-                    ),
-                    onPressed: _checkingDup ? null : _checkDuplicate,
-                  ),
-                ),
                 MessageBanner(error: _dialogErr),
-                if (_dupResult != null) _buildDuplicateBox(_dupResult!),
               ],
             ),
           ),
@@ -265,42 +269,10 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
           child: const Text('Hủy'),
         ),
         FilledButton(
-          onPressed: (_dupResult?['biChan'] == true) ? null : _submit,
+          onPressed: (_loadingPeople || _selectedMaGv.isEmpty) ? null : _submit,
           child: const Text('Lưu đề tài'),
         ),
       ],
-    );
-  }
-
-  Widget _buildDuplicateBox(Map<String, dynamic> dup) {
-    final (bg, border) = switch (dup['mucDo']) {
-      'TRUNG_LAP_CAO' => (const Color(0xFFFEF2F2), QnuColors.crimson),
-      'CANH_BAO_KE_THUA' => (const Color(0xFFFFFBEB), const Color(0xFFF59E0B)),
-      _ => (const Color(0xFFECFDF5), const Color(0xFF10B981)),
-    };
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${dup['mucDo']} — Cao nhất: ${dup['tyLeCaoNhat']}%',
-            style: QnuText.bold,
-          ),
-          Text('${dup['thongDiep'] ?? ''}', style: QnuText.small),
-          for (final m in (dup['danhSachTrung'] as List? ?? []).take(3))
-            Text(
-              '• ${m['maDeTai']} (${m['maDot'] ?? 'N/A'} · ${m['maKhoa'] ?? 'QNU'}): ${m['tenDeTai']} (${m['tyLeTrung']}%)',
-              style: const TextStyle(fontSize: 11),
-            ),
-        ],
-      ),
     );
   }
 }

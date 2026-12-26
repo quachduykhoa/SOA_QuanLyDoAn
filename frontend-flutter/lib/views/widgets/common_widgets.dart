@@ -533,3 +533,48 @@ class KhoaDropdown extends StatelessWidget {
     );
   }
 }
+
+class QnuSearchDropdown extends StatelessWidget {
+  final String? value;
+  final Map<String, String> items;
+  final String labelText;
+  final ValueChanged<String> onSelected;
+  final double? width;
+
+  const QnuSearchDropdown({
+    super.key,
+    required this.value,
+    required this.items,
+    required this.labelText,
+    required this.onSelected,
+    this.width,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = items.containsKey(value) ? value : null;
+    return DropdownMenu<String>(
+      key: ValueKey('$selected-${items.length}'),
+      width: width,
+      expandedInsets: width == null ? EdgeInsets.zero : null,
+      menuHeight: 320,
+      enableFilter: true,
+      enableSearch: true,
+      requestFocusOnTap: true,
+      initialSelection: selected,
+      label: Text(labelText),
+      inputDecorationTheme: const InputDecorationTheme(
+        isDense: true,
+        border: OutlineInputBorder(),
+        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      ),
+      dropdownMenuEntries: [
+        for (final e in items.entries)
+          DropdownMenuEntry(value: e.key, label: e.value),
+      ],
+      onSelected: (v) {
+        if (v != null) onSelected(v);
+      },
+    );
+  }
+}

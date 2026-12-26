@@ -94,12 +94,6 @@ public class DeTaiDTOs {
             LocalDate tuNgayChamNghiemThu, LocalDate hanChamNghiemThu,
             String trangThai, String maKhoa, String loaiDot) {}
 
-    public record DuplicateCheckRequest(String tenDeTai, String moTa, String excludeMaDeTai) {}
-
-    public record DuplicateMatchDTO(String maDeTai, String tenDeTai, String maDot, String maKhoa, String trangThai, double tyLeTrung) {}
-
-    public record DuplicateCheckResult(String mucDo, boolean biChan, double tyLeCaoNhat, String thongDiep, List<DuplicateMatchDTO> danhSachTrung) {}
-
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record SinhVienClientDTO(String maSv, String hoTen, String lop, String khoa, String email, String trangThai) {}
 

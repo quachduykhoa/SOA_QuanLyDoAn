@@ -57,7 +57,6 @@ public class DeTaiService {
     private final DotNghienCuuRepository dotRepository;
     private final AuditLogService auditLogService;
     private final NotificationEventPublisher notificationPublisher;
-    private final TopicDuplicateService duplicateService;
 
     @Autowired(required = false)
     private CacheManager cacheManager;
@@ -71,8 +70,7 @@ public class DeTaiService {
                         CouncilClient councilClient,
                         @Autowired(required = false) DotNghienCuuRepository dotRepository,
                         @Autowired(required = false) AuditLogService auditLogService,
-                        @Autowired(required = false) NotificationEventPublisher notificationPublisher,
-                        @Autowired(required = false) TopicDuplicateService duplicateService) {
+                        @Autowired(required = false) NotificationEventPublisher notificationPublisher) {
         this.deTaiRepository = deTaiRepository;
         this.dangKyRepository = dangKyRepository;
         this.userClient = userClient;
@@ -82,7 +80,6 @@ public class DeTaiService {
         this.dotRepository = dotRepository;
         this.auditLogService = auditLogService;
         this.notificationPublisher = notificationPublisher;
-        this.duplicateService = duplicateService;
     }
 
 
@@ -165,6 +162,58 @@ public class DeTaiService {
                 .toList();
     }
 
+
+    public Map<String, Object> getNhanSuKhaDung(String loaiDeTai, String authRole) {
+        boolean isGvTopic = "GIANG_VIEN".equalsIgnoreCase(loaiDeTai);
+        DotNghienCuu dot = dotRepository != null ? dotRepository.findFirstByTrangThaiOrderByNgayTaoDesc("DANG_MO").orElse(null) : null;
+        String activeDot = dot != null ? dot.getMaDot() : null;
+
+        List<DeTai> activeTopics = deTaiRepository.findAll().stream()
+                .filter(t -> !FINISHED_STATUSES.contains(t.getTrangThai())).toList();
+
+        Map<String, Long> gvCount = new HashMap<>();
+        Set<String> busySv = new HashSet<>();
+        for (DeTai t : activeTopics) {
+            if (!"GIANG_VIEN".equalsIgnoreCase(t.getLoaiDeTai())
+                    && (activeDot == null || activeDot.equalsIgnoreCase(t.getMaDot()))
+                    && t.getMaGvhd() != null && !t.getMaGvhd().isBlank()) {
+                gvCount.merge(t.getMaGvhd().trim(), 1L, Long::sum);
+            }
+            if (t.getMaSvChuNhiem() != null && !t.getMaSvChuNhiem().isBlank()) busySv.add(t.getMaSvChuNhiem().trim());
+        }
+
+        List<GiangVienClientDTO> gvList = List.of();
+        try {
+            ApiResponse<List<GiangVienClientDTO>> res = userClient.getAllGiangVien();
+            if (res != null && res.data() != null) {
+                gvList = res.data().stream()
+                        .filter(g -> g.maGv() != null && (isGvTopic || gvCount.getOrDefault(g.maGv().trim(), 0L) < MAX_SV_TOPICS_PER_GVHD))
+                        .toList();
+            }
+        } catch (Exception ignored) {}
+
+        List<SinhVienClientDTO> svList = List.of();
+        if (!isGvTopic && ("GIANG_VIEN".equals(authRole) || "QUAN_LY".equals(authRole))) {
+            List<String> codes = activeTopics.stream().map(DeTai::getMaDeTai).toList();
+            if (!codes.isEmpty()) {
+                for (DangKy dk : dangKyRepository.findByMaDeTaiIn(codes)) {
+                    if (("XAC_NHAN".equals(dk.getTrangThai()) || "CHO_DUYET".equals(dk.getTrangThai())) && dk.getMaSv() != null) {
+                        busySv.add(dk.getMaSv().trim());
+                    }
+                }
+            }
+            try {
+                ApiResponse<List<SinhVienClientDTO>> res = userClient.getAllSinhVien();
+                if (res != null && res.data() != null) {
+                    svList = res.data().stream()
+                            .filter(s -> s.maSv() != null && "DANG_HOC".equalsIgnoreCase(s.trangThai()) && !busySv.contains(s.maSv().trim()))
+                            .toList();
+                }
+            } catch (Exception ignored) {}
+        }
+
+        return Map.of("giangVien", gvList, "sinhVien", svList);
+    }
 
     @Transactional
     @CacheEvict(value = "danhSachDeTai", allEntries = true)
@@ -264,9 +313,19 @@ public class DeTaiService {
         if (maxMembers < 1 || maxMembers > MAX_MEMBERS_QNU) {
             throw new IllegalArgumentException("Số lượng thành viên tối đa phải từ 1 đến " + MAX_MEMBERS_QNU + " (theo TT 26/2021/TT-BGDĐT)");
         }
-        if (duplicateService != null) {
-            DuplicateCheckResult dup = duplicateService.checkDuplicate(req.tenDeTai(), req.moTa(), null);
-            if (dup.biChan()) throw new IllegalStateException(dup.thongDiep());
+        assertTitleNotDuplicated(req.tenDeTai(), null);
+    }
+
+    private void assertTitleNotDuplicated(String tenDeTai, String excludeMaDeTai) {
+        if (tenDeTai == null || tenDeTai.isBlank()) return;
+        String target = TextNormalizer.normalizeVietnamese(tenDeTai).replaceAll("\\s+", " ").trim();
+        for (DeTai existing : deTaiRepository.findAll()) {
+            if ("DA_HUY".equals(existing.getTrangThai()) || "TU_CHOI".equals(existing.getTrangThai())) continue;
+            if (excludeMaDeTai != null && excludeMaDeTai.equalsIgnoreCase(existing.getMaDeTai())) continue;
+            String norm = TextNormalizer.normalizeVietnamese(existing.getTenDeTai()).replaceAll("\\s+", " ").trim();
+            if (target.equals(norm)) {
+                throw new IllegalArgumentException("Tên đề tài đã tồn tại trong hệ thống (" + existing.getMaDeTai() + "), vui lòng đặt tên khác");
+            }
         }
     }
 
@@ -292,13 +351,8 @@ public class DeTaiService {
             throw new IllegalStateException("Không thể sửa đề tài đã nghiệm thu hoặc đã hủy");
         }
 
-        boolean textChanged = (req.tenDeTai() != null && !req.tenDeTai().isBlank() && !req.tenDeTai().trim().equals(dt.getTenDeTai()))
-                || (req.moTa() != null && !req.moTa().trim().equals(dt.getMoTa()));
-        if (textChanged && duplicateService != null) {
-            String title = (req.tenDeTai() != null && !req.tenDeTai().isBlank()) ? req.tenDeTai().trim() : dt.getTenDeTai();
-            String desc = req.moTa() != null ? req.moTa().trim() : dt.getMoTa();
-            DuplicateCheckResult dup = duplicateService.checkDuplicate(title, desc, maDeTai);
-            if (dup.biChan()) throw new IllegalArgumentException(dup.thongDiep());
+        if (req.tenDeTai() != null && !req.tenDeTai().isBlank() && !req.tenDeTai().trim().equals(dt.getTenDeTai())) {
+            assertTitleNotDuplicated(req.tenDeTai(), maDeTai);
         }
 
         if (req.tenDeTai() != null && !req.tenDeTai().isBlank()) dt.setTenDeTai(req.tenDeTai().trim());

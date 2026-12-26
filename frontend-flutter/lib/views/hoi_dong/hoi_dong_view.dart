@@ -32,10 +32,10 @@ class _HoiDongViewState extends State<HoiDongView> {
     'UY_VIEN': 'Ủy viên',
   };
 
-  final _maDeTaiCtrl = TextEditingController(text: 'DT01');
   final _diemCtrl = TextEditingController();
   final _nhanXetCtrl = TextEditingController();
   final _councilSearchCtrl = TextEditingController();
+  String _selectedMaDeTai = '';
   String _councilQuery = '';
   String _loaiDiem = 'DE_CUONG';
 
@@ -43,6 +43,7 @@ class _HoiDongViewState extends State<HoiDongView> {
   void initState() {
     super.initState();
     widget.viewModel.loadHoiDong();
+    widget.deTaiViewModel.loadMyTopics(includePending: true);
     if (widget.deTaiViewModel.deTaiList.isEmpty) {
       widget.deTaiViewModel.initCatalog();
     }
@@ -50,7 +51,6 @@ class _HoiDongViewState extends State<HoiDongView> {
 
   @override
   void dispose() {
-    _maDeTaiCtrl.dispose();
     _diemCtrl.dispose();
     _nhanXetCtrl.dispose();
     _councilSearchCtrl.dispose();
@@ -185,6 +185,13 @@ class _HoiDongViewState extends State<HoiDongView> {
   }
 
   Future<void> _submitGrade() async {
+    final maDeTai = _effectiveGradingCode();
+    if (maDeTai.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vui lòng chọn đề tài cần chấm điểm.')),
+      );
+      return;
+    }
     final score = double.tryParse(_diemCtrl.text.trim().replaceAll(',', '.'));
     if (score == null || score < 0 || score > 10) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -195,7 +202,7 @@ class _HoiDongViewState extends State<HoiDongView> {
       return;
     }
     final ok = await widget.viewModel.nhapDiem(
-      maDeTai: _maDeTaiCtrl.text.trim().toUpperCase(),
+      maDeTai: maDeTai,
       loaiDiem: _loaiDiem,
       diemSo: score,
       nhanXet: _nhanXetCtrl.text.trim(),
@@ -204,6 +211,13 @@ class _HoiDongViewState extends State<HoiDongView> {
       _diemCtrl.clear();
       _nhanXetCtrl.clear();
     }
+  }
+
+  String _effectiveGradingCode() {
+    final topics = widget.deTaiViewModel.myTopics;
+    return topics.any((t) => t.maDeTai == _selectedMaDeTai)
+        ? _selectedMaDeTai
+        : (topics.isNotEmpty ? topics.first.maDeTai : '');
   }
 
   List<HoiDong> _filteredCouncils(List<HoiDong> list) {
@@ -262,7 +276,7 @@ class _HoiDongViewState extends State<HoiDongView> {
               ],
             ),
             ListenableBuilder(
-              listenable: vm,
+              listenable: Listenable.merge([vm, widget.deTaiViewModel]),
               builder: (context, _) => Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -404,27 +418,38 @@ class _HoiDongViewState extends State<HoiDongView> {
     ],
   );
 
-  Widget _buildGrading(NghiepVuViewModel vm, bool isLecturer) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    spacing: 10,
-    children: [
-      Row(
-        spacing: 10,
-        children: [
-          SizedBox(
-            width: 180,
-            child: TextField(
-              controller: _maDeTaiCtrl,
-              decoration: const InputDecoration(labelText: 'Mã đề tài'),
+  Widget _buildGrading(NghiepVuViewModel vm, bool isLecturer) {
+    final topics = widget.deTaiViewModel.myTopics;
+    final maDeTai = _effectiveGradingCode();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 10,
+      children: [
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (topics.isNotEmpty)
+              QnuSearchDropdown(
+                width: 420,
+                value: maDeTai,
+                labelText: 'Chọn hoặc tìm đề tài',
+                items: {
+                  for (final t in topics)
+                    t.maDeTai: '${t.maDeTai} — ${t.tenDeTai}',
+                },
+                onSelected: (v) {
+                  setState(() => _selectedMaDeTai = v);
+                  vm.loadDiem(v);
+                },
+              ),
+            FilledButton(
+              onPressed: maDeTai.isEmpty ? null : () => vm.loadDiem(maDeTai),
+              child: const Text('Xem phiếu điểm'),
             ),
-          ),
-          FilledButton(
-            onPressed: () =>
-                vm.loadDiem(_maDeTaiCtrl.text.trim().toUpperCase()),
-            child: const Text('Xem phiếu điểm'),
-          ),
-        ],
-      ),
+          ],
+        ),
       if (isLecturer)
         Card(
           child: Padding(
@@ -470,40 +495,39 @@ class _HoiDongViewState extends State<HoiDongView> {
             ),
           ),
         ),
-      Expanded(
-        child: vm.diemList.isEmpty
-            ? const Center(
-                child: Text(
-                  'Nhập mã đề tài (VD: DT01) rồi bấm "Xem phiếu điểm".',
-                ),
-              )
-            : ListView.builder(
-                itemCount: vm.diemList.length,
-                itemBuilder: (_, i) {
-                  final d = vm.diemList[i];
-                  return Card(
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: QnuColors.navy,
-                        child: Text(
-                          '${d.diemSo}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
+        Expanded(
+          child: vm.diemList.isEmpty
+              ? const Center(
+                  child: Text('Chọn đề tài rồi bấm "Xem phiếu điểm".'),
+                )
+              : ListView.builder(
+                  itemCount: vm.diemList.length,
+                  itemBuilder: (_, i) {
+                    final d = vm.diemList[i];
+                    return Card(
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: QnuColors.navy,
+                          child: Text(
+                            '${d.diemSo}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                            ),
                           ),
                         ),
+                        title: Text('${d.tenGv} (${d.maGv}) — ${d.loaiDiem}'),
+                        subtitle: Text(
+                          d.nhanXet.isEmpty ? 'Không có nhận xét' : d.nhanXet,
+                        ),
                       ),
-                      title: Text('${d.tenGv} (${d.maGv}) — ${d.loaiDiem}'),
-                      subtitle: Text(
-                        d.nhanXet.isEmpty ? 'Không có nhận xét' : d.nhanXet,
-                      ),
-                    ),
-                  );
-                },
-              ),
-      ),
-    ],
-  );
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
 }
 
 class _CreateCouncilDialog extends StatefulWidget {

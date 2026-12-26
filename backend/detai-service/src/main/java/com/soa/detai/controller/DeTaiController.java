@@ -3,25 +3,21 @@ package com.soa.detai.controller;
 import com.soa.common.dto.ApiResponse;
 import com.soa.detai.dto.DeTaiDTOs.*;
 import com.soa.detai.service.DeTaiService;
-import com.soa.detai.service.TopicDuplicateService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/detai")
 public class DeTaiController {
 
     private final DeTaiService deTaiService;
-    private final TopicDuplicateService topicDuplicateService;
 
-    public DeTaiController(DeTaiService deTaiService,
-                           @Autowired(required = false) TopicDuplicateService topicDuplicateService) {
+    public DeTaiController(DeTaiService deTaiService) {
         this.deTaiService = deTaiService;
-        this.topicDuplicateService = topicDuplicateService;
     }
 
     @GetMapping
@@ -57,6 +53,13 @@ public class DeTaiController {
         return ApiResponse.ok(deTaiService.getDeTaiCuaToi(authMaDinhDanh, authRole));
     }
 
+    @GetMapping("/nhan-su-kha-dung")
+    public ApiResponse<Map<String, Object>> getNhanSuKhaDung(
+            @RequestParam(defaultValue = "SINH_VIEN") String loaiDeTai,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole) {
+        return ApiResponse.ok(deTaiService.getNhanSuKhaDung(loaiDeTai, authRole));
+    }
+
     @GetMapping("/{maDeTai}")
     public ApiResponse<DeTaiDTO> getDeTaiByMa(@PathVariable String maDeTai) {
         return ApiResponse.ok(deTaiService.getDeTaiByMa(maDeTai));
@@ -65,20 +68,6 @@ public class DeTaiController {
     @GetMapping("/{maDeTai}/thanh-vien")
     public ApiResponse<List<ThanhVienDeTaiDTO>> getThanhVienDeTai(@PathVariable String maDeTai) {
         return ApiResponse.ok(deTaiService.getThanhVienDeTai(maDeTai));
-    }
-
-    @PostMapping("/kiem-tra-trung")
-    public ApiResponse<DuplicateCheckResult> kiemTraTrung(@RequestBody DuplicateCheckRequest req) {
-        if (topicDuplicateService == null) {
-            DuplicateCheckResult fallback = new DuplicateCheckResult(
-                    "AN_TOAN", false, 0.0, "Dịch vụ kiểm tra trùng lặp hiện không khả dụng.", List.of());
-            return ApiResponse.ok(fallback.thongDiep(), fallback);
-        }
-        DuplicateCheckResult result = topicDuplicateService.checkDuplicate(
-                req != null ? req.tenDeTai() : null,
-                req != null ? req.moTa() : null,
-                req != null ? req.excludeMaDeTai() : null);
-        return ApiResponse.ok(result.thongDiep(), result);
     }
 
     @PostMapping

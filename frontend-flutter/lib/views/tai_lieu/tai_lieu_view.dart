@@ -3,8 +3,10 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../data/web_file_helper.dart';
+import '../../models/de_tai.dart';
 import '../../models/hoat_dong.dart';
 import '../../viewmodels/auth_view_model.dart';
+import '../../viewmodels/de_tai_view_model.dart';
 import '../../viewmodels/nghiep_vu_view_model.dart';
 import '../layout/qnu_theme.dart';
 import '../widgets/common_widgets.dart';
@@ -19,8 +21,14 @@ String _formatFileSize(int bytes) {
 class TaiLieuView extends StatefulWidget {
   final NghiepVuViewModel viewModel;
   final AuthViewModel? authViewModel;
+  final DeTaiViewModel? deTaiViewModel;
 
-  const TaiLieuView({super.key, required this.viewModel, this.authViewModel});
+  const TaiLieuView({
+    super.key,
+    required this.viewModel,
+    this.authViewModel,
+    this.deTaiViewModel,
+  });
 
   @override
   State<TaiLieuView> createState() => _TaiLieuViewState();
@@ -46,6 +54,7 @@ class _TaiLieuViewState extends State<TaiLieuView> {
     if (widget.authViewModel?.currentUser != null) {
       _docsLoaded = true;
       widget.viewModel.loadTaiLieu();
+      widget.deTaiViewModel?.loadMyTopics(includePending: true);
     }
   }
 
@@ -85,9 +94,10 @@ class _TaiLieuViewState extends State<TaiLieuView> {
                   context: context,
                   builder: (_) => _UploadFileDialog(
                     viewModel: vm,
-                    initialMaDeTai: _maDeTaiFilterCtrl.text.trim().isNotEmpty
-                        ? _maDeTaiFilterCtrl.text.trim().toUpperCase()
-                        : 'DT01',
+                    topics: widget.deTaiViewModel?.myTopics ?? const [],
+                    initialMaDeTai: _maDeTaiFilterCtrl.text
+                        .trim()
+                        .toUpperCase(),
                     filterMaDeTai: _maDeTaiFilterCtrl.text.trim().toUpperCase(),
                     filterQ: _searchCtrl.text.trim(),
                     filterLoai: _loaiFilter,
@@ -310,10 +320,12 @@ class _TaiLieuViewState extends State<TaiLieuView> {
 
 class _UploadFileDialog extends StatefulWidget {
   final NghiepVuViewModel viewModel;
+  final List<DeTai> topics;
   final String initialMaDeTai, filterMaDeTai, filterQ, filterLoai;
 
   const _UploadFileDialog({
     required this.viewModel,
+    required this.topics,
     required this.initialMaDeTai,
     required this.filterMaDeTai,
     required this.filterQ,
@@ -326,6 +338,7 @@ class _UploadFileDialog extends StatefulWidget {
 
 class _UploadFileDialogState extends State<_UploadFileDialog> {
   late final TextEditingController _maCtrl;
+  String _selectedMaDeTai = '';
   String _loaiTaiLieu = 'THUYET_MINH';
   String _cheDoXem = 'CONG_KHAI';
   String? _pickedName;
@@ -336,7 +349,15 @@ class _UploadFileDialogState extends State<_UploadFileDialog> {
   @override
   void initState() {
     super.initState();
-    _maCtrl = TextEditingController(text: widget.initialMaDeTai);
+    final hasInit = widget.topics.any(
+      (t) => t.maDeTai == widget.initialMaDeTai,
+    );
+    _selectedMaDeTai = hasInit
+        ? widget.initialMaDeTai
+        : (widget.topics.isNotEmpty
+              ? widget.topics.first.maDeTai
+              : widget.initialMaDeTai);
+    _maCtrl = TextEditingController(text: _selectedMaDeTai);
   }
 
   @override
@@ -357,9 +378,11 @@ class _UploadFileDialogState extends State<_UploadFileDialog> {
   }
 
   Future<void> _submit() async {
-    final ma = _maCtrl.text.trim().toUpperCase();
+    final ma = (widget.topics.isNotEmpty ? _selectedMaDeTai : _maCtrl.text)
+        .trim()
+        .toUpperCase();
     if (ma.isEmpty) {
-      setState(() => _localErr = 'Vui lòng nhập Mã đề tài.');
+      setState(() => _localErr = 'Vui lòng chọn đề tài.');
       return;
     }
     if (_pickedName == null || _pickedBytes == null) {
@@ -402,10 +425,21 @@ class _UploadFileDialogState extends State<_UploadFileDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextField(
-                controller: _maCtrl,
-                decoration: const InputDecoration(labelText: 'Mã đề tài *'),
-              ),
+              if (widget.topics.isNotEmpty)
+                QnuSearchDropdown(
+                  value: _selectedMaDeTai,
+                  labelText: 'Chọn hoặc tìm đề tài *',
+                  items: {
+                    for (final t in widget.topics)
+                      t.maDeTai: '${t.maDeTai} — ${t.tenDeTai}',
+                  },
+                  onSelected: (v) => setState(() => _selectedMaDeTai = v),
+                )
+              else
+                TextField(
+                  controller: _maCtrl,
+                  decoration: const InputDecoration(labelText: 'Mã đề tài *'),
+                ),
               const SizedBox(height: 10),
               QnuDropdown<String>(
                 value: _loaiTaiLieu,

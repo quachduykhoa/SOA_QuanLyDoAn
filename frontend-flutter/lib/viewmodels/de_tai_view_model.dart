@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../data/de_tai_model.dart';
 import '../models/de_tai.dart';
+import '../models/hoat_dong.dart';
 
 class DeTaiViewModel extends ChangeNotifier {
   final DeTaiModel model;
@@ -62,11 +63,11 @@ class DeTaiViewModel extends ChangeNotifier {
     await searchDeTai(page: 0);
   }
 
-  Future<Map<String, dynamic>> kiemTraTrung(String tenDeTai, String moTa) =>
-      model.kiemTraTrung(tenDeTai, moTa);
-
   Future<Map<String, dynamic>> getHoSoStatus(String maDeTai) =>
       model.getHoSoStatus(maDeTai);
+
+  Future<({List<GiangVien> giangVien, List<SinhVien> sinhVien})>
+  getNhanSuKhaDung(String loaiDeTai) => model.getNhanSuKhaDung(loaiDeTai);
 
   Future<void> searchDeTai({int page = 0, bool preserveSuccess = false}) async {
     isLoading = true;
@@ -207,17 +208,19 @@ class DeTaiViewModel extends ChangeNotifier {
     'Đã xóa thành viên khỏi nhóm $maDeTai',
   );
 
-  Future<List<DeTai>> loadMyApprovedTopics() async {
+  Future<List<DeTai>> loadMyTopics({bool includePending = false}) async {
     try {
       final all = await model.getDeTaiCuaToi();
-      const activeStatuses = {
+      final statuses = {
+        if (includePending) 'CHO_DUYET',
         'DA_DUYET',
         'DANG_THUC_HIEN',
         'CHO_NGHIEM_THU',
-        'DA_NGHIEM_THU',
       };
       myTopics = all
-          .where((dt) => activeStatuses.contains(dt.trangThai))
+          .where((dt) => statuses.contains(dt.trangThai))
+          .toList()
+          .reversed
           .toList();
       notifyListeners();
       return myTopics;

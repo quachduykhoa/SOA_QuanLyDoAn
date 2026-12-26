@@ -46,7 +46,7 @@ class DeTaiServiceTest {
     void setUp() {
         deTaiService = new DeTaiService(
                 deTaiRepository, dangKyRepository, userClient, gradingClient, storageClient, councilClient,
-                null, null, null, null);
+                null, null, null);
     }
 
     @Test

@@ -38,7 +38,7 @@ class _CongViecChatViewState extends State<CongViecChatView> {
   }
 
   Future<void> _initUserTopics() async {
-    final topics = await widget.deTaiViewModel.loadMyApprovedTopics();
+    final topics = await widget.deTaiViewModel.loadMyTopics();
     if (!mounted || topics.isEmpty) return;
     setState(() => _selectedMaDeTai = topics.first.maDeTai);
     widget.viewModel.loadCongViecVaChat(_selectedMaDeTai);
@@ -87,20 +87,18 @@ class _CongViecChatViewState extends State<CongViecChatView> {
             title: 'TIẾN ĐỘ KANBAN & CHAT NHÓM ĐỀ TÀI',
             titleSize: 18,
             trailing: topics.isNotEmpty
-                ? SizedBox(
+                ? QnuSearchDropdown(
                     width: 420,
-                    child: QnuDropdown<String>(
-                      value: effectiveCode,
-                      labelText: 'Chọn đề tài của bạn',
-                      items: {
-                        for (final t in topics.take(50))
-                          t.maDeTai: '${t.maDeTai} — ${t.tenDeTai}',
-                      },
-                      onChanged: (v) {
-                        setState(() => _selectedMaDeTai = v);
-                        vm.loadCongViecVaChat(v);
-                      },
-                    ),
+                    value: effectiveCode,
+                    labelText: 'Chọn hoặc tìm đề tài',
+                    items: {
+                      for (final t in topics)
+                        t.maDeTai: '${t.maDeTai} — ${t.tenDeTai}',
+                    },
+                    onSelected: (v) {
+                      setState(() => _selectedMaDeTai = v);
+                      vm.loadCongViecVaChat(v);
+                    },
                   )
                 : null,
             child: topics.isEmpty

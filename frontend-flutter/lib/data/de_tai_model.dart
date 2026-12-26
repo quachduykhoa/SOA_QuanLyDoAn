@@ -1,4 +1,5 @@
 import '../models/de_tai.dart';
+import '../models/hoat_dong.dart';
 import 'api_client.dart';
 
 class DeTaiModel {
@@ -44,6 +45,18 @@ class DeTaiModel {
   Future<List<DeTai>> getDeTaiCuaToi() =>
       client.getList('/detai/cua-toi', DeTai.fromJson);
 
+  Future<({List<GiangVien> giangVien, List<SinhVien> sinhVien})>
+  getNhanSuKhaDung(String loaiDeTai) async {
+    final data = await client.get(
+      '/detai/nhan-su-kha-dung',
+      query: {'loaiDeTai': loaiDeTai},
+    ) as Map<String, dynamic>;
+    return (
+      giangVien: ApiClient.parseList(data['giangVien'], GiangVien.fromJson),
+      sinhVien: ApiClient.parseList(data['sinhVien'], SinhVien.fromJson),
+    );
+  }
+
   Future<List<SemanticSearchItem>> semanticSearch(String query) async {
     final data = await client.post('/ai/semantic-search', {
       'query': query.trim(),
@@ -56,17 +69,6 @@ class DeTaiModel {
   Future<DeTai> taoDeTai(Map<String, dynamic> payload) async => DeTai.fromJson(
     await client.post('/detai', payload) as Map<String, dynamic>,
   );
-
-  Future<Map<String, dynamic>> kiemTraTrung(
-    String tenDeTai,
-    String moTa,
-  ) async {
-    final data = await client.post('/detai/kiem-tra-trung', {
-      'tenDeTai': tenDeTai,
-      'moTa': moTa,
-    });
-    return data is Map<String, dynamic> ? data : {};
-  }
 
   Future<void> dangKyThamGia(String maDeTai, String maSv) async =>
       client.post('/detai/dang-ky', {'maDeTai': maDeTai, 'maSv': maSv});
