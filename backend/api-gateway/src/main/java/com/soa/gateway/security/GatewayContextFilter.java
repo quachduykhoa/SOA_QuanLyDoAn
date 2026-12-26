@@ -17,7 +17,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -28,7 +27,6 @@ import java.util.List;
 public class GatewayContextFilter implements GlobalFilter, Ordered {
 
     private static final String REVOKED_USER_PREFIX = "qnu:revoked:user:";
-    private static final String ACTIVE_SESSION_PREFIX = "qnu:session:active:";
     private static final List<String> INTERNAL_HEADERS = List.of(
             "X-Auth-User", "X-Auth-Role", "X-Auth-Name", "X-Auth-Name-B64",
             "X-Auth-MaDinhDanh", "X-Auth-MaKhoa",
@@ -51,9 +49,7 @@ public class GatewayContextFilter implements GlobalFilter, Ordered {
         ServerHttpRequest request = exchange.getRequest();
         HttpMethod method = request.getMethod();
         String path = request.getURI().getPath();
-        if (HttpMethod.OPTIONS.equals(method)) {
-            return chain.filter(exchange);
-        }
+        if (HttpMethod.OPTIONS.equals(method)) return chain.filter(exchange);
 
         return ReactiveSecurityContextHolder.getContext()
                 .map(ctx -> ctx.getAuthentication())
@@ -62,62 +58,34 @@ public class GatewayContextFilter implements GlobalFilter, Ordered {
                 .map(JwtAuthenticationToken::getToken)
                 .flatMap(jwt -> handleAuthenticated(exchange, chain, request, method, path, jwt))
                 .switchIfEmpty(Mono.defer(() -> chain.filter(exchange.mutate()
-                        .request(signRequest(request, method, path, null))
-                        .build())));
+                        .request(signRequest(request, method, path, null)).build())));
     }
 
     private Mono<Void> handleAuthenticated(ServerWebExchange exchange, GatewayFilterChain chain,
                                            ServerHttpRequest request, HttpMethod method, String path, Jwt jwt) {
-        return checkSession(jwt).flatMap(reason -> {
-            if (!reason.isEmpty()) {
-                return GatewaySecurityConfig.writeJsonError(exchange, HttpStatus.UNAUTHORIZED, reason);
+        return isRevoked(jwt).flatMap(revoked -> {
+            if (revoked) {
+                return GatewaySecurityConfig.writeJsonError(exchange, HttpStatus.UNAUTHORIZED,
+                        "Phiên đăng nhập đã bị thu hồi hoặc tài khoản đã bị khóa");
             }
             if (Boolean.TRUE.equals(jwt.getClaim("mustChangePassword"))
-                    && !"/api/v1/auth/doi-mat-khau".equals(path)
-                    && !"/api/v1/auth/logout".equals(path)) {
+                    && !"/api/v1/auth/doi-mat-khau".equals(path) && !"/api/v1/auth/logout".equals(path)) {
                 return GatewaySecurityConfig.writeJsonError(exchange, HttpStatus.FORBIDDEN,
-                        "Tài khoản đang dùng mật khẩu tạm — bắt buộc đổi mật khẩu lần đầu trước khi sử dụng hệ thống");
+                        "Tài khoản đang dùng mật khẩu tạm — bắt buộc đổi mật khẩu lần đầu");
             }
-            return chain.filter(exchange.mutate()
-                    .request(signRequest(request, method, path, jwt))
-                    .build());
+            return chain.filter(exchange.mutate().request(signRequest(request, method, path, jwt)).build());
         });
     }
 
-    private Mono<String> checkSession(Jwt jwt) {
-        if (redisTemplate == null || jwt.getSubject() == null) {
-            return Mono.just("");
-        }
-        String subject = jwt.getSubject();
-        String sid = jwt.getClaimAsString("sid");
-        Number iatMsClaim = jwt.getClaim("iatMs");
-        long tokenIssuedMs = iatMsClaim != null
-                ? iatMsClaim.longValue()
-                : (jwt.getIssuedAt() != null ? jwt.getIssuedAt().toEpochMilli() : 0L);
-
-        return redisTemplate.opsForValue().get(REVOKED_USER_PREFIX + subject)
+    private Mono<Boolean> isRevoked(Jwt jwt) {
+        if (redisTemplate == null || jwt.getSubject() == null) return Mono.just(false);
+        Number iatMs = jwt.getClaim("iatMs");
+        long issuedMs = iatMs != null ? iatMs.longValue() : (jwt.getIssuedAt() != null ? jwt.getIssuedAt().toEpochMilli() : 0L);
+        return redisTemplate.opsForValue().get(REVOKED_USER_PREFIX + jwt.getSubject())
                 .timeout(Duration.ofMillis(500))
-                .map(val -> {
-                    try {
-                        return tokenIssuedMs <= Long.parseLong(val)
-                                ? "Phiên đăng nhập đã bị thu hồi hoặc tài khoản đã bị khóa" : "";
-                    } catch (NumberFormatException ex) {
-                        return "";
-                    }
-                })
-                .defaultIfEmpty("")
-                .onErrorReturn("")
-                .flatMap(revokedMsg -> {
-                    if (!revokedMsg.isEmpty() || sid == null || sid.isBlank()) {
-                        return Mono.just(revokedMsg);
-                    }
-                    return redisTemplate.opsForValue().get(ACTIVE_SESSION_PREFIX + subject)
-                            .timeout(Duration.ofMillis(500))
-                            .map(activeSid -> !activeSid.equals(sid)
-                                    ? "Tài khoản đã được đăng nhập trên thiết bị khác — phiên này đã bị đăng xuất" : "")
-                            .defaultIfEmpty("")
-                            .onErrorReturn("");
-                });
+                .map(val -> issuedMs <= Long.parseLong(val))
+                .defaultIfEmpty(false)
+                .onErrorReturn(false);
     }
 
     private ServerHttpRequest signRequest(ServerHttpRequest request, HttpMethod method, String path, Jwt jwt) {
@@ -129,7 +97,6 @@ public class GatewayContextFilter implements GlobalFilter, Ordered {
             String sig = HmacSigner.signGateway(internalSecret, methodName, path, "", "", "", "", ts);
             return builder.header("X-Gateway-Timestamp", ts).header("X-Gateway-Signature", sig).build();
         }
-
         String user = safe(jwt.getSubject());
         String role = safe(jwt.getClaimAsString("role"));
         String name = safe(jwt.getClaimAsString("name"));
@@ -140,7 +107,6 @@ public class GatewayContextFilter implements GlobalFilter, Ordered {
         return builder
                 .header("X-Auth-User", user)
                 .header("X-Auth-Role", role)
-                .header("X-Auth-Name", URLEncoder.encode(name, StandardCharsets.UTF_8))
                 .header("X-Auth-Name-B64", Base64.getEncoder().encodeToString(name.getBytes(StandardCharsets.UTF_8)))
                 .header("X-Auth-MaDinhDanh", maSv)
                 .header("X-Auth-MaKhoa", maKhoa)
@@ -150,11 +116,11 @@ public class GatewayContextFilter implements GlobalFilter, Ordered {
     }
 
     private String safe(String v) {
-        return v != null ? v : "";
+        return v == null ? "" : v;
     }
 
     @Override
     public int getOrder() {
-        return -1;
+        return Ordered.LOWEST_PRECEDENCE - 10;
     }
 }

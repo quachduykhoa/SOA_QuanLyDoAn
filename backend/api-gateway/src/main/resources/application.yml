@@ -39,7 +39,7 @@ spring:
         - id: detai-service
           uri: ${DETAI_SERVICE_URL:http://localhost:8082}
           predicates:
-            - Path=/api/v1/detai/**, /api/v1/dot-nckh/**, /api/v1/audit-log/**
+            - Path=/api/v1/detai/**, /api/v1/dot-nckh/**
 
         - id: council-service
           uri: ${COUNCIL_SERVICE_URL:http://localhost:8083}
