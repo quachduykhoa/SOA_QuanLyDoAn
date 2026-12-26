@@ -79,7 +79,7 @@ class AiServiceTest {
     @Test
     void documentChunkingExtractsAndSearchesFileContent() {
         String sampleText = "Hệ thống sử dụng cảm biến độ ẩm đất ESP32 kết hợp kiến trúc microservices.";
-        var chunks = aiService.parseAndSplitDocument(sampleText.getBytes(StandardCharsets.UTF_8), "thuyet_minh.txt");
+        var chunks = aiService.tachNoiDungTaiLieu(sampleText.getBytes(StandardCharsets.UTF_8), "thuyet_minh.txt");
         assertFalse(chunks.isEmpty());
         assertTrue(chunks.get(0).text().contains("ESP32"));
     }

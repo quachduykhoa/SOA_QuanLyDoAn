@@ -6,9 +6,9 @@ import com.soa.task.dto.TaskDTOs.*;
 import com.soa.task.entity.CongViec;
 import com.soa.task.repository.BinhLuanRepository;
 import com.soa.task.repository.CongViecRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -26,8 +26,12 @@ class TaskServiceTest {
     @Mock private BinhLuanRepository binhLuanRepository;
     @Mock private DeTaiClient deTaiClient;
 
-    @InjectMocks
     private TaskService taskService;
+
+    @BeforeEach
+    void setUp() {
+        taskService = new TaskService(congViecRepository, binhLuanRepository, deTaiClient);
+    }
 
     private DeTaiClientDTO sampleTopic(String status) {
         return new DeTaiClientDTO("DT01", null, "SV001", "GV001", "CNTT", status, List.of(

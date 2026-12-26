@@ -58,7 +58,7 @@ public class VectorEmbeddingService {
             double[] remote = tryGeminiEmbedding(safe);
             if (remote != null && remote.length > 0) return remote;
         }
-        return computeLocalSemanticVector(safe);
+        return taoVectorNguNghia(safe);
     }
 
     private double[] tryGeminiEmbedding(String text) {
@@ -84,7 +84,7 @@ public class VectorEmbeddingService {
         }
     }
 
-    public double[] computeLocalSemanticVector(String text) {
+    public double[] taoVectorNguNghia(String text) {
         List<String> tokens = Arrays.stream(TextNormalizer.normalizeVietnamese(text).split("[^a-z0-9]+"))
                 .filter(s -> !s.isEmpty()).toList();
         double[] vec = new double[LOCAL_DIM];

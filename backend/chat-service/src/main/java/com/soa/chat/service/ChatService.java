@@ -2,162 +2,74 @@ package com.soa.chat.service;
 
 import com.soa.chat.client.DeTaiClient;
 import com.soa.chat.dto.ChatDTOs.*;
-import com.soa.chat.entity.ChatDaDoc;
 import com.soa.chat.entity.TinNhan;
+import com.soa.chat.helper.ChatHelper;
 import com.soa.chat.repository.ChatDaDocRepository;
 import com.soa.chat.repository.TinNhanRepository;
-import com.soa.common.dto.ApiResponse;
 import com.soa.common.util.TopicAuthUtils;
-import feign.FeignException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
 @Service
 public class ChatService {
 
-    private static final Set<String> APPROVED_TOPIC_STATUSES = Set.of("DA_DUYET", "DANG_THUC_HIEN", "CHO_NGHIEM_THU", "DA_NGHIEM_THU");
+    private final TinNhanRepository tinNhanRepo;
+    private final ChatHelper helper;
 
-    private final TinNhanRepository tinNhanRepository;
-    private final ChatDaDocRepository chatDaDocRepository;
-    private final DeTaiClient deTaiClient;
+    @Autowired
+    public ChatService(TinNhanRepository tinNhanRepo, ChatHelper helper) {
+        this.tinNhanRepo = tinNhanRepo;
+        this.helper = helper;
+    }
 
-    public ChatService(TinNhanRepository tinNhanRepository,
-                       ChatDaDocRepository chatDaDocRepository,
+    public ChatService(TinNhanRepository tinNhanRepo,
+                       ChatDaDocRepository chatDaDocRepo,
                        DeTaiClient deTaiClient) {
-        this.tinNhanRepository = tinNhanRepository;
-        this.chatDaDocRepository = chatDaDocRepository;
-        this.deTaiClient = deTaiClient;
+        this(tinNhanRepo, new ChatHelper(tinNhanRepo, chatDaDocRepo, deTaiClient));
     }
 
-    public DeTaiClientDTO verifyParticipant(String maDeTai, String authRole, String authMaDinhDanh) {
-        if (maDeTai == null || maDeTai.isBlank()) throw new IllegalArgumentException("Mã đề tài không được để trống");
-        DeTaiClientDTO dt;
-        try {
-            ApiResponse<DeTaiClientDTO> res = deTaiClient.getDeTaiByMa(maDeTai);
-            if (res == null || res.data() == null) throw new IllegalArgumentException("Không tìm thấy đề tài: " + maDeTai);
-            dt = res.data();
-        } catch (FeignException.NotFound e) {
-            throw new IllegalArgumentException("Không tìm thấy đề tài: " + maDeTai);
-        } catch (IllegalArgumentException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new IllegalStateException("Không thể kết nối đến detai-service: " + e.getMessage());
-        }
-        if (dt.trangThai() == null || !APPROVED_TOPIC_STATUSES.contains(dt.trangThai())) {
-            throw new IllegalStateException("Đề tài " + maDeTai + " chưa được duyệt nên chưa mở phòng chat nhóm.");
-        }
-        List<String> memberIds = dt.thanhVienList() != null
-                ? dt.thanhVienList().stream().map(ThanhVienClientDTO::maSv).toList() : List.of();
-        if (!TopicAuthUtils.isParticipant(dt.maGvhd(), dt.maSvChuNhiem(), memberIds, authRole, authMaDinhDanh)) {
-            throw new SecurityException("Bạn không thuộc nhóm đề tài " + maDeTai + " nên không thể vào phòng chat này");
-        }
-        return dt;
+    public DeTaiClientDTO verifyParticipant(String maDeTai, String role, String maUser) {
+        return helper.layDeTaiHopLe(maDeTai, role, maUser);
     }
 
-    private TinNhanDTO toDto(TinNhan tn) {
-        return new TinNhanDTO(tn.getId(), tn.getMaDeTai(), tn.getMaNguoiGui(),
-                tn.getTenNguoiGui(), tn.getVaiTro(), tn.getNoiDung(), tn.getThoiGian());
+    public List<PhongChatDTO> getMyRooms(String role, String maUser) {
+        return helper.buildMyRooms(role, maUser);
     }
 
-    private long getLastReadId(String maDeTai, String maNguoiDung) {
-        if (maNguoiDung == null || maNguoiDung.isBlank()) return 0L;
-        return chatDaDocRepository.findByMaDeTaiAndMaNguoiDung(maDeTai, maNguoiDung)
-                .map(ChatDaDoc::getLastReadMsgId).orElse(0L);
-    }
-
-    private void upsertLastRead(String maDeTai, String maNguoiDung, long msgId) {
-        if (maNguoiDung == null || maNguoiDung.isBlank()) return;
-        ChatDaDoc record = chatDaDocRepository.findByMaDeTaiAndMaNguoiDung(maDeTai, maNguoiDung)
-                .orElseGet(() -> {
-                    ChatDaDoc created = new ChatDaDoc();
-                    created.setMaDeTai(maDeTai);
-                    created.setMaNguoiDung(maNguoiDung);
-                    created.setLastReadMsgId(0L);
-                    return created;
-                });
-        if (msgId > record.getLastReadMsgId()) {
-            record.setLastReadMsgId(msgId);
-            chatDaDocRepository.save(record);
-        }
-    }
-
-    public List<PhongChatDTO> getMyRooms(String authRole, String authMaDinhDanh) {
-        if (authMaDinhDanh == null || authMaDinhDanh.isBlank()) return List.of();
-        ApiResponse<List<DeTaiClientDTO>> res;
-        try {
-            res = deTaiClient.getDeTaiCuaToi(authRole != null ? authRole : "", authMaDinhDanh);
-        } catch (Exception e) {
-            throw new IllegalStateException("Không thể tải danh sách phòng chat từ detai-service: " + e.getMessage());
-        }
-        List<DeTaiClientDTO> topics = (res != null && res.data() != null) ? res.data() : List.of();
-
-        List<DeTaiClientDTO> approvedTopics = topics.stream()
-                .filter(dt -> dt.maDeTai() != null && !dt.maDeTai().isBlank()
-                        && dt.trangThai() != null && APPROVED_TOPIC_STATUSES.contains(dt.trangThai()))
-                .toList();
-        if (approvedTopics.isEmpty()) return List.of();
-
-        List<String> topicIds = approvedTopics.stream().map(DeTaiClientDTO::maDeTai).toList();
-        Map<String, Long> lastReadMap = new HashMap<>();
-        for (ChatDaDoc doc : chatDaDocRepository.findByMaNguoiDungAndMaDeTaiIn(authMaDinhDanh, topicIds)) {
-            lastReadMap.put(doc.getMaDeTai(), doc.getLastReadMsgId() != null ? doc.getLastReadMsgId() : 0L);
-        }
-
-        List<PhongChatDTO> rooms = new ArrayList<>();
-        for (DeTaiClientDTO dt : approvedTopics) {
-            long lastReadId = lastReadMap.getOrDefault(dt.maDeTai(), 0L);
-            long unread = tinNhanRepository.countByMaDeTaiAndIdGreaterThanAndMaNguoiGuiNot(dt.maDeTai(), lastReadId, authMaDinhDanh);
-            String lastText = tinNhanRepository.findTopByMaDeTaiOrderByIdDesc(dt.maDeTai()).map(TinNhan::getNoiDung).orElse("");
-            rooms.add(new PhongChatDTO(dt.maDeTai(), dt.tenDeTai(), dt.tenGvhd(), unread, lastText));
-        }
-        return rooms;
-    }
-
-    public LichSuChatResponse getChatHistory(String maDeTai, String authRole, String authMaDinhDanh) {
-        DeTaiClientDTO dt = verifyParticipant(maDeTai, authRole, authMaDinhDanh);
-        List<TinNhanDTO> msgs = tinNhanRepository.findByMaDeTaiOrderByIdAsc(maDeTai).stream().map(this::toDto).toList();
-        long lastReadId = getLastReadId(maDeTai, authMaDinhDanh);
-        long unread = (authMaDinhDanh != null && !authMaDinhDanh.isBlank())
-                ? tinNhanRepository.countByMaDeTaiAndIdGreaterThanAndMaNguoiGuiNot(maDeTai, lastReadId, authMaDinhDanh) : 0L;
-        return new LichSuChatResponse(maDeTai, dt.tenDeTai(), lastReadId, unread, msgs);
+    public LichSuChatResponse getChatHistory(String maDeTai, String role, String maUser) {
+        DeTaiClientDTO dt = helper.layDeTaiHopLe(maDeTai, role, maUser);
+        List<TinNhan> all = tinNhanRepo.findByMaDeTaiOrderByIdAsc(maDeTai);
+        long lastReadId = helper.getLastReadMessageId(maDeTai, maUser);
+        long unread = TopicAuthUtils.isBlank(maUser) ? 0L
+                : tinNhanRepo.countByMaDeTaiAndIdGreaterThanAndMaNguoiGuiNot(maDeTai, lastReadId, maUser);
+        return new LichSuChatResponse(maDeTai, dt.tenDeTai(), lastReadId, unread, helper.toDtoList(all));
     }
 
     @Transactional
-    public TinNhanDTO sendMessage(String maDeTai, String noiDung, String authRole, String authMaDinhDanh, String authName) {
-        if (noiDung == null || noiDung.isBlank()) throw new IllegalArgumentException("Nội dung tin nhắn không được để trống");
-        verifyParticipant(maDeTai, authRole, authMaDinhDanh);
-
-        TinNhan tn = new TinNhan();
-        tn.setMaDeTai(maDeTai);
-        tn.setMaNguoiGui(authMaDinhDanh);
-        tn.setTenNguoiGui(authName != null && !authName.isBlank() ? authName : authMaDinhDanh);
-        tn.setVaiTro(authRole != null && !authRole.isBlank() ? authRole : "THANH_VIEN");
-        tn.setNoiDung(noiDung.trim());
-
-        TinNhan saved = tinNhanRepository.save(tn);
-        upsertLastRead(maDeTai, authMaDinhDanh, saved.getId());
-        return toDto(saved);
+    public TinNhanDTO sendMessage(String maDeTai, String noiDung,
+                                  String role, String maUser, String tenUser) {
+        TinNhan msg = helper.buildMessage(maDeTai, noiDung, role, maUser, tenUser);
+        helper.layDeTaiHopLe(maDeTai, role, maUser);
+        TinNhan saved = tinNhanRepo.save(msg);
+        helper.updateLastReadMessageId(maDeTai, maUser, saved.getId());
+        return helper.toDto(saved);
     }
 
     @Transactional
-    public void markAsRead(String maDeTai, Long lastReadMsgId, String authRole, String authMaDinhDanh) {
-        verifyParticipant(maDeTai, authRole, authMaDinhDanh);
-        if (authMaDinhDanh == null || authMaDinhDanh.isBlank()) return;
-        long targetId = (lastReadMsgId != null && lastReadMsgId > 0)
-                ? lastReadMsgId
-                : tinNhanRepository.findTopByMaDeTaiOrderByIdDesc(maDeTai).map(TinNhan::getId).orElse(0L);
-        upsertLastRead(maDeTai, authMaDinhDanh, targetId);
+    public void markAsRead(String maDeTai, Long lastReadMsgId, String role, String maUser) {
+        helper.layDeTaiHopLe(maDeTai, role, maUser);
+        if (TopicAuthUtils.isBlank(maUser)) return;
+        long targetId = helper.resolveLastMessageId(maDeTai, lastReadMsgId);
+        helper.updateLastReadMessageId(maDeTai, maUser, targetId);
     }
 
-    public List<TinNhanDTO> getUnreadMessages(String maDeTai, String authRole, String authMaDinhDanh) {
-        verifyParticipant(maDeTai, authRole, authMaDinhDanh);
-        long lastReadId = getLastReadId(maDeTai, authMaDinhDanh);
-        return tinNhanRepository.findByMaDeTaiAndIdGreaterThanOrderByIdAsc(maDeTai, lastReadId).stream().map(this::toDto).toList();
+    public List<TinNhanDTO> getUnreadMessages(String maDeTai, String role, String maUser) {
+        helper.layDeTaiHopLe(maDeTai, role, maUser);
+        long lastReadId = helper.getLastReadMessageId(maDeTai, maUser);
+        List<TinNhan> unread = tinNhanRepo.findByMaDeTaiAndIdGreaterThanOrderByIdAsc(maDeTai, lastReadId);
+        return helper.toDtoList(unread);
     }
 }

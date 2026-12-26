@@ -1,5 +1,6 @@
 package com.soa.auth.service;
 
+import com.soa.common.util.TopicAuthUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,7 +18,7 @@ public class TokenBlacklistService {
     private static final Logger log = LoggerFactory.getLogger(TokenBlacklistService.class);
     public static final String REVOKED_USER_PREFIX = "qnu:revoked:user:";
     public static final String ACTIVE_SESSION_PREFIX = "qnu:session:active:";
-    private static final String MFA_CHALLENGE_PREFIX = "qnu:mfa:";
+    private static final String MFA_PREFIX = "qnu:mfa:";
     private static final Duration BLACKLIST_TTL = Duration.ofMinutes(16);
     private static final Duration MFA_TTL = Duration.ofMinutes(3);
 
@@ -31,70 +32,79 @@ public class TokenBlacklistService {
     }
 
     public void setActiveSession(String username, String sessionId) {
-        if (redis == null || username == null || username.isBlank() || sessionId == null) return;
-        try {
-            redis.opsForValue().set(ACTIVE_SESSION_PREFIX + username.trim(), sessionId, BLACKLIST_TTL);
-        } catch (Exception e) {
-            log.warn("Không thể lưu phiên hoạt động vào Redis cho '{}': {}", username, e.getMessage());
-        }
+        if (TopicAuthUtils.isBlank(username) || sessionId == null) return;
+        setRedisKey(ACTIVE_SESSION_PREFIX + username.trim(), sessionId, BLACKLIST_TTL);
     }
 
     public void revokeUserTokens(String username) {
-        if (redis == null || username == null || username.isBlank()) return;
-        try {
-            redis.delete(ACTIVE_SESSION_PREFIX + username.trim());
-            redis.opsForValue().set(REVOKED_USER_PREFIX + username.trim(), String.valueOf(System.currentTimeMillis()), BLACKLIST_TTL);
-        } catch (Exception e) {
-            log.warn("Không thể ghi cờ thu hồi JWT vào Redis cho '{}': {}", username, e.getMessage());
-        }
+        if (TopicAuthUtils.isBlank(username)) return;
+        String user = username.trim();
+        deleteRedisKey(ACTIVE_SESSION_PREFIX + user);
+        setRedisKey(REVOKED_USER_PREFIX + user, String.valueOf(System.currentTimeMillis()), BLACKLIST_TTL);
     }
 
     public void saveMfaChallenge(String mfaToken, String username) {
         if (mfaToken == null || username == null) return;
-        try {
-            if (redis != null) {
-                redis.opsForValue().set(MFA_CHALLENGE_PREFIX + mfaToken, username, MFA_TTL);
-                return;
-            }
-        } catch (Exception e) {
-            log.warn("Không thể lưu MFA challenge vào Redis, dùng bộ nhớ cục bộ: {}", e.getMessage());
-        }
-        Instant now = Instant.now();
-        pruneExpiredChallenges(now);
-        localMfa.put(mfaToken, new Challenge(username, now.plus(MFA_TTL)));
+        if (setRedisKey(MFA_PREFIX + mfaToken, username, MFA_TTL)) return;
+        pruneExpired();
+        localMfa.put(mfaToken, new Challenge(username, Instant.now().plus(MFA_TTL)));
     }
 
     public String getMfaUsername(String mfaToken) {
-        if (mfaToken == null || mfaToken.isBlank()) return null;
+        if (TopicAuthUtils.isBlank(mfaToken)) return null;
+        String fromRedis = getRedisKey(MFA_PREFIX + mfaToken);
+        if (fromRedis != null) return fromRedis;
+        return readLocalMfa(mfaToken);
+    }
+
+    public void deleteMfaChallenge(String mfaToken) {
+        if (TopicAuthUtils.isBlank(mfaToken)) return;
+        localMfa.remove(mfaToken);
+        deleteRedisKey(MFA_PREFIX + mfaToken);
+    }
+
+    private boolean setRedisKey(String key, String value, Duration ttl) {
+        if (redis == null) return false;
         try {
-            if (redis != null) {
-                String val = redis.opsForValue().get(MFA_CHALLENGE_PREFIX + mfaToken);
-                if (val != null) return val;
-            }
+            redis.opsForValue().set(key, value, ttl);
+            return true;
         } catch (Exception e) {
-            log.warn("Không thể đọc MFA challenge từ Redis, kiểm tra bộ nhớ cục bộ: {}", e.getMessage());
+            log.warn("Redis lỗi khi ghi key '{}': {}", key, e.getMessage());
+            return false;
         }
-        Instant now = Instant.now();
-        pruneExpiredChallenges(now);
+    }
+
+    private String getRedisKey(String key) {
+        if (redis == null) return null;
+        try {
+            return redis.opsForValue().get(key);
+        } catch (Exception e) {
+            log.warn("Redis lỗi khi đọc key '{}': {}", key, e.getMessage());
+            return null;
+        }
+    }
+
+    private void deleteRedisKey(String key) {
+        if (redis == null) return;
+        try {
+            redis.delete(key);
+        } catch (Exception e) {
+            log.warn("Redis lỗi khi xóa key '{}': {}", key, e.getMessage());
+        }
+    }
+
+    private String readLocalMfa(String mfaToken) {
+        pruneExpired();
         Challenge challenge = localMfa.get(mfaToken);
-        if (challenge == null || now.isAfter(challenge.expiresAt())) {
+        if (challenge == null || Instant.now().isAfter(challenge.expiresAt())) {
             localMfa.remove(mfaToken);
             return null;
         }
         return challenge.username();
     }
 
-    public void deleteMfaChallenge(String mfaToken) {
-        if (mfaToken == null || mfaToken.isBlank()) return;
-        localMfa.remove(mfaToken);
-        try {
-            if (redis != null) redis.delete(MFA_CHALLENGE_PREFIX + mfaToken);
-        } catch (Exception e) {
-            log.warn("Không thể xóa MFA challenge khỏi Redis: {}", e.getMessage());
-        }
-    }
-
-    private void pruneExpiredChallenges(Instant now) {
-        localMfa.entrySet().removeIf(entry -> now.isAfter(entry.getValue().expiresAt()));
+    private void pruneExpired() {
+        Instant now = Instant.now();
+        localMfa.entrySet().removeIf(e -> now.isAfter(e.getValue().expiresAt()));
     }
 }

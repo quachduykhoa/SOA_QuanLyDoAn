@@ -7,9 +7,9 @@ import com.soa.chat.entity.TinNhan;
 import com.soa.chat.repository.ChatDaDocRepository;
 import com.soa.chat.repository.TinNhanRepository;
 import com.soa.common.dto.ApiResponse;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -27,8 +27,12 @@ class ChatServiceTest {
     @Mock private ChatDaDocRepository chatDaDocRepository;
     @Mock private DeTaiClient deTaiClient;
 
-    @InjectMocks
     private ChatService chatService;
+
+    @BeforeEach
+    void setUp() {
+        chatService = new ChatService(tinNhanRepository, chatDaDocRepository, deTaiClient);
+    }
 
     private DeTaiClientDTO sampleTopic(String status) {
         return new DeTaiClientDTO("DT01", "IoT Smart Farm", "SV001", "GV001", null, "CNTT", status,
