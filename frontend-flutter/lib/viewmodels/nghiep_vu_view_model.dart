@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../data/chat_ws_client.dart';
 import '../data/nghiep_vu_model.dart';
 import '../data/web_file_helper.dart';
 import '../models/hoat_dong.dart';
@@ -10,7 +11,6 @@ class NghiepVuViewModel extends ChangeNotifier {
   ThongKeTrangThai? thongKe;
   Map<String, dynamic>? tiLeKetQua;
   List<Map<String, dynamic>> thongKeTheoKhoa = [];
-  List<Map<String, dynamic>> auditLogs = [];
   List<HoiDong> hoiDongList = [];
   List<DiemPhieu> diemList = [];
   List<TaiLieu> taiLieuList = [];
@@ -20,8 +20,10 @@ class NghiepVuViewModel extends ChangeNotifier {
   List<SinhVien> sinhVienList = [];
 
   bool isLoading = false;
+  bool chatWsConnected = false;
   String? error;
   String? successMsg;
+  final _chatWs = ChatWsClient();
 
   NghiepVuViewModel(this.model);
 
@@ -58,19 +60,11 @@ class NghiepVuViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> loadThongKe({String khoa = '', bool includeAudit = false}) =>
-      _run(() async {
-        thongKe = await model.getThongKeTrangThai(khoa: khoa);
-        tiLeKetQua = await model.getTiLeKetQua(khoa: khoa);
-        thongKeTheoKhoa = await model.getThongKeTheoKhoa(khoa: khoa);
-        if (includeAudit) {
-          try {
-            auditLogs = await model.getAuditLogs();
-          } catch (_) {
-            auditLogs = [];
-          }
-        }
-      });
+  Future<void> loadThongKe({String khoa = ''}) => _run(() async {
+    thongKe = await model.getThongKeTrangThai(khoa: khoa);
+    tiLeKetQua = await model.getTiLeKetQua(khoa: khoa);
+    thongKeTheoKhoa = await model.getThongKeTheoKhoa(khoa: khoa);
+  });
 
   Future<void> xuatBaoCaoExcel({String khoa = ''}) => _runAction(() async {
     final bytes = await model.xuatBaoCaoCsv(khoa: khoa);
@@ -139,17 +133,6 @@ class NghiepVuViewModel extends ChangeNotifier {
     );
     return 'Đã xóa tài liệu "${tl.tenFile}"';
   });
-
-  Future<void> loadAuditLogs() => _run(() async {
-    auditLogs = await model.getAuditLogs();
-  });
-
-  Future<void> verifyAuditChain() => _runAction(() async {
-    final auditVerify = await model.verifyAuditChain();
-    return auditVerify['valid'] == true
-        ? 'Chuỗi băm SHA-256 toàn vẹn (${auditVerify['totalEntries'] ?? 0} bản ghi)!'
-        : 'Phát hiện sai lệch chuỗi kiểm toán!';
-  }, notifyBefore: false);
 
   Future<({List<HoiDong> councils, List<DiemPhieu> scores})>
   loadTopicEvaluation(String maDeTai) async {
@@ -245,10 +228,42 @@ class NghiepVuViewModel extends ChangeNotifier {
     );
   });
 
-  Future<void> loadCongViecVaChat(String maDeTai) => _run(() async {
-    congViecList = await model.getCongViec(maDeTai);
-    chatMessages = await model.getLichSuChat(maDeTai);
-  });
+  Future<void> loadCongViecVaChat(String maDeTai) async {
+    await _run(() async {
+      congViecList = await model.getCongViec(maDeTai);
+      chatMessages = await model.getLichSuChat(maDeTai);
+    });
+    if (error == null) _connectChatWs(maDeTai);
+  }
+
+  Future<void> _connectChatWs(String maDeTai) async {
+    disconnectChatWs();
+    try {
+      final ticket = await model.getWsTicket();
+      if (ticket.isEmpty) return;
+      _chatWs.connect(
+        ticket: ticket,
+        maDeTai: maDeTai,
+        onMessage: (msg) {
+          if (chatMessages.any((m) => m.id == msg.id)) return;
+          chatMessages = [...chatMessages, msg];
+          notifyListeners();
+        },
+        onStatus: (connected) {
+          if (chatWsConnected == connected) return;
+          chatWsConnected = connected;
+          notifyListeners();
+        },
+      );
+    } catch (_) {
+      chatWsConnected = false;
+    }
+  }
+
+  void disconnectChatWs() {
+    _chatWs.disconnect();
+    chatWsConnected = false;
+  }
 
   Future<bool> taoCongViec(String maDeTai, String tieuDe, String moTa) =>
       _runAction(() async {
@@ -268,13 +283,15 @@ class NghiepVuViewModel extends ChangeNotifier {
     if (noiDung.trim().isEmpty) return false;
     return _runAction(() async {
       final msg = await model.guiTinNhan(maDeTai, noiDung.trim());
-      chatMessages = [...chatMessages, msg];
+      if (!chatMessages.any((m) => m.id == msg.id)) {
+        chatMessages = [...chatMessages, msg];
+      }
       return null;
     }, notifyBefore: false);
   }
 
   void resetSession() {
-    auditLogs = [];
+    disconnectChatWs();
     hoiDongList = [];
     diemList = [];
     taiLieuList = [];

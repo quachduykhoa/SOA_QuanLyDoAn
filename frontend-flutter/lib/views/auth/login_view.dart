@@ -237,7 +237,18 @@ class _LoginViewState extends State<LoginView>
                     )
                   : const Text('ĐĂNG NHẬP'),
             ),
-            const SizedBox(height: 16),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => showDialog(
+                  context: context,
+                  builder: (_) =>
+                      _ForgotPasswordDialog(authViewModel: widget.authViewModel),
+                ),
+                child: const Text('Quên mật khẩu?'),
+              ),
+            ),
+            const SizedBox(height: 8),
             const Text(
               'Tài khoản demo chấm bài (mật khẩu: 123456):',
               style: QnuText.muted,
@@ -311,6 +322,139 @@ class _LoginViewState extends State<LoginView>
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ForgotPasswordDialog extends StatefulWidget {
+  final AuthViewModel authViewModel;
+
+  const _ForgotPasswordDialog({required this.authViewModel});
+
+  @override
+  State<_ForgotPasswordDialog> createState() => _ForgotPasswordDialogState();
+}
+
+class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
+  final _idCtrl = TextEditingController();
+  final _otpCtrl = TextEditingController();
+  final _newPassCtrl = TextEditingController();
+  bool _otpSent = false;
+  bool _busy = false;
+  String? _err;
+  String? _info;
+
+  @override
+  void dispose() {
+    _idCtrl.dispose();
+    _otpCtrl.dispose();
+    _newPassCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendOtp() async {
+    if (_idCtrl.text.trim().isEmpty) {
+      setState(() => _err = 'Vui lòng nhập email hoặc tên đăng nhập.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _err = null;
+      _info = null;
+    });
+    try {
+      final msg = await widget.authViewModel.quenMatKhau(_idCtrl.text);
+      if (mounted) {
+        setState(() {
+          _otpSent = true;
+          _info = msg;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _err = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _resetPassword() async {
+    if (_otpCtrl.text.trim().isEmpty || _newPassCtrl.text.isEmpty) {
+      setState(() => _err = 'Vui lòng nhập đủ mã OTP và mật khẩu mới.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _err = null;
+    });
+    try {
+      await widget.authViewModel.datLaiMatKhau(
+        _idCtrl.text,
+        _otpCtrl.text,
+        _newPassCtrl.text,
+      );
+      if (!mounted) return;
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Đặt lại mật khẩu thành công! Bạn có thể đăng nhập.'),
+        ),
+      );
+    } catch (e) {
+      if (mounted) setState(() => _err = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Quên mật khẩu (OTP qua Email)'),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 10,
+          children: [
+            MessageBanner(error: _err, success: _info),
+            TextField(
+              controller: _idCtrl,
+              enabled: !_otpSent && !_busy,
+              decoration: const InputDecoration(
+                labelText: 'Email hoặc Tên đăng nhập *',
+              ),
+            ),
+            if (_otpSent) ...[
+              TextField(
+                controller: _otpCtrl,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                decoration: const InputDecoration(
+                  labelText: 'Mã OTP 6 số *',
+                  counterText: '',
+                ),
+              ),
+              TextField(
+                controller: _newPassCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Mật khẩu mới (>= 8 ký tự, gồm chữ & số) *',
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.pop(context),
+          child: const Text('Đóng'),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : (_otpSent ? _resetPassword : _sendOtp),
+          child: Text(_otpSent ? 'Đặt lại mật khẩu' : 'Gửi mã OTP'),
+        ),
+      ],
     );
   }
 }

@@ -119,6 +119,15 @@ class AuthViewModel extends ChangeNotifier {
         return true;
       }, false);
 
+  Future<String> quenMatKhau(String identifier) =>
+      model.quenMatKhau(identifier.trim());
+
+  Future<void> datLaiMatKhau(
+    String identifier,
+    String otp,
+    String matKhauMoi,
+  ) => model.datLaiMatKhau(identifier.trim(), otp.trim(), matKhauMoi);
+
   Future<void> loadNotifications() async {
     final ma = currentUser?.maDinhDanh;
     if (ma == null || ma.isEmpty) return;

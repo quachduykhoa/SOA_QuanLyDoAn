@@ -22,14 +22,6 @@ class NghiepVuModel {
     return data is Map<String, dynamic> ? data : {};
   }
 
-  Future<List<Map<String, dynamic>>> getAuditLogs() =>
-      client.getList('/audit-log', (m) => m);
-
-  Future<Map<String, dynamic>> verifyAuditChain() async {
-    final data = await client.get('/audit-log/verify');
-    return data is Map<String, dynamic> ? data : {};
-  }
-
   Future<List<GiangVien>> getGiangVienList() =>
       client.getList('/giangvien', GiangVien.fromJson);
 
@@ -160,4 +152,9 @@ class NghiepVuModel {
         await client.post('/chat/$maDeTai/tin-nhan', {'noiDung': noiDung})
             as Map<String, dynamic>,
       );
+
+  Future<String> getWsTicket() async {
+    final data = await client.post('/chat/ws-ticket') as Map<String, dynamic>;
+    return (data['ticket'] ?? '').toString();
+  }
 }

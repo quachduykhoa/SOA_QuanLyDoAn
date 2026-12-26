@@ -63,6 +63,26 @@ class AuthModel {
         'matKhauMoi': matKhauMoi,
       });
 
+  Future<String> quenMatKhau(String identifier) async {
+    final data =
+        await client.post('/auth/quen-mat-khau', {
+              'email': identifier,
+              'tenDangNhap': identifier,
+            })
+            as Map<String, dynamic>;
+    return (data['thongBao'] ?? 'Đã gửi mã OTP tới email đăng ký.').toString();
+  }
+
+  Future<void> datLaiMatKhau(
+    String identifier,
+    String otp,
+    String matKhauMoi,
+  ) async => client.post('/auth/dat-lai-mat-khau', {
+    'email': identifier,
+    'otp': otp,
+    'matKhauMoi': matKhauMoi,
+  });
+
   Future<void> logout() async {
     try {
       await client.post('/auth/logout');

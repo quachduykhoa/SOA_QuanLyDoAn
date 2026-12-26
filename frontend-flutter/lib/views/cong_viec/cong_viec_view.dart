@@ -46,23 +46,33 @@ class _CongViecChatViewState extends State<CongViecChatView> {
 
   @override
   void dispose() {
+    widget.viewModel.disconnectChatWs();
     _taskTitleCtrl.dispose();
     _chatCtrl.dispose();
     super.dispose();
   }
 
+  String _effectiveCode() {
+    final topics = widget.deTaiViewModel.myTopics;
+    return topics.any((t) => t.maDeTai == _selectedMaDeTai)
+        ? _selectedMaDeTai
+        : (topics.isNotEmpty ? topics.first.maDeTai : '');
+  }
+
   Future<void> _addTask() async {
     final title = _taskTitleCtrl.text.trim();
-    if (title.isEmpty || _selectedMaDeTai.isEmpty) return;
-    if (await widget.viewModel.taoCongViec(_selectedMaDeTai, title, '')) {
+    final maDeTai = _effectiveCode();
+    if (title.isEmpty || maDeTai.isEmpty) return;
+    if (await widget.viewModel.taoCongViec(maDeTai, title, '')) {
       _taskTitleCtrl.clear();
     }
   }
 
   Future<void> _sendChat() async {
     final text = _chatCtrl.text.trim();
-    if (text.isEmpty || _selectedMaDeTai.isEmpty) return;
-    if (await widget.viewModel.guiTinNhan(_selectedMaDeTai, text)) {
+    final maDeTai = _effectiveCode();
+    if (text.isEmpty || maDeTai.isEmpty) return;
+    if (await widget.viewModel.guiTinNhan(maDeTai, text)) {
       _chatCtrl.clear();
     }
   }
@@ -78,9 +88,7 @@ class _CongViecChatViewState extends State<CongViecChatView> {
         listenable: Listenable.merge([vm, dtVm]),
         builder: (context, _) {
           final topics = dtVm.myTopics;
-          final effectiveCode = topics.any((t) => t.maDeTai == _selectedMaDeTai)
-              ? _selectedMaDeTai
-              : (topics.isNotEmpty ? topics.first.maDeTai : '');
+          final effectiveCode = _effectiveCode();
 
           return PageBox(
             maxWidth: 1120,
@@ -205,11 +213,7 @@ class _CongViecChatViewState extends State<CongViecChatView> {
                           ],
                           onChanged: (next) {
                             if (next != null) {
-                              vm.diChuyenCongViec(
-                                _selectedMaDeTai,
-                                cv.id,
-                                next,
-                              );
+                              vm.diChuyenCongViec(_effectiveCode(), cv.id, next);
                             }
                           },
                         ),
@@ -223,8 +227,31 @@ class _CongViecChatViewState extends State<CongViecChatView> {
   }
 
   Widget _buildChat(NghiepVuViewModel vm) {
+    final online = vm.chatWsConnected;
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(
+            children: [
+              Icon(
+                Icons.circle,
+                size: 10,
+                color: online ? Colors.green : Colors.grey,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                online
+                    ? 'Đang kết nối chat realtime (WebSocket)'
+                    : 'Đang dùng chế độ tải thủ công',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: online ? Colors.green : Colors.grey,
+                ),
+              ),
+            ],
+          ),
+        ),
         Expanded(
           child: vm.chatMessages.isEmpty
               ? const Center(
@@ -261,6 +288,14 @@ class _CongViecChatViewState extends State<CongViecChatView> {
               ),
             ),
             const SizedBox(width: 8),
+            IconButton(
+              tooltip: 'Tải lại tin nhắn',
+              onPressed: () {
+                final ma = _effectiveCode();
+                if (ma.isNotEmpty) vm.loadCongViecVaChat(ma);
+              },
+              icon: const Icon(Icons.refresh),
+            ),
             FilledButton.icon(
               onPressed: _sendChat,
               icon: const Icon(Icons.send),
