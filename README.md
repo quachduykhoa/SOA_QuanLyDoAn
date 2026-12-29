@@ -7,7 +7,7 @@ Hệ thống web quản lý toàn bộ vòng đời đề tài Nghiên cứu kho
 ## 1. Phạm vi bài toán
 
 - Quản lý tập trung đề tài NCKH theo từng **Đợt NCKH** trên quy mô toàn trường (nhiều khoa).
-- Hỗ trợ các nghiệp vụ chính: mở đợt NCKH theo mốc thời gian, đề xuất và kiểm tra trùng lặp đề tài, lập nhóm sinh viên (chủ nhiệm & thành viên), nộp hồ sơ theo biểu mẫu, thành lập hội đồng xét duyệt đề cương & hội đồng nghiệm thu, chấm điểm độc lập có kiểm tra xung đột lợi ích (COI), theo dõi tiến độ Kanban, trao đổi nhóm, thông báo, thống kê và kiểm toán thao tác.
+- Hỗ trợ các nghiệp vụ chính: mở đợt NCKH theo thời gian bắt đầu – kết thúc, đề xuất và kiểm tra trùng lặp đề tài, lập nhóm sinh viên (chủ nhiệm & thành viên), nộp hồ sơ theo biểu mẫu, thành lập hội đồng xét duyệt đề cương & hội đồng nghiệm thu, chấm điểm độc lập có kiểm tra xung đột lợi ích (COI), theo dõi tiến độ Kanban, trao đổi nhóm realtime (WebSocket), thông báo và thống kê.
 
 ---
 
@@ -22,7 +22,7 @@ Hệ thống web quản lý toàn bộ vòng đời đề tài Nghiên cứu kho
                         +-----------------------------+
                         |     API Gateway (:5001)     |
                         | Spring Security OAuth2 JWKS |
-                        | Rate Limit | Single Session |
+                        | Rate Limit | Token Revoke   |
                         | Strip Header | HMAC-SHA256  |
                         +--------------+--------------+
                                        | X-Auth-* + X-Gateway-Signature
@@ -64,7 +64,7 @@ Nguyên tắc thiết kế SOA áp dụng trong dự án:
 | :--- | :---: | :--- | :--- |
 | `auth-service` | `8084` | `auth_db` | Đăng nhập, đăng ký, phát JWT RS256 & JWKS (`/.well-known/jwks.json`), Refresh Token Rotation, OTP quên mật khẩu, quản trị tài khoản. |
 | `user-service` | `8081` | `user_db` | Quản lý danh mục 12 Khoa, Lớp, Sinh viên và Giảng viên. |
-| `detai-service` | `8082` | `detai_db` | Quản lý Đợt NCKH, vòng đời Đề tài, đăng ký thành viên, kiểm tra trùng lặp đề tài, nhật ký kiểm toán SHA-256 (`audit_log`). |
+| `detai-service` | `8082` | `detai_db` | Quản lý Đợt NCKH, vòng đời Đề tài, đăng ký thành viên và kiểm tra trùng lặp đề tài. |
 | `council-service` | `8083` | `council_db` | Thành lập Hội đồng đề cương & Hội đồng nghiệm thu, phân công giảng viên và đề tài, kiểm tra xung đột lợi ích (COI). |
 | `grading-service` | `8085` | `grading_db` | Nhập, sửa, xóa và tính điểm trung bình độc lập cho đề cương và nghiệm thu. |
 | `analytics-service` | `8086` | `analytics_db` | Thống kê toàn trường / theo khoa (có Redis Cache), tính tỷ lệ hoàn thành, xuất báo cáo CSV. |
@@ -79,7 +79,7 @@ Nguyên tắc thiết kế SOA áp dụng trong dự án:
 | Dịch vụ | Container | Port host | Mục đích |
 | :--- | :--- | :---: | :--- |
 | MySQL 8.0 | `soa-mysql` | `127.0.0.1:3307` | Lưu trữ 11 cơ sở dữ liệu tách biệt. |
-| Redis 7 | `soa-redis` | `127.0.0.1:6379` | Lưu phiên đăng nhập duy nhất, danh sách thu hồi token, rate limit, cache thống kê và vé WebSocket. |
+| Redis 7 | `soa-redis` | `127.0.0.1:6379` | Lưu danh sách thu hồi token (blacklist), phiên MFA 2FA, rate limit, cache thống kê và vé WebSocket. |
 | RabbitMQ 3.13 | `soa-rabbitmq` | `127.0.0.1:5672` / `15672` | Hàng đợi sự kiện bất đồng bộ và giao diện quản trị (`guest` / `guest`). |
 
 ---
@@ -92,9 +92,10 @@ Các cơ chế bảo mật trong dự án sử dụng trực tiếp thư viện/
   - `auth-service` dùng **Nimbus JOSE+JWT** (`spring-security-oauth2-jose`) để ký Access Token bằng khóa riêng RSA-2048 (`RS256`) và công bố khóa công khai tại `GET /api/v1/auth/.well-known/jwks.json`.
   - `api-gateway` dùng **Spring Security WebFlux + OAuth2 Resource Server** tải khóa từ `SSO_JWKS_URI`, xác minh chữ ký JWT và kiểm tra phân quyền theo vai trò (`ROLE_*`) trước khi chuyển tiếp request. Khi cần nối SSO của trường (Microsoft Entra ID / Keycloak), chỉ cần đổi biến môi trường `SSO_JWKS_URI`.
 - **Quản lý phiên đăng nhập:**
-  - Refresh Token được xoay vòng (rotation) và lưu trong `HttpOnly Cookie` (`SameSite=Strict`).
-  - **Single Active Session:** Mỗi phiên đăng nhập gắn `sid` trong JWT và lưu trên Redis (`qnu:session:active:<user>`). Đăng nhập ở nơi khác sẽ thu hồi ngay phiên cũ (`401`).
+  - Refresh Token được xoay vòng (rotation) và lưu trong `HttpOnly Cookie` (`SameSite=None; Secure` trên HTTPS, `Lax` trên local). Flutter tự động gọi `POST /api/v1/auth/refresh` khi access token hết hạn.
+  - **Thu hồi token qua Redis:** Khi người dùng đăng xuất, đổi mật khẩu hoặc bị khóa tài khoản, `auth-service` ghi cờ thu hồi lên Redis (`qnu:revoked:user:<user>`) để `api-gateway` từ chối ngay các token cũ (`401`).
   - Khóa tạm khi nhập sai mật khẩu nhiều lần; tài khoản do `ADMIN` cấp mặc định bật cờ `mustChangePassword` buộc đổi mật khẩu ở lần đăng nhập đầu tiên.
+  - **Quên mật khẩu qua OTP Gmail:** `POST /api/v1/auth/quen-mat-khau` sinh mã OTP 6 số (hiệu lực 5 phút, lưu băm SHA-256, giới hạn tối đa 5 lần nhập sai) và gửi qua SMTP.
   - **Xác thực 2 lớp (2FA TOTP — RFC 6238):** Dùng thư viện `dev.samstevens.totp` tạo khóa bí mật và mã QR PNG để liên kết với Google / Microsoft Authenticator (`POST /api/v1/auth/2fa/setup`, `/enable`, `/disable`), hỗ trợ cho mọi tài khoản và khuyến nghị bật cho `ADMIN`, `QUAN_LY`. Tài khoản đã bật 2FA sau khi nhập đúng mật khẩu sẽ nhận `mfaToken` ngắn hạn trên Redis (TTL 3 phút) và chưa được cấp JWT cho đến khi xác minh mã 6 số tại `POST /api/v1/auth/verify-2fa`.
 - **Bảo mật liên dịch vụ (Gateway -> Microservice):**
   - `GatewayContextFilter` xóa mọi header `X-Auth-*` / `X-Gateway-*` do client tự gửi lên, gắn lại thông tin người dùng từ JWT đã xác thực và ký **HMAC-SHA256** kèm timestamp.
@@ -104,8 +105,6 @@ Các cơ chế bảo mật trong dự án sử dụng trực tiếp thư viện/
   - **Apache Tika (`tika-core`)** kiểm tra nội dung nhị phân thật của file tải lên (chặn file giả đuôi `.pdf`/`.docx`).
   - **Apache Commons CSV** xuất bảng thống kê có xử lý chống Formula Injection (`=`, `+`, `-`, `@`).
   - **Redis One-Time Ticket (TTL 30 giây, `getAndDelete`)** cho bắt tay WebSocket STOMP tại `chat-service`, không truyền JWT lên URL.
-  - **Audit Log SHA-256:** Bảng `audit_log` liên kết mã băm giữa bản ghi trước và sau, kiểm tra toàn vẹn qua `GET /api/v1/audit-log/verify`.
-  - **HTTP Security Headers** tại Gateway: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `HSTS`.
 
 ---
 
@@ -113,13 +112,13 @@ Các cơ chế bảo mật trong dự án sử dụng trực tiếp thư viện/
 
 | Vai trò | Phạm vi quyền | Giới hạn |
 | :--- | :--- | :--- |
-| `ADMIN` | Quản trị tài khoản (cấp mới, reset mật khẩu tạm, khóa/mở, đổi vai trò), quản lý danh mục Khoa/Lớp/GV/SV, xem Audit Log, đồng bộ lại chỉ mục tìm kiếm văn bản. | Không đề xuất, không duyệt đề tài và không chấm điểm. |
+| `ADMIN` | Quản trị tài khoản (cấp mới, reset mật khẩu tạm, khóa/mở, đổi vai trò), quản lý danh mục Khoa/Lớp/GV/SV, đồng bộ lại chỉ mục tìm kiếm văn bản. | Không đề xuất, không duyệt đề tài và không chấm điểm. |
 | `QUAN_LY` | Phòng QLKH & HTQT quản lý toàn trường (12 Khoa): mở/đóng Đợt NCKH, thành lập Hội đồng, gán GV và đề tài vào Hội đồng, duyệt/nghiệm thu/gia hạn đề tài, xem thống kê và xuất CSV. | Không tự chấm điểm thay giảng viên hội đồng, không cấp/xóa tài khoản. |
 | `GIANG_VIEN` | Đề xuất và hướng dẫn đề tài (tối đa 2 đề tài SV/đợt), duyệt sinh viên vào nhóm, chấm điểm hội đồng được phân công, theo dõi Kanban/Chat/Tài liệu. | Không được chấm đề tài do chính mình hướng dẫn (COI). |
 | `SINH_VIEN` | Đề xuất đề tài hoặc đăng ký tham gia nhóm, nộp hồ sơ thuyết minh/báo cáo, cập nhật Kanban và trao đổi nhóm. | Không xem danh sách toàn bộ sinh viên, không duyệt đề tài, không chấm điểm. |
 
 Vòng đời một đề tài NCKH trong hệ thống:
-1. `QUAN_LY` mở **Đợt NCKH** với các mốc thời gian (đăng ký, nộp thuyết minh, chấm đề cương, thực hiện, nghiệm thu).
+1. `QUAN_LY` mở **Đợt NCKH** với ngày bắt đầu và ngày kết thúc.
 2. `SINH_VIEN` / `GIANG_VIEN` đề xuất đề tài (có kiểm tra trùng lặp) và lập nhóm sinh viên.
 3. Nhóm nộp hồ sơ thuyết minh; `QUAN_LY` gán đề tài vào **Hội đồng đề cương**; `GIANG_VIEN` hội đồng chấm điểm và xét duyệt (`CHO_DUYET` -> `DA_DUYET` -> `DANG_THUC_HIEN`).
 4. Trong quá trình thực hiện, nhóm quản lý công việc trên Kanban, trao đổi nhóm và nộp báo cáo tổng kết (`CHO_NGHIEM_THU`).
@@ -178,13 +177,14 @@ SOA_QuanLyDoAn/
 | `MYSQL_HOST_PORT` | `3307` | Cổng MySQL ánh xạ ra máy host. |
 | `INTERNAL_GATEWAY_SECRET` | `QNU_NCKH_Internal_ZeroTrust_HMAC_2026` | Khóa chung ký HMAC giữa Gateway và 11 service. |
 | `COOKIE_SECURE` | `false` | Đổi thành `true` khi chạy HTTPS. |
+| `JWT_PRIVATE_KEY_PEM` / `JWT_PUBLIC_KEY_PEM` | *(trống)* | Cặp khóa RSA-2048 cố định (để trống sẽ tự sinh khóa động khi khởi động). |
 | `GEMINI_API_KEY` | *(trống)* | Tùy chọn cho `ai-service`; để trống sẽ dùng thuật toán vector cục bộ. |
 | `SPRING_MAIL_*` | *(trống)* | Tùy chọn cấu hình SMTP gửi email OTP quên mật khẩu. |
 
 ### Các bước chạy hệ thống
 
 ```bash
-# 1. Build và chạy toàn bộ 58 unit test Backend (14 module)
+# 1. Build và chạy toàn bộ 69 unit test Backend (14 module)
 mvn -f backend/pom.xml -B package
 
 # 2. Khởi chạy 15 container (MySQL, Redis, RabbitMQ, API Gateway và 11 Microservices)
@@ -203,5 +203,5 @@ python3 -m http.server 4202 --directory build/web
 ```
 
 ### Chạy riêng bộ kiểm thử
-- Backend (58 unit tests): `mvn -f backend/pom.xml -B test`
+- Backend (69 unit tests): `mvn -f backend/pom.xml -B test`
 - Frontend Flutter: `cd frontend-flutter && flutter analyze && flutter test`
