@@ -194,7 +194,8 @@ class DeTaiServiceTest {
                 () -> deTaiService.xetDuyetThuyetMinh("DT02", true, null, "GIANG_VIEN", "GV001"));
 
         HoiDongClientDTO proposalCouncil = new HoiDongClientDTO("HD01", "DE_CUONG",
-                List.of(new ThanhVienHoiDongClientDTO("GV001", "CHU_TICH")),
+                List.of(new ThanhVienHoiDongClientDTO("GV001", "CHU_TICH"),
+                        new ThanhVienHoiDongClientDTO("GV003", "UY_VIEN")),
                 List.of(new PhanCongDeTaiClientDTO("DT02")));
         when(councilClient.getAllHoiDong()).thenReturn(ApiResponse.ok(List.of(proposalCouncil)));
         when(storageClient.getHoSoStatus("DT02"))
@@ -256,7 +257,8 @@ class DeTaiServiceTest {
         assertEquals("CHO_NGHIEM_THU", submitted.trangThai);
 
         HoiDongClientDTO defenseCouncil = new HoiDongClientDTO("HD02", "BAO_VE_CHINH_THUC",
-                List.of(new ThanhVienHoiDongClientDTO("GV002", "CHU_TICH")),
+                List.of(new ThanhVienHoiDongClientDTO("GV002", "CHU_TICH"),
+                        new ThanhVienHoiDongClientDTO("GV003", "UY_VIEN")),
                 List.of(new PhanCongDeTaiClientDTO("DT03")));
         when(councilClient.getAllHoiDong()).thenReturn(ApiResponse.ok(List.of(defenseCouncil)));
 

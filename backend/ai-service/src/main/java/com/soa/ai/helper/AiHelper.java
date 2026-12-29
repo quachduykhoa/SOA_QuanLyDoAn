@@ -163,7 +163,7 @@ public class AiHelper {
             double[] vec = embeddingService.fromJson(cached.getEmbeddingJson());
             if (vec.length == expectedDim) return vec;
         }
-        return embeddingService.taoVectorNguNghia(fallbackText);
+        return embeddingService.embedText(fallbackText);
     }
 
     public String safe(String s) {

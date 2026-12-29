@@ -101,6 +101,9 @@ public class AuthService {
     @Transactional
     public TotpSetupResponse setup2fa(String authUser) {
         TaiKhoan tk = authHelper.findUserOrThrow(authUser);
+        if (tk.isTotpEnabled()) {
+            throw new IllegalStateException("Bảo mật 2 lớp đang bật. Vui lòng tắt 2FA trước khi tạo mã QR mới");
+        }
         TotpSetupResponse setup = totpService.createSetup(tk.getTenDangNhap());
         tk.setTotpSecret(setup.secret());
         tk.setTotpEnabled(false);
@@ -207,6 +210,7 @@ public class AuthService {
         TaiKhoan tk = taiKhoanRepo.findByEmail(id)
                 .or(() -> taiKhoanRepo.findByTenDangNhap(id))
                 .orElseThrow(() -> new IllegalArgumentException("Mã OTP không hợp lệ hoặc đã hết hạn"));
+        authHelper.checkAccountActive(tk);
         authHelper.kiemTraMaOtp(tk, req.otp());
         authHelper.applyPasswordReset(tk, passwordEncoder.encode(req.matKhauMoi()));
         taiKhoanRepo.save(tk);

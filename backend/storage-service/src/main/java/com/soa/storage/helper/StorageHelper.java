@@ -234,6 +234,7 @@ public class StorageHelper {
 
     public void saveAllowedViewers(Long taiLieuId, String cheDoXem, List<String> danhSachNguoiXem) {
         quyenXemRepository.deleteByTaiLieuId(taiLieuId);
+        quyenXemRepository.flush();
         if (!"CHI_DINH".equals(cheDoXem) || danhSachNguoiXem == null) return;
         List<TaiLieuQuyenXem> viewers = danhSachNguoiXem.stream()
                 .filter(Objects::nonNull).map(String::trim).filter(s -> !s.isEmpty()).distinct()

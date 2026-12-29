@@ -12,6 +12,7 @@ import java.util.Set;
 public class NotificationHelper {
 
     public static final Set<String> ADMIN_ROLES = Set.of("ADMIN", "QUAN_LY");
+    public static final Set<String> SEND_ROLES = Set.of("ADMIN", "QUAN_LY", "GIANG_VIEN");
 
     public ThongBaoDTO toDto(ThongBao tb) {
         return new ThongBaoDTO(tb.getId(), tb.getMaNguoiNhan(), tb.getTieuDe(),
@@ -27,8 +28,8 @@ public class NotificationHelper {
 
     public void checkCanSend(String authRole, boolean isInternalCall) {
         if (isInternalCall) return;
-        if (authRole == null || !ADMIN_ROLES.contains(authRole)) {
-            throw new SecurityException("Chỉ ADMIN, QUAN_LY hoặc hệ thống nội bộ mới được phép gửi thông báo");
+        if (authRole == null || !SEND_ROLES.contains(authRole)) {
+            throw new SecurityException("Chỉ ADMIN, QUAN_LY, GIANG_VIEN hoặc hệ thống nội bộ mới được phép gửi thông báo");
         }
     }
 

@@ -248,6 +248,9 @@ public class DeTaiRuleHelper {
     }
 
     public void kiemTraMoDangKy(DeTai dt) {
+        if ("GIANG_VIEN".equalsIgnoreCase(dt.getLoaiDeTai())) {
+            throw new IllegalStateException("Đề tài cấp Giảng viên không mở cho sinh viên đăng ký tham gia");
+        }
         if (!OPEN_FOR_REGISTRATION.contains(dt.getTrangThai())) {
             throw new IllegalStateException("Đề tài hiện không mở đăng ký (trạng thái: " + dt.getTrangThai() + ")");
         }
@@ -288,7 +291,12 @@ public class DeTaiRuleHelper {
         if (councils.isEmpty()) {
             throw new IllegalStateException("Đề tài " + dt.getMaDeTai() + " chưa được gán vào Hội đồng (" + councilType + ").");
         }
-        return tinhDiemTrungBinhHd(dt, gradeType, gradeLabel);
+        Set<String> activeMembers = councils.stream()
+                .flatMap(hd -> hd.thanhVienList().stream())
+                .map(ThanhVienHoiDongClientDTO::maGv)
+                .filter(m -> m != null && !m.isBlank())
+                .collect(java.util.stream.Collectors.toSet());
+        return tinhDiemTrungBinhHd(dt, gradeType, gradeLabel, activeMembers);
     }
 
     private List<HoiDongClientDTO> findMatchingCouncils(String maDeTai, String councilType) {
@@ -326,7 +334,7 @@ public class DeTaiRuleHelper {
         }
     }
 
-    private double tinhDiemTrungBinhHd(DeTai dt, String gradeType, String gradeLabel) {
+    private double tinhDiemTrungBinhHd(DeTai dt, String gradeType, String gradeLabel, Set<String> activeMembers) {
         ApiResponse<List<DiemClientDTO>> diemRes;
         try {
             diemRes = gradingClient.getDiemByDeTai(dt.getMaDeTai());
@@ -336,6 +344,7 @@ public class DeTaiRuleHelper {
         List<DiemClientDTO> valid = (diemRes != null && diemRes.data() != null ? diemRes.data() : List.<DiemClientDTO>of()).stream()
                 .filter(s -> gradeType.equalsIgnoreCase(s.loaiDiem()) && s.diemSo() != null)
                 .filter(s -> s.maGv() != null && !s.maGv().isBlank() && !s.maGv().equals(dt.getMaGvhd()))
+                .filter(s -> activeMembers.contains(s.maGv()))
                 .toList();
         long distinctGraders = valid.stream().map(DiemClientDTO::maGv).distinct().count();
         if (distinctGraders < MIN_COUNCIL_QUORUM) {
@@ -404,6 +413,9 @@ public class DeTaiRuleHelper {
         if (!chapNhan) {
             dk.setTrangThai("TU_CHOI");
             return;
+        }
+        if (!OPEN_FOR_REGISTRATION.contains(dt.getTrangThai())) {
+            throw new IllegalStateException("Đề tài hiện không ở trạng thái cho phép duyệt thêm thành viên (" + dt.getTrangThai() + ")");
         }
         if (dt.getSoLuongHienTai() >= dt.getSoLuongToiDa()) {
             throw new IllegalStateException("Đề tài đã đủ số lượng thành viên tối đa, không thể duyệt thêm");

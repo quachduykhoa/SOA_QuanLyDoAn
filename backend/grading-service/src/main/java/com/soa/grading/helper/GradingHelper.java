@@ -71,7 +71,8 @@ public class GradingHelper {
     public void kiemTraHanChamDiem(DeTaiClientDTO dt, String loaiDiem) {
         String status = dt.trangThai();
         if (status != null && !status.isBlank()) {
-            if ("DA_HUY".equals(status) || "CHO_HUY".equals(status) || "DA_NGHIEM_THU".equals(status)) {
+            if ("DA_HUY".equals(status) || "CHO_HUY".equals(status)
+                    || "DA_NGHIEM_THU".equals(status) || "TU_CHOI".equals(status)) {
                 throw new IllegalStateException("Đề tài " + dt.maDeTai() + " đang ở trạng thái " + status + " nên đã khóa thay đổi điểm");
             }
             if ("BAO_VE".equals(loaiDiem) && "CHO_DUYET".equals(status)) {
@@ -205,6 +206,9 @@ public class GradingHelper {
         DeTaiClientDTO topic = fetchTopicInfo(d.getMaDeTai());
         checkCouncilMember(topic, targetLoai, role, maUser, false);
         kiemTraHanChamDiem(topic, targetLoai);
+        if (!targetLoai.equals(d.getLoaiDiem())) {
+            kiemTraDaNopHoSo(d.getMaDeTai(), targetLoai);
+        }
 
         if (!targetLoai.equals(d.getLoaiDiem())
                 && repo.existsByMaDeTaiAndMaGvAndLoaiDiem(d.getMaDeTai(), d.getMaGv(), targetLoai)) {

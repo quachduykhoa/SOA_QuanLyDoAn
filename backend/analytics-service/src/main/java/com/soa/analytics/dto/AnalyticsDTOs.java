@@ -60,9 +60,34 @@ public class AnalyticsDTOs {
         public void setDaHoanThanh(int v) { this.daHoanThanh = v; }
     }
 
-    public record ThongKeKhoaDTO(
-            String maKhoa, int tongSo, int choDuyet, int dangThucHien,
-            int choNghiemThu, int daNghiemThu, int huyTuChoi, double tyLeDat) implements Serializable {}
+    public static class ThongKeKhoaDTO implements Serializable {
+        public String maKhoa;
+        public int tongSo, choDuyet, dangThucHien, choNghiemThu, daNghiemThu, huyTuChoi;
+        public double tyLeDat;
+
+        public ThongKeKhoaDTO() {}
+
+        public ThongKeKhoaDTO(String maKhoa, int tongSo, int choDuyet, int dangThucHien,
+                              int choNghiemThu, int daNghiemThu, int huyTuChoi, double tyLeDat) {
+            this.maKhoa = maKhoa;
+            this.tongSo = tongSo;
+            this.choDuyet = choDuyet;
+            this.dangThucHien = dangThucHien;
+            this.choNghiemThu = choNghiemThu;
+            this.daNghiemThu = daNghiemThu;
+            this.huyTuChoi = huyTuChoi;
+            this.tyLeDat = tyLeDat;
+        }
+
+        public String maKhoa() { return maKhoa; }
+        public int tongSo() { return tongSo; }
+        public int choDuyet() { return choDuyet; }
+        public int dangThucHien() { return dangThucHien; }
+        public int choNghiemThu() { return choNghiemThu; }
+        public int daNghiemThu() { return daNghiemThu; }
+        public int huyTuChoi() { return huyTuChoi; }
+        public double tyLeDat() { return tyLeDat; }
+    }
 
     public record TiLeKetQuaDTO(
             String kyBaoCao, int tongSo, int soLuongDat, int soLuongKhongDat, double tyLeDatPhanTram) {}

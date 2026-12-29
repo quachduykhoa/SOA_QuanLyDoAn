@@ -109,7 +109,7 @@ public class GatewaySecurityConfig {
                 .pathMatchers("/api/v1/thong-bao/gui/**").hasAnyRole("ADMIN", "QUAN_LY", "GIANG_VIEN")
                 .pathMatchers(HttpMethod.POST, "/api/v1/detai").hasAnyRole("QUAN_LY", "GIANG_VIEN", "SINH_VIEN")
                 .pathMatchers("/api/v1/detai/*/gia-han").hasRole("QUAN_LY")
-                .pathMatchers("/api/v1/detai/*/duyet", "/api/v1/detai/*/xet-duyet-thuyet-minh",
+                .pathMatchers("/api/v1/detai/*/xet-duyet-thuyet-minh",
                         "/api/v1/detai/*/nghiem-thu", "/api/v1/detai/*/phan-cong-dai-dien").hasAnyRole("QUAN_LY", "GIANG_VIEN")
                 .anyExchange().authenticated();
     }

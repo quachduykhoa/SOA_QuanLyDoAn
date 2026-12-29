@@ -40,7 +40,7 @@ public class AnalyticsController {
         return ResponseEntity.ok(ApiResponse.ok(analyticsService.getTiLeKetQua(khoa)));
     }
 
-    @GetMapping("/ti-do")
+    @GetMapping({"/tien-do", "/ti-do"})
     public ResponseEntity<ApiResponse<TienDoDeTaiDTO>> getTienDoThucHien(
             @RequestParam(required = false) String khoa) {
         return ResponseEntity.ok(ApiResponse.ok(analyticsService.getTienDoThucHien(khoa)));
