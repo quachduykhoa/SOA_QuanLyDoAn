@@ -33,21 +33,21 @@ public class AuthService {
     private final EmailService emailService;
     private final TokenBlacklistService tokenBlacklistService;
     private final TotpService totpService;
-    private final AuthHelper helper;
+    private final AuthHelper authHelper;
 
     @Autowired
     public AuthService(TaiKhoanRepository taiKhoanRepo,
                        RefreshTokenRepository refreshTokenRepo,
                        PasswordEncoder passwordEncoder,
                        EmailService emailService,
-                       AuthHelper helper,
+                       AuthHelper authHelper,
                        @Autowired(required = false) TokenBlacklistService tokenBlacklistService,
                        @Autowired(required = false) TotpService totpService) {
         this.taiKhoanRepo = taiKhoanRepo;
         this.refreshTokenRepo = refreshTokenRepo;
         this.passwordEncoder = passwordEncoder;
         this.emailService = emailService;
-        this.helper = helper;
+        this.authHelper = authHelper;
         this.tokenBlacklistService = tokenBlacklistService != null
                 ? tokenBlacklistService : new TokenBlacklistService(null);
         this.totpService = totpService != null ? totpService : new TotpService();
@@ -68,39 +68,39 @@ public class AuthService {
 
     @Transactional(noRollbackFor = {IllegalArgumentException.class, SecurityException.class})
     public AuthSession login(LoginRequest req) {
-        helper.validateLoginRequest(req);
+        authHelper.validateLoginRequest(req);
         TaiKhoan tk = taiKhoanRepo.findByTenDangNhap(req.tenDangNhap().trim())
                 .orElseThrow(() -> new IllegalArgumentException("Tên đăng nhập hoặc mật khẩu không chính xác"));
-        helper.checkAccountActive(tk);
-        helper.checkPasswordMatches(passwordEncoder.matches(req.matKhau(), tk.getMatKhau()), tk);
-        helper.moKhoaDangNhap(tk);
+        authHelper.checkAccountActive(tk);
+        authHelper.checkPasswordMatches(passwordEncoder.matches(req.matKhau(), tk.getMatKhau()), tk);
+        authHelper.moKhoaDangNhap(tk);
         if (tk.isTotpEnabled()) {
-            String mfaToken = helper.randomUrlToken(24);
+            String mfaToken = authHelper.randomUrlToken(24);
             tokenBlacklistService.saveMfaChallenge(mfaToken, tk.getTenDangNhap());
             return new AuthSession(AuthResponse.require2fa(mfaToken, tk.getTenDangNhap()), null);
         }
         refreshTokenRepo.revokeAllByTenDangNhap(tk.getTenDangNhap());
-        return helper.issueSession(tk, UUID.randomUUID().toString());
+        return authHelper.issueSession(tk, UUID.randomUUID().toString());
     }
 
     @Transactional
     public AuthSession verify2faLogin(Verify2faRequest req) {
-        helper.validateVerify2faRequest(req);
+        authHelper.validateVerify2faRequest(req);
         String mfaToken = req.mfaToken().trim();
         String username = tokenBlacklistService.getMfaUsername(mfaToken);
-        helper.checkValidTotp(username != null, "Phiên xác thực 2FA đã hết hạn, vui lòng đăng nhập lại");
-        TaiKhoan tk = helper.findUserOrThrow(username);
-        helper.checkAccountActive(tk);
-        helper.checkValidTotp(tk.isTotpEnabled() && totpService.verifyCode(tk.getTotpSecret(), req.code()),
+        authHelper.checkValidTotp(username != null, "Phiên xác thực 2FA đã hết hạn, vui lòng đăng nhập lại");
+        TaiKhoan tk = authHelper.findUserOrThrow(username);
+        authHelper.checkAccountActive(tk);
+        authHelper.checkValidTotp(tk.isTotpEnabled() && totpService.verifyCode(tk.getTotpSecret(), req.code()),
                 "Mã xác thực 6 số không đúng hoặc đã hết hạn");
         tokenBlacklistService.deleteMfaChallenge(mfaToken);
         refreshTokenRepo.revokeAllByTenDangNhap(tk.getTenDangNhap());
-        return helper.issueSession(tk, UUID.randomUUID().toString());
+        return authHelper.issueSession(tk, UUID.randomUUID().toString());
     }
 
     @Transactional
     public TotpSetupResponse setup2fa(String authUser) {
-        TaiKhoan tk = helper.findUserOrThrow(authUser);
+        TaiKhoan tk = authHelper.findUserOrThrow(authUser);
         TotpSetupResponse setup = totpService.createSetup(tk.getTenDangNhap());
         tk.setTotpSecret(setup.secret());
         tk.setTotpEnabled(false);
@@ -110,9 +110,9 @@ public class AuthService {
 
     @Transactional
     public void enable2fa(String authUser, TotpCodeRequest req) {
-        TaiKhoan tk = helper.findUserOrThrow(authUser);
-        helper.checkTotpSecretReady(tk);
-        helper.checkValidTotp(req != null && totpService.verifyCode(tk.getTotpSecret(), req.code()),
+        TaiKhoan tk = authHelper.findUserOrThrow(authUser);
+        authHelper.checkTotpSecretReady(tk);
+        authHelper.checkValidTotp(req != null && totpService.verifyCode(tk.getTotpSecret(), req.code()),
                 "Mã 6 số không đúng. Vui lòng kiểm tra lại ứng dụng Authenticator");
         tk.setTotpEnabled(true);
         taiKhoanRepo.save(tk);
@@ -120,10 +120,10 @@ public class AuthService {
 
     @Transactional
     public void disable2fa(String authUser, Disable2faRequest req) {
-        TaiKhoan tk = helper.findUserOrThrow(authUser);
-        helper.checkValidTotp(req != null && passwordEncoder.matches(req.matKhau(), tk.getMatKhau()),
+        TaiKhoan tk = authHelper.findUserOrThrow(authUser);
+        authHelper.checkValidTotp(req != null && passwordEncoder.matches(req.matKhau(), tk.getMatKhau()),
                 "Mật khẩu hiện tại không đúng");
-        helper.checkValidTotp(tk.isTotpEnabled() && totpService.verifyCode(tk.getTotpSecret(), req.code()),
+        authHelper.checkValidTotp(tk.isTotpEnabled() && totpService.verifyCode(tk.getTotpSecret(), req.code()),
                 "Mã 6 số không đúng");
         tk.setTotpEnabled(false);
         tk.setTotpSecret(null);
@@ -132,85 +132,85 @@ public class AuthService {
 
     @Transactional
     public AuthSession register(RegisterRequest req) {
-        helper.validateRegisterRequest(req);
-        TaiKhoan tk = helper.buildStudentAccount(req, passwordEncoder.encode(req.matKhau()));
-        helper.checkUniqueAccount(tk.getTenDangNhap(), tk.getEmail(), tk.getMaDinhDanh(),
+        authHelper.validateRegisterRequest(req);
+        TaiKhoan tk = authHelper.buildStudentAccount(req, passwordEncoder.encode(req.matKhau()));
+        authHelper.checkUniqueAccount(tk.getTenDangNhap(), tk.getEmail(), tk.getMaDinhDanh(),
                 "Mã sinh viên này đã có tài khoản trong hệ thống");
-        helper.dongBoHoSoSv(tk.getMaDinhDanh(), tk.getHoTen(), tk.getEmail());
+        authHelper.dongBoHoSoSv(tk.getMaDinhDanh(), tk.getHoTen(), tk.getEmail());
         taiKhoanRepo.save(tk);
         refreshTokenRepo.revokeAllByTenDangNhap(tk.getTenDangNhap());
-        return helper.issueSession(tk, UUID.randomUUID().toString());
+        return authHelper.issueSession(tk, UUID.randomUUID().toString());
     }
 
     @Transactional(noRollbackFor = SecurityException.class)
     public AuthSession refresh(String rawRefreshToken) {
-        if (helper.isBlank(rawRefreshToken)) {
+        if (authHelper.isBlank(rawRefreshToken)) {
             throw new SecurityException("Phiên đăng nhập không hợp lệ hoặc đã hết hạn");
         }
         String hash = HmacSigner.sha256Hex(rawRefreshToken.trim());
         RefreshToken stored = refreshTokenRepo.findByTokenHash(hash)
                 .orElseThrow(() -> new SecurityException("Phiên đăng nhập không hợp lệ"));
-        helper.validateStoredRefreshToken(stored);
+        authHelper.validateStoredRefreshToken(stored);
         TaiKhoan tk = taiKhoanRepo.findByTenDangNhap(stored.getTenDangNhap())
                 .orElseThrow(() -> new SecurityException("Tài khoản không tồn tại"));
-        helper.checkActiveForRefresh(tk);
+        authHelper.checkActiveForRefresh(tk);
         stored.setRevoked(true);
         refreshTokenRepo.save(stored);
-        return helper.issueSession(tk, stored.getFamilyId());
+        return authHelper.issueSession(tk, stored.getFamilyId());
     }
 
     @Transactional
     public void logout(String rawRefreshToken, String authUser) {
-        if (!helper.isBlank(rawRefreshToken)) {
+        if (!authHelper.isBlank(rawRefreshToken)) {
             String hash = HmacSigner.sha256Hex(rawRefreshToken.trim());
             refreshTokenRepo.findByTokenHash(hash).ifPresent(rt -> {
                 refreshTokenRepo.revokeAllByFamilyId(rt.getFamilyId());
                 tokenBlacklistService.revokeUserTokens(rt.getTenDangNhap());
             });
         }
-        if (!helper.isBlank(authUser)) helper.revokeAllSessions(authUser.trim());
+        if (!authHelper.isBlank(authUser)) authHelper.revokeAllSessions(authUser.trim());
     }
 
     @Transactional
     public void doiMatKhau(String authUser, DoiMatKhauRequest req) {
-        helper.kiemTraDoiMatKhau(authUser, req);
-        TaiKhoan tk = helper.findUserOrThrow(authUser);
-        helper.kiemTraMatKhauMoi(
+        authHelper.kiemTraDoiMatKhau(authUser, req);
+        TaiKhoan tk = authHelper.findUserOrThrow(authUser);
+        authHelper.kiemTraMatKhauMoi(
                 passwordEncoder.matches(req.matKhauCu(), tk.getMatKhau()),
                 req.matKhauCu(), req.matKhauMoi());
         tk.setMatKhau(passwordEncoder.encode(req.matKhauMoi()));
         tk.setMustChangePassword(false);
         taiKhoanRepo.save(tk);
-        helper.revokeAllSessions(tk.getTenDangNhap());
+        authHelper.revokeAllSessions(tk.getTenDangNhap());
     }
 
     @Transactional
     public QuenMatKhauResponse quenMatKhau(QuenMatKhauRequest req) {
-        String id = helper.layDinhDanhQuenMk(req);
+        String id = authHelper.layDinhDanhQuenMk(req);
         Optional<TaiKhoan> tkOpt = taiKhoanRepo.findByEmail(id)
                 .or(() -> taiKhoanRepo.findByTenDangNhap(id));
-        if (tkOpt.isEmpty() || helper.isBlank(tkOpt.get().getEmail())) {
-            return new QuenMatKhauResponse(helper.maskEmail(id), FORGOT_MSG);
+        if (tkOpt.isEmpty() || authHelper.isBlank(tkOpt.get().getEmail())) {
+            return new QuenMatKhauResponse(authHelper.maskEmail(id), FORGOT_MSG);
         }
         TaiKhoan tk = tkOpt.get();
-        String otp = helper.generateOtp6Digits();
-        helper.applyResetOtp(tk, otp);
+        String otp = authHelper.generateOtp6Digits();
+        authHelper.applyResetOtp(tk, otp);
         taiKhoanRepo.save(tk);
         emailService.sendPasswordResetOtpEmail(tk.getEmail().trim(), tk.getHoTen(), otp);
-        return new QuenMatKhauResponse(helper.maskEmail(tk.getEmail().trim()), FORGOT_MSG);
+        return new QuenMatKhauResponse(authHelper.maskEmail(tk.getEmail().trim()), FORGOT_MSG);
     }
 
     @Transactional(noRollbackFor = {IllegalArgumentException.class, SecurityException.class})
     public void datLaiMatKhau(XacNhanDatLaiMatKhauRequest req) {
-        helper.kiemTraDatLaiMatKhau(req);
+        authHelper.kiemTraDatLaiMatKhau(req);
         String id = req.email().trim();
         TaiKhoan tk = taiKhoanRepo.findByEmail(id)
                 .or(() -> taiKhoanRepo.findByTenDangNhap(id))
                 .orElseThrow(() -> new IllegalArgumentException("Mã OTP không hợp lệ hoặc đã hết hạn"));
-        helper.kiemTraMaOtp(tk, req.otp());
-        helper.applyPasswordReset(tk, passwordEncoder.encode(req.matKhauMoi()));
+        authHelper.kiemTraMaOtp(tk, req.otp());
+        authHelper.applyPasswordReset(tk, passwordEncoder.encode(req.matKhauMoi()));
         taiKhoanRepo.save(tk);
-        helper.revokeAllSessions(tk.getTenDangNhap());
+        authHelper.revokeAllSessions(tk.getTenDangNhap());
     }
 
     public List<AccountDTO> getAllAccounts(String authRole) {
@@ -219,11 +219,11 @@ public class AuthService {
 
     @Transactional
     public ProvisionAccountResponse provisionAccount(ProvisionAccountRequest req, String authRole) {
-        helper.requireAdmin(authRole);
-        String role = helper.validateProvisionRole(req);
-        String tempPwd = helper.generateTemporaryPassword();
-        TaiKhoan tk = helper.taoTaiKhoanDuocCap(req, role, passwordEncoder.encode(tempPwd));
-        helper.checkUniqueAccount(tk.getTenDangNhap(), tk.getEmail(), tk.getMaDinhDanh(),
+        authHelper.requireAdmin(authRole);
+        String role = authHelper.validateProvisionRole(req);
+        String tempPwd = authHelper.generateTemporaryPassword();
+        TaiKhoan tk = authHelper.taoTaiKhoanDuocCap(req, role, passwordEncoder.encode(tempPwd));
+        authHelper.checkUniqueAccount(tk.getTenDangNhap(), tk.getEmail(), tk.getMaDinhDanh(),
                 "Mã định danh đã được gắn với tài khoản khác");
         return new ProvisionAccountResponse(AccountDTO.from(taiKhoanRepo.save(tk)), tempPwd, TEMP_PWD_MSG);
     }
@@ -231,33 +231,33 @@ public class AuthService {
     @Transactional
     public ProvisionAccountResponse resetTemporaryPassword(Long id, String authRole) {
         TaiKhoan tk = findByIdOrThrow(id);
-        String tempPwd = helper.generateTemporaryPassword();
-        helper.applyTemporaryPassword(tk, passwordEncoder.encode(tempPwd));
+        String tempPwd = authHelper.generateTemporaryPassword();
+        authHelper.applyTemporaryPassword(tk, passwordEncoder.encode(tempPwd));
         TaiKhoan saved = taiKhoanRepo.save(tk);
-        helper.revokeAllSessions(saved.getTenDangNhap());
+        authHelper.revokeAllSessions(saved.getTenDangNhap());
         return new ProvisionAccountResponse(AccountDTO.from(saved), tempPwd, RESET_PWD_MSG);
     }
 
     @Transactional
     public AccountDTO updateAccountStatus(Long id, String trangThai, String authRole, String authUser) {
-        String status = helper.normalizeAccountStatus(trangThai);
+        String status = authHelper.normalizeAccountStatus(trangThai);
         TaiKhoan tk = findByIdOrThrow(id);
-        helper.checkNotSelfLock(tk, status, authUser);
+        authHelper.checkNotSelfLock(tk, status, authUser);
         tk.setTrangThai(status);
-        if ("HOAT_DONG".equals(status)) helper.moKhoaDangNhap(tk);
-        else helper.revokeAllSessions(tk.getTenDangNhap());
+        if ("HOAT_DONG".equals(status)) authHelper.moKhoaDangNhap(tk);
+        else authHelper.revokeAllSessions(tk.getTenDangNhap());
         return AccountDTO.from(taiKhoanRepo.save(tk));
     }
 
     @Transactional
     public AccountDTO updateAccountRole(Long id, String vaiTro, String maKhoa,
                                         String authRole, String authUser) {
-        String role = helper.normalizeValidRole(vaiTro);
+        String role = authHelper.normalizeValidRole(vaiTro);
         TaiKhoan tk = findByIdOrThrow(id);
-        helper.camTuHaQuyenAdmin(tk, role, authUser);
+        authHelper.camTuHaQuyenAdmin(tk, role, authUser);
         tk.setVaiTro(role);
-        tk.setMaKhoa(helper.isBlank(maKhoa) ? null : maKhoa.trim().toUpperCase(Locale.ROOT));
-        helper.revokeAllSessions(tk.getTenDangNhap());
+        tk.setMaKhoa(authHelper.isBlank(maKhoa) ? null : maKhoa.trim().toUpperCase(Locale.ROOT));
+        authHelper.revokeAllSessions(tk.getTenDangNhap());
         return AccountDTO.from(taiKhoanRepo.save(tk));
     }
 

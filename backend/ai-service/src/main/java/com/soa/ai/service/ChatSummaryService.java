@@ -22,11 +22,11 @@ public class ChatSummaryService {
     public record SummaryResult(String text, String source) {}
 
     private final Optional<ChatLanguageModel> geminiChatModel;
-    private final ChatSummaryHelper helper;
+    private final ChatSummaryHelper chatSummaryHelper;
 
     public ChatSummaryService(Optional<ChatLanguageModel> geminiChatModel) {
         this.geminiChatModel = geminiChatModel;
-        this.helper = new ChatSummaryHelper();
+        this.chatSummaryHelper = new ChatSummaryHelper();
     }
 
     public SummaryResult summarize(String maDeTai, List<TinNhanClientDTO> messages) {
@@ -36,13 +36,13 @@ public class ChatSummaryService {
                 return new SummaryResult(remote, "GEMINI_AI");
             }
         }
-        String local = helper.buildLocalSummary(maDeTai, messages);
+        String local = chatSummaryHelper.buildLocalSummary(maDeTai, messages);
         return new SummaryResult(local, "LOCAL_EXTRACTIVE");
     }
 
     private String tryGeminiSummary(ChatLanguageModel model, String maDeTai, List<TinNhanClientDTO> messages) {
         try {
-            String transcript = helper.buildTranscript(messages);
+            String transcript = chatSummaryHelper.buildTranscript(messages);
             SystemMessage sys = SystemMessage.from(ChatSummaryHelper.SYSTEM_PROMPT);
             UserMessage user = UserMessage.from("Mã đề tài: " + maDeTai + "\n<transcript>\n" + transcript + "\n</transcript>");
             Response<AiMessage> res = model.generate(sys, user);

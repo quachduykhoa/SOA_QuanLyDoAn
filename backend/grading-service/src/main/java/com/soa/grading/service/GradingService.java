@@ -16,12 +16,12 @@ import java.util.List;
 public class GradingService {
 
     private final DiemRepository diemRepository;
-    private final GradingHelper helper;
+    private final GradingHelper gradingHelper;
 
     @Autowired
-    public GradingService(DiemRepository diemRepository, GradingHelper helper) {
+    public GradingService(DiemRepository diemRepository, GradingHelper gradingHelper) {
         this.diemRepository = diemRepository;
-        this.helper = helper;
+        this.gradingHelper = gradingHelper;
     }
 
     public GradingService(DiemRepository diemRepository,
@@ -32,25 +32,25 @@ public class GradingService {
     }
 
     public DiemDTO nhapDiem(NhapDiemRequest req, String role, String maUser, String tenUser) {
-        Diem diem = helper.prepareNewScore(req, role, maUser, tenUser, diemRepository);
-        return helper.toDto(diemRepository.save(diem));
+        Diem diem = gradingHelper.prepareNewScore(req, role, maUser, tenUser, diemRepository);
+        return gradingHelper.toDto(diemRepository.save(diem));
     }
 
     public DiemDTO suaDiem(Long id, NhapDiemRequest req, String role, String maUser) {
-        Diem diem = helper.prepareUpdatedScore(id, req, role, maUser, diemRepository);
-        return helper.toDto(diemRepository.save(diem));
+        Diem diem = gradingHelper.prepareUpdatedScore(id, req, role, maUser, diemRepository);
+        return gradingHelper.toDto(diemRepository.save(diem));
     }
 
     public void xoaDiem(Long id, String role, String maUser) {
-        Diem diem = helper.prepareDeletedScore(id, role, maUser, diemRepository);
+        Diem diem = gradingHelper.prepareDeletedScore(id, role, maUser, diemRepository);
         diemRepository.delete(diem);
     }
 
     public List<DiemDTO> getDiemByDeTai(String maDeTai) {
-        return diemRepository.findByMaDeTai(maDeTai).stream().map(helper::toDto).toList();
+        return diemRepository.findByMaDeTai(maDeTai).stream().map(gradingHelper::toDto).toList();
     }
 
     public DiemTrungBinhDTO tinhDiemTrungBinh(String maDeTai, String loaiDiem) {
-        return helper.computeAverage(maDeTai, diemRepository.findByMaDeTai(maDeTai), loaiDiem);
+        return gradingHelper.computeAverage(maDeTai, diemRepository.findByMaDeTai(maDeTai), loaiDiem);
     }
 }

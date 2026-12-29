@@ -18,15 +18,15 @@ public class TaskService {
 
     private final CongViecRepository congViecRepo;
     private final BinhLuanRepository binhLuanRepo;
-    private final TaskHelper helper;
+    private final TaskHelper taskHelper;
 
     @Autowired
     public TaskService(CongViecRepository congViecRepo,
                        BinhLuanRepository binhLuanRepo,
-                       TaskHelper helper) {
+                       TaskHelper taskHelper) {
         this.congViecRepo = congViecRepo;
         this.binhLuanRepo = binhLuanRepo;
-        this.helper = helper;
+        this.taskHelper = taskHelper;
     }
 
     public TaskService(CongViecRepository congViecRepo,
@@ -36,61 +36,61 @@ public class TaskService {
     }
 
     public List<CongViecDTO> getTasksByDeTai(String maDeTai, String role, String maUser) {
-        helper.layDeTaiHopLe(maDeTai, role, maUser);
+        taskHelper.layDeTaiHopLe(maDeTai, role, maUser);
         return congViecRepo.findByMaDeTaiOrderByCotTrangThaiAscThuTuAscIdAsc(maDeTai)
-                .stream().map(helper::toDto).toList();
+                .stream().map(taskHelper::toDto).toList();
     }
 
     public TienDoDeTaiDTO getTienDoByDeTai(String maDeTai, String role, String maUser) {
-        DeTaiClientDTO dt = helper.layDeTaiHopLe(maDeTai, role, maUser);
+        DeTaiClientDTO dt = taskHelper.layDeTaiHopLe(maDeTai, role, maUser);
         List<CongViec> tasks = congViecRepo.findByMaDeTaiOrderByCotTrangThaiAscThuTuAscIdAsc(maDeTai);
-        return helper.computeTopicProgress(maDeTai, dt, tasks);
+        return taskHelper.computeTopicProgress(maDeTai, dt, tasks);
     }
 
     @Transactional
     public CongViecDTO createTask(TaoCongViecRequest req, String role, String maUser) {
-        DeTaiClientDTO dt = helper.layDeTaiHopLe(req.maDeTai(), role, maUser);
-        CongViec task = helper.buildNewTask(req, dt, maUser);
-        return helper.toDto(congViecRepo.save(task));
+        DeTaiClientDTO dt = taskHelper.layDeTaiHopLe(req.maDeTai(), role, maUser);
+        CongViec task = taskHelper.buildNewTask(req, dt, maUser);
+        return taskHelper.toDto(congViecRepo.save(task));
     }
 
     @Transactional
     public CongViecDTO updateTask(Long id, TaoCongViecRequest req, String role, String maUser) {
-        CongViec cv = helper.findTaskOrThrow(id);
-        DeTaiClientDTO dt = helper.layDeTaiHopLe(cv.getMaDeTai(), role, maUser);
-        helper.applyTaskUpdates(cv, req, dt);
-        return helper.toDto(congViecRepo.save(cv));
+        CongViec cv = taskHelper.findTaskOrThrow(id);
+        DeTaiClientDTO dt = taskHelper.layDeTaiHopLe(cv.getMaDeTai(), role, maUser);
+        taskHelper.applyTaskUpdates(cv, req, dt);
+        return taskHelper.toDto(congViecRepo.save(cv));
     }
 
     @Transactional
     public CongViecDTO moveTask(Long id, DiChuyenCongViecRequest req, String role, String maUser) {
-        CongViec cv = helper.findTaskOrThrow(id);
-        helper.layDeTaiHopLe(cv.getMaDeTai(), role, maUser);
-        helper.applyTaskMove(cv, req);
-        return helper.toDto(congViecRepo.save(cv));
+        CongViec cv = taskHelper.findTaskOrThrow(id);
+        taskHelper.layDeTaiHopLe(cv.getMaDeTai(), role, maUser);
+        taskHelper.applyTaskMove(cv, req);
+        return taskHelper.toDto(congViecRepo.save(cv));
     }
 
     @Transactional
     public void deleteTask(Long id, String role, String maUser) {
-        CongViec cv = helper.findTaskOrThrow(id);
-        helper.layDeTaiHopLe(cv.getMaDeTai(), role, maUser);
+        CongViec cv = taskHelper.findTaskOrThrow(id);
+        taskHelper.layDeTaiHopLe(cv.getMaDeTai(), role, maUser);
         binhLuanRepo.deleteByCongViecId(id);
         congViecRepo.delete(cv);
     }
 
     public List<BinhLuanDTO> getComments(Long taskId, String role, String maUser) {
-        CongViec cv = helper.findTaskOrThrow(taskId);
-        helper.layDeTaiHopLe(cv.getMaDeTai(), role, maUser);
+        CongViec cv = taskHelper.findTaskOrThrow(taskId);
+        taskHelper.layDeTaiHopLe(cv.getMaDeTai(), role, maUser);
         return binhLuanRepo.findByCongViecIdOrderByNgayTaoAsc(taskId)
-                .stream().map(helper::toCommentDto).toList();
+                .stream().map(taskHelper::toCommentDto).toList();
     }
 
     @Transactional
     public BinhLuanDTO addComment(Long taskId, ThemBinhLuanRequest req,
                                   String role, String maUser, String tenUser) {
-        BinhLuanCongViec bl = helper.buildComment(taskId, req, role, maUser, tenUser);
-        CongViec cv = helper.findTaskOrThrow(taskId);
-        helper.layDeTaiHopLe(cv.getMaDeTai(), role, maUser);
-        return helper.toCommentDto(binhLuanRepo.save(bl));
+        BinhLuanCongViec bl = taskHelper.buildComment(taskId, req, role, maUser, tenUser);
+        CongViec cv = taskHelper.findTaskOrThrow(taskId);
+        taskHelper.layDeTaiHopLe(cv.getMaDeTai(), role, maUser);
+        return taskHelper.toCommentDto(binhLuanRepo.save(bl));
     }
 }

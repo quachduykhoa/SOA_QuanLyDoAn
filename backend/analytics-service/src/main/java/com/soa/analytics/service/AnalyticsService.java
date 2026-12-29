@@ -16,12 +16,12 @@ import java.util.List;
 public class AnalyticsService {
 
     private final SoLieuTongHopRepository repository;
-    private final AnalyticsHelper helper;
+    private final AnalyticsHelper analyticsHelper;
 
     @Autowired
-    public AnalyticsService(SoLieuTongHopRepository repository, AnalyticsHelper helper) {
+    public AnalyticsService(SoLieuTongHopRepository repository, AnalyticsHelper analyticsHelper) {
         this.repository = repository;
-        this.helper = helper;
+        this.analyticsHelper = analyticsHelper;
     }
 
     public AnalyticsService(SoLieuTongHopRepository repository,
@@ -31,34 +31,34 @@ public class AnalyticsService {
     }
 
     String escapeCsv(String value) {
-        return helper.escapeCsv(value);
+        return analyticsHelper.escapeCsv(value);
     }
 
     @Cacheable(value = "thongKeTrangThai", key = "#khoa != null && !#khoa.isBlank() ? #khoa.trim().toUpperCase() : 'ALL'", unless = "#result == null || #result.tongSoDeTai == 0")
     public ThongKeTrangThaiDTO getThongKeTheoTrangThai(String khoa) {
-        return helper.countByStatus(helper.fetchTopicsByFaculty(khoa));
+        return analyticsHelper.countByStatus(analyticsHelper.fetchTopicsByFaculty(khoa));
     }
 
     @Cacheable(value = "thongKeTheoKhoa", key = "#khoa != null && !#khoa.isBlank() ? #khoa.trim().toUpperCase() : 'ALL'", unless = "#result == null || #result.isEmpty()")
     public List<ThongKeKhoaDTO> getThongKeTheoKhoa(String khoa) {
-        return helper.aggregateByFaculty(helper.fetchTopicsByFaculty(khoa));
+        return analyticsHelper.aggregateByFaculty(analyticsHelper.fetchTopicsByFaculty(khoa));
     }
 
     public TiLeKetQuaDTO getTiLeKetQua(String khoa) {
-        List<DeTaiClientDTO> list = helper.fetchTopicsByFaculty(khoa);
-        String label = helper.resolveFacultyLabel(khoa);
-        if (!list.isEmpty()) return helper.computePassRate(label, list);
+        List<DeTaiClientDTO> list = analyticsHelper.fetchTopicsByFaculty(khoa);
+        String label = analyticsHelper.resolveFacultyLabel(khoa);
+        if (!list.isEmpty()) return analyticsHelper.computePassRate(label, list);
         if (!TopicAuthUtils.isBlank(khoa)) return new TiLeKetQuaDTO(label, 0, 0, 0, 0.0);
         return repository.findTopByOrderByNgayTongHopDesc()
-                .map(helper::chuyenTyLeTuBanLuu)
+                .map(analyticsHelper::chuyenTyLeTuBanLuu)
                 .orElseGet(() -> new TiLeKetQuaDTO(label, 0, 0, 0, 0.0));
     }
 
     public TienDoDeTaiDTO getTienDoThucHien(String khoa) {
-        return helper.computeProgressSummary(helper.fetchTopicsByFaculty(khoa));
+        return analyticsHelper.computeProgressSummary(analyticsHelper.fetchTopicsByFaculty(khoa));
     }
 
     public byte[] xuatBaoCao(String khoa) {
-        return helper.writeTopicsCsv(helper.fetchTopicsByFaculty(khoa));
+        return analyticsHelper.writeTopicsCsv(analyticsHelper.fetchTopicsByFaculty(khoa));
     }
 }

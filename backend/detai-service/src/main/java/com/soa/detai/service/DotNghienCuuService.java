@@ -18,15 +18,15 @@ public class DotNghienCuuService {
 
     private final DotNghienCuuRepository dotRepository;
     private final DeTaiRepository deTaiRepository;
-    private final DotNghienCuuHelper helper;
+    private final DotNghienCuuHelper dotHelper;
 
     @Autowired
     public DotNghienCuuService(DotNghienCuuRepository dotRepository,
                                DeTaiRepository deTaiRepository,
-                               DotNghienCuuHelper helper) {
+                               DotNghienCuuHelper dotHelper) {
         this.dotRepository = dotRepository;
         this.deTaiRepository = deTaiRepository;
-        this.helper = helper;
+        this.dotHelper = dotHelper;
     }
 
     public DotNghienCuuService(DotNghienCuuRepository dotRepository, DeTaiRepository deTaiRepository) {
@@ -34,48 +34,48 @@ public class DotNghienCuuService {
     }
 
     public DotNghienCuuDTO toDto(DotNghienCuu d) {
-        return helper.toDto(d);
+        return dotHelper.toDto(d);
     }
 
     public List<DotNghienCuuDTO> getAllDot() {
-        return dotRepository.findAllByOrderByNgayTaoDesc().stream().map(helper::toDto).toList();
+        return dotRepository.findAllByOrderByNgayTaoDesc().stream().map(dotHelper::toDto).toList();
     }
 
     public DotNghienCuuDTO getDotHienTai() {
         return dotRepository.findFirstByTrangThaiOrderByNgayTaoDesc("DANG_MO")
-                .map(helper::toDto).orElse(null);
+                .map(dotHelper::toDto).orElse(null);
     }
 
     public DotNghienCuuDTO getDotByMa(String maDot) {
-        return helper.toDto(findDot(maDot));
+        return dotHelper.toDto(findDot(maDot));
     }
 
     @Transactional
     @CacheEvict(value = "danhSachDeTai", allEntries = true)
     public DotNghienCuuDTO createDot(TaoDotNghienCuuRequest req, String authRole) {
-        DotNghienCuu d = helper.prepareNewDot(req, dotRepository);
-        return helper.toDto(dotRepository.save(d));
+        DotNghienCuu d = dotHelper.prepareNewDot(req, dotRepository);
+        return dotHelper.toDto(dotRepository.save(d));
     }
 
     @Transactional
     @CacheEvict(value = "danhSachDeTai", allEntries = true)
     public DotNghienCuuDTO updateDot(String maDot, TaoDotNghienCuuRequest req, String authRole) {
-        DotNghienCuu d = helper.prepareUpdatedDot(findDot(maDot), req);
-        return helper.toDto(dotRepository.save(d));
+        DotNghienCuu d = dotHelper.prepareUpdatedDot(findDot(maDot), req);
+        return dotHelper.toDto(dotRepository.save(d));
     }
 
     @Transactional
     @CacheEvict(value = "danhSachDeTai", allEntries = true)
     public DotNghienCuuDTO setTrangThai(String maDot, String trangThai, String authRole) {
         DotNghienCuu d = findDot(maDot);
-        d.setTrangThai(helper.normalizeStatus(trangThai));
-        return helper.toDto(dotRepository.save(d));
+        d.setTrangThai(dotHelper.normalizeStatus(trangThai));
+        return dotHelper.toDto(dotRepository.save(d));
     }
 
     @Transactional
     public void deleteDot(String maDot, String authRole) {
         DotNghienCuu d = findDot(maDot);
-        helper.checkCanDelete(maDot, deTaiRepository);
+        dotHelper.checkCanDelete(maDot, deTaiRepository);
         dotRepository.delete(d);
     }
 

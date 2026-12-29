@@ -18,16 +18,16 @@ public class UserService {
     private final GiangVienRepository giangVienRepo;
     private final KhoaRepository khoaRepo;
     private final LopRepository lopRepo;
-    private final UserHelper helper;
+    private final UserHelper userHelper;
 
     @Autowired
     public UserService(SinhVienRepository sinhVienRepo, GiangVienRepository giangVienRepo,
-                       KhoaRepository khoaRepo, LopRepository lopRepo, UserHelper helper) {
+                       KhoaRepository khoaRepo, LopRepository lopRepo, UserHelper userHelper) {
         this.sinhVienRepo = sinhVienRepo;
         this.giangVienRepo = giangVienRepo;
         this.khoaRepo = khoaRepo;
         this.lopRepo = lopRepo;
-        this.helper = helper;
+        this.userHelper = userHelper;
     }
 
     public UserService(SinhVienRepository sinhVienRepo, GiangVienRepository giangVienRepo,
@@ -46,19 +46,19 @@ public class UserService {
 
     @Transactional
     public SinhVienDTO createSinhVien(SinhVienDTO dto) {
-        SinhVien sv = helper.prepareNewStudent(dto, sinhVienRepo);
+        SinhVien sv = userHelper.prepareNewStudent(dto, sinhVienRepo);
         return SinhVienDTO.from(sinhVienRepo.save(sv));
     }
 
     @Transactional
     public SinhVienDTO updateSinhVien(String maSv, SinhVienDTO dto) {
-        SinhVien sv = helper.prepareUpdatedStudent(maSv, dto, sinhVienRepo);
+        SinhVien sv = userHelper.prepareUpdatedStudent(maSv, dto, sinhVienRepo);
         return SinhVienDTO.from(sinhVienRepo.save(sv));
     }
 
     @Transactional
     public void deleteSinhVien(String maSv) {
-        helper.requireStudentExists(maSv, sinhVienRepo);
+        userHelper.requireStudentExists(maSv, sinhVienRepo);
         sinhVienRepo.deleteByMaSv(maSv);
     }
 
@@ -73,7 +73,7 @@ public class UserService {
 
     @Transactional
     public GiangVienDTO createGiangVien(GiangVienDTO dto) {
-        GiangVien gv = helper.prepareNewLecturer(dto, giangVienRepo);
+        GiangVien gv = userHelper.prepareNewLecturer(dto, giangVienRepo);
         return GiangVienDTO.from(giangVienRepo.save(gv));
     }
 
@@ -82,6 +82,6 @@ public class UserService {
     }
 
     public List<LopDTO> getLopByKhoa(String maKhoa) {
-        return helper.fetchClasses(maKhoa, lopRepo).stream().map(LopDTO::from).toList();
+        return userHelper.fetchClasses(maKhoa, lopRepo).stream().map(LopDTO::from).toList();
     }
 }

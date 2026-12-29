@@ -28,7 +28,7 @@ public class WsTicketService {
 
     private final StringRedisTemplate redis;
     private final ObjectMapper mapper;
-    private final WsTicketHelper helper;
+    private final WsTicketHelper wsTicketHelper;
     private final Map<String, TicketSession> fallbackStore = new ConcurrentHashMap<>();
 
     @Autowired
@@ -39,15 +39,15 @@ public class WsTicketService {
         this.mapper = mapper != null
                 ? mapper
                 : new ObjectMapper().registerModule(new JavaTimeModule());
-        this.helper = new WsTicketHelper();
+        this.wsTicketHelper = new WsTicketHelper();
     }
 
     public String issueTicket(String authRole, String authMaDinhDanh, String authName) {
         if (TopicAuthUtils.isBlank(authMaDinhDanh)) {
             throw new SecurityException("Bạn cần đăng nhập để lấy vé kết nối chat realtime");
         }
-        String token = helper.generateToken();
-        TicketSession session = helper.buildSession(authRole, authMaDinhDanh, authName);
+        String token = wsTicketHelper.generateToken();
+        TicketSession session = wsTicketHelper.buildSession(authRole, authMaDinhDanh, authName);
         if (!saveToRedis(token, session)) {
             saveToFallback(token, session);
         }
@@ -80,7 +80,7 @@ public class WsTicketService {
             String json = redis.opsForValue().getAndDelete(KEY_PREFIX + key);
             if (json == null) return Optional.empty();
             TicketSession session = mapper.readValue(json, TicketSession.class);
-            return helper.isValid(session) ? Optional.of(session) : Optional.empty();
+            return wsTicketHelper.isValid(session) ? Optional.of(session) : Optional.empty();
         } catch (Exception e) {
             log.warn("Redis lỗi khi đọc vé WS, kiểm tra bộ nhớ tạm: {}", e.getMessage());
             return Optional.empty();
@@ -88,13 +88,13 @@ public class WsTicketService {
     }
 
     private void saveToFallback(String token, TicketSession session) {
-        helper.pruneExpired(fallbackStore);
+        wsTicketHelper.pruneExpired(fallbackStore);
         fallbackStore.put(token, session);
     }
 
     private Optional<TicketSession> readFromFallback(String key) {
-        helper.pruneExpired(fallbackStore);
+        wsTicketHelper.pruneExpired(fallbackStore);
         TicketSession session = fallbackStore.remove(key);
-        return helper.isValid(session) ? Optional.of(session) : Optional.empty();
+        return wsTicketHelper.isValid(session) ? Optional.of(session) : Optional.empty();
     }
 }

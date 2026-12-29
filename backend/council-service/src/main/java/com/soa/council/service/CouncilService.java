@@ -22,17 +22,17 @@ public class CouncilService {
     private final HoiDongRepository hoiDongRepo;
     private final ThanhVienHoiDongRepository thanhVienRepo;
     private final PhanCongDeTaiRepository phanCongRepo;
-    private final CouncilHelper helper;
+    private final CouncilHelper councilHelper;
 
     @Autowired
     public CouncilService(HoiDongRepository hoiDongRepo,
                           ThanhVienHoiDongRepository thanhVienRepo,
                           PhanCongDeTaiRepository phanCongRepo,
-                          CouncilHelper helper) {
+                          CouncilHelper councilHelper) {
         this.hoiDongRepo = hoiDongRepo;
         this.thanhVienRepo = thanhVienRepo;
         this.phanCongRepo = phanCongRepo;
-        this.helper = helper;
+        this.councilHelper = councilHelper;
     }
 
     public CouncilService(HoiDongRepository hoiDongRepo,
@@ -47,38 +47,38 @@ public class CouncilService {
 
     @Transactional
     public HoiDongDTO taoHoiDong(TaoHoiDongRequest req, String authRole) {
-        HoiDong saved = hoiDongRepo.save(helper.buildNewCouncil(req));
-        return helper.toDto(saved, List.of(), List.of());
+        HoiDong saved = hoiDongRepo.save(councilHelper.buildNewCouncil(req));
+        return councilHelper.toDto(saved, List.of(), List.of());
     }
 
     public List<HoiDongDTO> getAllHoiDong() {
-        return helper.buildAllCouncilDtos(hoiDongRepo.findAll());
+        return councilHelper.buildAllCouncilDtos(hoiDongRepo.findAll());
     }
 
     public HoiDongDTO getHoiDongByMa(String maHoiDong) {
-        HoiDong hd = helper.findCouncilOrThrow(maHoiDong);
+        HoiDong hd = councilHelper.findCouncilOrThrow(maHoiDong);
         List<ThanhVienHoiDong> members = thanhVienRepo.findByMaHoiDong(maHoiDong);
         List<PhanCongDeTai> topics = phanCongRepo.findByMaHoiDong(maHoiDong);
-        return helper.toDto(hd, members, topics);
+        return councilHelper.toDto(hd, members, topics);
     }
 
     @Transactional
     public ThanhVienHoiDongDTO phanCongGiangVien(String maHd, PhanCongGVRequest req, String role) {
-        helper.findCouncilOrThrow(maHd);
-        ThanhVienHoiDong saved = thanhVienRepo.save(helper.buildCouncilMember(maHd, req));
-        return helper.toMemberDto(saved);
+        councilHelper.findCouncilOrThrow(maHd);
+        ThanhVienHoiDong saved = thanhVienRepo.save(councilHelper.buildCouncilMember(maHd, req));
+        return councilHelper.toMemberDto(saved);
     }
 
     @Transactional
     public PhanCongDeTaiDTO ganDeTai(String maHd, GanDeTaiRequest req, String role) {
-        HoiDong hd = helper.findCouncilOrThrow(maHd);
-        PhanCongDeTai saved = phanCongRepo.save(helper.buildTopicAssignment(hd, req));
-        return helper.toAssignmentDto(saved);
+        HoiDong hd = councilHelper.findCouncilOrThrow(maHd);
+        PhanCongDeTai saved = phanCongRepo.save(councilHelper.buildTopicAssignment(hd, req));
+        return councilHelper.toAssignmentDto(saved);
     }
 
     @Transactional
     public void xoaHoiDong(String maHoiDong, String authRole) {
-        HoiDong hd = helper.findCouncilOrThrow(maHoiDong);
+        HoiDong hd = councilHelper.findCouncilOrThrow(maHoiDong);
         thanhVienRepo.deleteByMaHoiDong(maHoiDong);
         phanCongRepo.deleteByMaHoiDong(maHoiDong);
         hoiDongRepo.delete(hd);
@@ -86,13 +86,13 @@ public class CouncilService {
 
     @Transactional
     public void xoaThanhVien(String maHoiDong, Long thanhVienId, String authRole) {
-        ThanhVienHoiDong tv = helper.timThanhVienHoiDong(maHoiDong, thanhVienId);
+        ThanhVienHoiDong tv = councilHelper.timThanhVienHoiDong(maHoiDong, thanhVienId);
         thanhVienRepo.delete(tv);
     }
 
     @Transactional
     public void goDeTai(String maHoiDong, Long phanCongId, String authRole) {
-        PhanCongDeTai pc = helper.timPhanCongDeTai(maHoiDong, phanCongId);
+        PhanCongDeTai pc = councilHelper.timPhanCongDeTai(maHoiDong, phanCongId);
         phanCongRepo.delete(pc);
     }
 }

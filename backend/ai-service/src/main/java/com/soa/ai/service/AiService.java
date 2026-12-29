@@ -21,19 +21,19 @@ public class AiService {
     private final VectorEmbeddingService embeddingService;
     private final ChatSummaryService chatSummaryService;
     private final ChatClient chatClient;
-    private final AiHelper helper;
+    private final AiHelper aiHelper;
 
     @Autowired
     public AiService(TomTatChatRepository tomTatChatRepository,
                      VectorEmbeddingService embeddingService,
                      ChatSummaryService chatSummaryService,
                      ChatClient chatClient,
-                     AiHelper helper) {
+                     AiHelper aiHelper) {
         this.tomTatChatRepository = tomTatChatRepository;
         this.embeddingService = embeddingService;
         this.chatSummaryService = chatSummaryService;
         this.chatClient = chatClient;
-        this.helper = helper;
+        this.aiHelper = aiHelper;
     }
 
     public AiService(VectorIndexRepository vectorIndexRepository,
@@ -48,33 +48,33 @@ public class AiService {
     }
 
     List<TextSegment> tachNoiDungTaiLieu(byte[] fileBytes, String fileName) {
-        return helper.tachNoiDungTaiLieu(fileBytes, fileName);
+        return aiHelper.tachNoiDungTaiLieu(fileBytes, fileName);
     }
 
     public int reindexAll(String role, String maUser) {
-        helper.requireAdmin(role);
+        aiHelper.requireAdmin(role);
         int dim = embeddingService.getEmbeddingDim();
-        Map<String, DeTaiClientDTO> topicMap = helper.fetchTopicMap();
-        topicMap.values().forEach(dt -> helper.upsertVector(
-                "DETAI", dt.maDeTai(), dt.maDeTai(), dt.tenDeTai(), helper.buildTopicText(dt), dim));
-        return topicMap.size() + helper.danhChiMucTaiLieu(topicMap, role, maUser, dim);
+        Map<String, DeTaiClientDTO> topicMap = aiHelper.fetchTopicMap();
+        topicMap.values().forEach(dt -> aiHelper.upsertVector(
+                "DETAI", dt.maDeTai(), dt.maDeTai(), dt.tenDeTai(), aiHelper.buildTopicText(dt), dim));
+        return topicMap.size() + aiHelper.danhChiMucTaiLieu(topicMap, role, maUser, dim);
     }
 
     public List<SemanticSearchItem> semanticSearch(SemanticSearchRequest req, String role, String maUser) {
-        helper.validateSearchRequest(req, maUser);
+        aiHelper.validateSearchRequest(req, maUser);
         double[] queryVec = embeddingService.embedText(req.query());
-        return helper.rankSearchResults(req, queryVec, helper.fetchTopicMap(), role, maUser);
+        return aiHelper.rankSearchResults(req, queryVec, aiHelper.fetchTopicMap(), role, maUser);
     }
 
     public TomTatChatResponse summarizeUnreadChat(String maDeTai, String role, String maUser) {
-        helper.requireLoggedIn(maUser, "AI tóm tắt tin nhắn");
-        List<TinNhanClientDTO> unread = helper.fetchUnreadMessages(chatClient, maDeTai, role, maUser);
-        if (unread.isEmpty()) return helper.emptySummaryResponse(maDeTai);
+        aiHelper.requireLoggedIn(maUser, "AI tóm tắt tin nhắn");
+        List<TinNhanClientDTO> unread = aiHelper.fetchUnreadMessages(chatClient, maDeTai, role, maUser);
+        if (unread.isEmpty()) return aiHelper.emptySummaryResponse(maDeTai);
 
         Long maxId = unread.get(unread.size() - 1).id();
         return tomTatChatRepository
                 .findTopByMaDeTaiAndMaNguoiDungAndDenMsgIdOrderByNgayTaoDesc(maDeTai, maUser, maxId)
-                .map(helper::toCachedSummaryResponse)
+                .map(aiHelper::toCachedSummaryResponse)
                 .orElseGet(() -> luuTomTatChat(maDeTai, maUser, maxId, unread));
     }
 
@@ -82,7 +82,7 @@ public class AiService {
                                                     Long maxId, List<TinNhanClientDTO> unread) {
         ChatSummaryService.SummaryResult res = chatSummaryService.summarize(maDeTai, unread);
         TomTatChat saved = tomTatChatRepository.save(
-                helper.buildSummaryEntity(maDeTai, maUser, maxId, unread.size(), res));
+                aiHelper.buildSummaryEntity(maDeTai, maUser, maxId, unread.size(), res));
         return new TomTatChatResponse(
                 maDeTai, unread.size(), maxId, res.text(), res.source(), saved.getNgayTao());
     }

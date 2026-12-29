@@ -35,7 +35,7 @@ public class StorageService {
 
     private final TaiLieuRepository taiLieuRepository;
     private final TaiLieuQuyenXemRepository quyenXemRepository;
-    private final StorageHelper helper;
+    private final StorageHelper storageHelper;
 
     @Value("${app.storage.upload-dir}")
     private String uploadDir;
@@ -45,10 +45,10 @@ public class StorageService {
     @Autowired
     public StorageService(TaiLieuRepository taiLieuRepository,
                           TaiLieuQuyenXemRepository quyenXemRepository,
-                          StorageHelper helper) {
+                          StorageHelper storageHelper) {
         this.taiLieuRepository = taiLieuRepository;
         this.quyenXemRepository = quyenXemRepository;
-        this.helper = helper;
+        this.storageHelper = storageHelper;
     }
 
     public StorageService(TaiLieuRepository taiLieuRepository,
@@ -61,52 +61,52 @@ public class StorageService {
 
     @PostConstruct
     public void init() {
-        rootPath = helper.initStorageRoot(uploadDir, SEED_TEMPLATES);
+        rootPath = storageHelper.initStorageRoot(uploadDir, SEED_TEMPLATES);
     }
 
     public boolean checkUploadPermission(String maDeTai, String role, String maUser) {
-        return helper.canManageTopic(helper.fetchTopicInfo(maDeTai, false), role, maUser);
+        return storageHelper.canManageTopic(storageHelper.fetchTopicInfo(maDeTai, false), role, maUser);
     }
 
     @Transactional
     public TaiLieuDTO uploadFile(String maDeTai, String loaiTaiLieu, String cheDoXem,
                                  List<String> viewers, String role, String maUser,
                                  String authUser, MultipartFile file) {
-        return helper.executeUpload(
+        return storageHelper.executeUpload(
                 rootPath, maDeTai, loaiTaiLieu, cheDoXem, viewers, role, maUser, authUser, file);
     }
 
     public HoSoDeTaiStatusDTO getHoSoStatus(String maDeTai) {
         String code = TopicAuthUtils.requireText(maDeTai, "Mã đề tài không được để trống");
-        return helper.buildDocumentStatus(code, taiLieuRepository.findByMaDeTaiOrderByNgayUploadDesc(code));
+        return storageHelper.buildDocumentStatus(code, taiLieuRepository.findByMaDeTaiOrderByNgayUploadDesc(code));
     }
 
     public List<TaiLieuDTO> getAllTaiLieu(String q, String loai, String maDeTai,
                                           String role, String maUser) {
-        List<TaiLieu> source = helper.fetchDocumentsSource(maDeTai);
-        return helper.locTaiLieuDuocXem(source, q, loai, role, maUser);
+        List<TaiLieu> source = storageHelper.fetchDocumentsSource(maDeTai);
+        return storageHelper.locTaiLieuDuocXem(source, q, loai, role, maUser);
     }
 
     @Transactional
     public TaiLieuDTO updateVisibility(Long id, CapNhatQuyenXemRequest req, String role, String maUser) {
-        return helper.executeUpdateVisibility(findByIdOrThrow(id), req, role, maUser);
+        return storageHelper.executeUpdateVisibility(findByIdOrThrow(id), req, role, maUser);
     }
 
     public FileDownload downloadFile(Long id, String role, String maUser) {
         TaiLieu tl = findByIdOrThrow(id);
-        helper.requireCanDownload(tl, role, maUser);
-        return helper.loadFileResource(rootPath, tl);
+        storageHelper.requireCanDownload(tl, role, maUser);
+        return storageHelper.loadFileResource(rootPath, tl);
     }
 
     @Transactional
     public void deleteFile(Long id, String role, String maUser) {
         TaiLieu tl = findByIdOrThrow(id);
-        DeTaiClientDTO dt = helper.fetchTopicInfo(tl.getMaDeTai(), false);
-        helper.requireCanManageTopic(dt, role, maUser, "Bạn không có quyền xóa tài liệu này");
-        helper.checkDeleteAllowed(tl, dt);
+        DeTaiClientDTO dt = storageHelper.fetchTopicInfo(tl.getMaDeTai(), false);
+        storageHelper.requireCanManageTopic(dt, role, maUser, "Bạn không có quyền xóa tài liệu này");
+        storageHelper.checkDeleteAllowed(tl, dt);
         quyenXemRepository.deleteByTaiLieuId(id);
         taiLieuRepository.delete(tl);
-        helper.deleteFileQuietly(helper.resolveFilePath(rootPath, tl.getDuongDan()));
+        storageHelper.deleteFileQuietly(storageHelper.resolveFilePath(rootPath, tl.getDuongDan()));
     }
 
     private TaiLieu findByIdOrThrow(Long id) {

@@ -17,12 +17,12 @@ import java.util.List;
 public class ChatService {
 
     private final TinNhanRepository tinNhanRepo;
-    private final ChatHelper helper;
+    private final ChatHelper chatHelper;
 
     @Autowired
-    public ChatService(TinNhanRepository tinNhanRepo, ChatHelper helper) {
+    public ChatService(TinNhanRepository tinNhanRepo, ChatHelper chatHelper) {
         this.tinNhanRepo = tinNhanRepo;
-        this.helper = helper;
+        this.chatHelper = chatHelper;
     }
 
     public ChatService(TinNhanRepository tinNhanRepo,
@@ -32,44 +32,44 @@ public class ChatService {
     }
 
     public DeTaiClientDTO verifyParticipant(String maDeTai, String role, String maUser) {
-        return helper.layDeTaiHopLe(maDeTai, role, maUser);
+        return chatHelper.layDeTaiHopLe(maDeTai, role, maUser);
     }
 
     public List<PhongChatDTO> getMyRooms(String role, String maUser) {
-        return helper.buildMyRooms(role, maUser);
+        return chatHelper.buildMyRooms(role, maUser);
     }
 
     public LichSuChatResponse getChatHistory(String maDeTai, String role, String maUser) {
-        DeTaiClientDTO dt = helper.layDeTaiHopLe(maDeTai, role, maUser);
+        DeTaiClientDTO dt = chatHelper.layDeTaiHopLe(maDeTai, role, maUser);
         List<TinNhan> all = tinNhanRepo.findByMaDeTaiOrderByIdAsc(maDeTai);
-        long lastReadId = helper.getLastReadMessageId(maDeTai, maUser);
+        long lastReadId = chatHelper.getLastReadMessageId(maDeTai, maUser);
         long unread = TopicAuthUtils.isBlank(maUser) ? 0L
                 : tinNhanRepo.countByMaDeTaiAndIdGreaterThanAndMaNguoiGuiNot(maDeTai, lastReadId, maUser);
-        return new LichSuChatResponse(maDeTai, dt.tenDeTai(), lastReadId, unread, helper.toDtoList(all));
+        return new LichSuChatResponse(maDeTai, dt.tenDeTai(), lastReadId, unread, chatHelper.toDtoList(all));
     }
 
     @Transactional
     public TinNhanDTO sendMessage(String maDeTai, String noiDung,
                                   String role, String maUser, String tenUser) {
-        TinNhan msg = helper.buildMessage(maDeTai, noiDung, role, maUser, tenUser);
-        helper.layDeTaiHopLe(maDeTai, role, maUser);
+        TinNhan msg = chatHelper.buildMessage(maDeTai, noiDung, role, maUser, tenUser);
+        chatHelper.layDeTaiHopLe(maDeTai, role, maUser);
         TinNhan saved = tinNhanRepo.save(msg);
-        helper.updateLastReadMessageId(maDeTai, maUser, saved.getId());
-        return helper.toDto(saved);
+        chatHelper.updateLastReadMessageId(maDeTai, maUser, saved.getId());
+        return chatHelper.toDto(saved);
     }
 
     @Transactional
     public void markAsRead(String maDeTai, Long lastReadMsgId, String role, String maUser) {
-        helper.layDeTaiHopLe(maDeTai, role, maUser);
+        chatHelper.layDeTaiHopLe(maDeTai, role, maUser);
         if (TopicAuthUtils.isBlank(maUser)) return;
-        long targetId = helper.resolveLastMessageId(maDeTai, lastReadMsgId);
-        helper.updateLastReadMessageId(maDeTai, maUser, targetId);
+        long targetId = chatHelper.resolveLastMessageId(maDeTai, lastReadMsgId);
+        chatHelper.updateLastReadMessageId(maDeTai, maUser, targetId);
     }
 
     public List<TinNhanDTO> getUnreadMessages(String maDeTai, String role, String maUser) {
-        helper.layDeTaiHopLe(maDeTai, role, maUser);
-        long lastReadId = helper.getLastReadMessageId(maDeTai, maUser);
+        chatHelper.layDeTaiHopLe(maDeTai, role, maUser);
+        long lastReadId = chatHelper.getLastReadMessageId(maDeTai, maUser);
         List<TinNhan> unread = tinNhanRepo.findByMaDeTaiAndIdGreaterThanOrderByIdAsc(maDeTai, lastReadId);
-        return helper.toDtoList(unread);
+        return chatHelper.toDtoList(unread);
     }
 }

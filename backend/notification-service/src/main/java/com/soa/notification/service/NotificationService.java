@@ -21,12 +21,12 @@ public class NotificationService {
     private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
 
     private final ThongBaoRepository thongBaoRepository;
-    private final NotificationHelper helper;
+    private final NotificationHelper notificationHelper;
 
     @Autowired
-    public NotificationService(ThongBaoRepository thongBaoRepository, NotificationHelper helper) {
+    public NotificationService(ThongBaoRepository thongBaoRepository, NotificationHelper notificationHelper) {
         this.thongBaoRepository = thongBaoRepository;
-        this.helper = helper;
+        this.notificationHelper = notificationHelper;
     }
 
     public NotificationService(ThongBaoRepository thongBaoRepository) {
@@ -34,25 +34,25 @@ public class NotificationService {
     }
 
     public List<ThongBaoDTO> getThongBaoByNguoiNhan(String maNguoiNhan, String authRole, String authMaDinhDanh) {
-        helper.checkOwnerOrAdmin(maNguoiNhan, authRole, authMaDinhDanh);
+        notificationHelper.checkOwnerOrAdmin(maNguoiNhan, authRole, authMaDinhDanh);
         return thongBaoRepository.findByMaNguoiNhanOrderByNgayGuiDesc(maNguoiNhan)
-                .stream().map(helper::toDto).toList();
+                .stream().map(notificationHelper::toDto).toList();
     }
 
     @Transactional
     public void danhDauDaDoc(Long id, String authRole, String authMaDinhDanh) {
         ThongBao tb = thongBaoRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy thông báo: " + id));
-        helper.checkOwnerOrAdmin(tb.getMaNguoiNhan(), authRole, authMaDinhDanh);
+        notificationHelper.checkOwnerOrAdmin(tb.getMaNguoiNhan(), authRole, authMaDinhDanh);
         tb.setDaDoc(true);
         thongBaoRepository.save(tb);
     }
 
     @Transactional
     public ThongBaoDTO guiThongBao(GuiThongBaoRequest req, String authRole, boolean isInternalCall) {
-        helper.checkCanSend(authRole, isInternalCall);
-        ThongBao tb = helper.buildThongBao(req);
-        return helper.toDto(thongBaoRepository.save(tb));
+        notificationHelper.checkCanSend(authRole, isInternalCall);
+        ThongBao tb = notificationHelper.buildThongBao(req);
+        return notificationHelper.toDto(thongBaoRepository.save(tb));
     }
 
     @Transactional
