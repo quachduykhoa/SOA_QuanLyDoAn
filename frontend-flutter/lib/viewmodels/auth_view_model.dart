@@ -115,7 +115,8 @@ class AuthViewModel extends ChangeNotifier {
   Future<bool> doiMatKhauLanDau(String matKhauCu, String matKhauMoi) =>
       _run(() async {
         await model.doiMatKhau(matKhauCu, matKhauMoi);
-        await logout();
+        model.clearLocalToken();
+        _clearState();
         return true;
       }, false);
 

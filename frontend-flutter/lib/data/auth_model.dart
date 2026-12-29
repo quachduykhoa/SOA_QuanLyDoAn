@@ -92,6 +92,10 @@ class AuthModel {
     }
   }
 
+  void clearLocalToken() {
+    client.accessToken = null;
+  }
+
   Future<List<ThongBao>> getThongBao(String maNguoiNhan) =>
       client.getList('/thong-bao/$maNguoiNhan', ThongBao.fromJson);
 

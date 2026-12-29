@@ -27,6 +27,7 @@ class ApiClient {
     '/auth/register',
     '/auth/refresh',
     '/auth/logout',
+    '/auth/doi-mat-khau',
     '/auth/quen-mat-khau',
     '/auth/dat-lai-mat-khau',
   };
@@ -146,7 +147,7 @@ class ApiClient {
     if (res.statusCode == 401 && await _tryRefresh(path)) {
       res = await request();
     }
-    return _decode(res);
+    return _decode(res, path);
   }
 
   Future<bool> _tryRefresh(String path) async {
@@ -192,14 +193,16 @@ class ApiClient {
     }
   }
 
-  Never _throwHttpError(int statusCode, String message) {
-    if (statusCode == 401 && accessToken != null) {
+  Never _throwHttpError(int statusCode, String message, [String? path]) {
+    if (statusCode == 401 &&
+        accessToken != null &&
+        (path == null || !_noRefreshPaths.contains(path))) {
       onUnauthorized?.call(message);
     }
     throw ApiException(message, statusCode);
   }
 
-  dynamic _decode(http.Response res) {
+  dynamic _decode(http.Response res, [String? path]) {
     final json = _parseJson(res.bodyBytes);
     if (res.statusCode < 200 ||
         res.statusCode >= 300 ||
@@ -207,6 +210,7 @@ class ApiClient {
       _throwHttpError(
         res.statusCode,
         json['message']?.toString() ?? 'Lỗi máy chủ (${res.statusCode})',
+        path,
       );
     }
     return json['data'];

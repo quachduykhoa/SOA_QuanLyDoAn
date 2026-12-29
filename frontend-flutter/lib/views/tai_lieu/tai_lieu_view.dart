@@ -89,7 +89,16 @@ class _TaiLieuViewState extends State<TaiLieuView> {
         final rawTopics = widget.deTaiViewModel?.myTopics ?? const <DeTai>[];
         final uploadTopics = (user != null && user.isStudent)
             ? rawTopics
-                  .where((t) => t.maSvChuNhiem == user.maDinhDanh)
+                  .where(
+                    (t) =>
+                        t.maSvChuNhiem == user.maDinhDanh ||
+                        t.thanhVienList.any(
+                          (m) =>
+                              m.maSv == user.maDinhDanh &&
+                              (m.vaiTroThanhVien == 'CHU_NHIEM' ||
+                                  m.vaiTroThanhVien == 'DAI_DIEN'),
+                        ),
+                  )
                   .toList()
             : rawTopics;
         final canUpload =
