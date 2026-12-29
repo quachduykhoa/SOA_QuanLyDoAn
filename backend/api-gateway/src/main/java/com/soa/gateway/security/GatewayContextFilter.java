@@ -22,6 +22,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
 
 @Component
 public class GatewayContextFilter implements GlobalFilter, Ordered {
@@ -56,9 +57,12 @@ public class GatewayContextFilter implements GlobalFilter, Ordered {
                 .filter(JwtAuthenticationToken.class::isInstance)
                 .cast(JwtAuthenticationToken.class)
                 .map(JwtAuthenticationToken::getToken)
-                .flatMap(jwt -> handleAuthenticated(exchange, chain, request, method, path, jwt))
-                .switchIfEmpty(Mono.defer(() -> chain.filter(exchange.mutate()
-                        .request(signRequest(request, method, path, null)).build())));
+                .map(Optional::of)
+                .defaultIfEmpty(Optional.empty())
+                .flatMap(jwtOpt -> jwtOpt
+                        .map(jwt -> handleAuthenticated(exchange, chain, request, method, path, jwt))
+                        .orElseGet(() -> chain.filter(exchange.mutate()
+                                .request(signRequest(request, method, path, null)).build())));
     }
 
     private Mono<Void> handleAuthenticated(ServerWebExchange exchange, GatewayFilterChain chain,

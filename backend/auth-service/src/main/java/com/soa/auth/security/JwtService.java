@@ -50,8 +50,10 @@ public class JwtService {
             RSAPublicKey publicKey;
             RSAPrivateKey privateKey;
             if (privateKeyPem != null && !privateKeyPem.isBlank() && publicKeyPem != null && !publicKeyPem.isBlank()) {
-                privateKey = RsaKeyConverters.pkcs8().convert(new ByteArrayInputStream(privateKeyPem.getBytes(StandardCharsets.UTF_8)));
-                publicKey = RsaKeyConverters.x509().convert(new ByteArrayInputStream(publicKeyPem.getBytes(StandardCharsets.UTF_8)));
+                String priv = privateKeyPem.replace("\\n", "\n");
+                String pub = publicKeyPem.replace("\\n", "\n");
+                privateKey = RsaKeyConverters.pkcs8().convert(new ByteArrayInputStream(priv.getBytes(StandardCharsets.UTF_8)));
+                publicKey = RsaKeyConverters.x509().convert(new ByteArrayInputStream(pub.getBytes(StandardCharsets.UTF_8)));
                 log.info("Đã nạp cặp khóa RSA-2048 từ cấu hình môi trường (kid={})", keyId);
             } else {
                 KeyPairGenerator gen = KeyPairGenerator.getInstance("RSA");

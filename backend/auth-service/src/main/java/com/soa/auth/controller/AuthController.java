@@ -163,7 +163,7 @@ public class AuthController {
     private <T> ResponseEntity<ApiResponse<T>> withRefreshCookie(
             HttpStatus status, String value, Duration maxAge, String message, T data) {
         ResponseCookie cookie = ResponseCookie.from(REFRESH_COOKIE, value)
-                .httpOnly(true).secure(cookieSecure).sameSite("Strict")
+                .httpOnly(true).secure(cookieSecure).sameSite(cookieSecure ? "None" : "Lax")
                 .path("/api/v1/auth").maxAge(maxAge).build();
         return ResponseEntity.status(status)
                 .header(HttpHeaders.SET_COOKIE, cookie.toString())
