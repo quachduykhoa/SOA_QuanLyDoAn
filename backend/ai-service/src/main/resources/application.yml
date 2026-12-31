@@ -39,3 +39,4 @@ app:
     chat-url: ${CHAT_SERVICE_URL:http://localhost:8090}
   ai:
     gemini-api-key: ${GEMINI_API_KEY:}
+    gemini-model: ${GEMINI_MODEL:gemini-flash-lite-latest}

@@ -9,7 +9,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.Duration;
-import java.util.Optional;
 
 @Configuration
 public class LangChain4jConfig {
@@ -17,16 +16,19 @@ public class LangChain4jConfig {
     private static final Logger log = LoggerFactory.getLogger(LangChain4jConfig.class);
 
     @Bean
-    public Optional<ChatLanguageModel> geminiChatModel(@Value("${app.ai.gemini-api-key:}") String apiKey) {
+    public ChatLanguageModel geminiChatModel(
+            @Value("${app.ai.gemini-api-key:}") String apiKey,
+            @Value("${app.ai.gemini-model:gemini-flash-lite-latest}") String modelName) {
         if (apiKey == null || apiKey.isBlank()) {
             log.info("GEMINI_API_KEY chưa được cấu hình — ChatSummaryService dùng chế độ local extractive.");
-            return Optional.empty();
+            return null;
         }
-        return Optional.of(GoogleAiGeminiChatModel.builder()
+        log.info("Đã kích hoạt Gemini ChatLanguageModel ({})", modelName.trim());
+        return GoogleAiGeminiChatModel.builder()
                 .apiKey(apiKey.trim())
-                .modelName("gemini-2.0-flash")
+                .modelName(modelName.trim())
                 .temperature(0.2)
                 .timeout(Duration.ofSeconds(30))
-                .build());
+                .build();
     }
 }

@@ -158,12 +158,14 @@ public class AiHelper {
         return map;
     }
 
-    public double[] resolveVector(VectorIndex cached, String fallbackText, int expectedDim) {
+    public double scoreAgainst(VectorIndex cached, String fallbackText,
+                               double[] queryVec, double[] localQueryVec) {
         if (cached != null) {
             double[] vec = embeddingService.fromJson(cached.getEmbeddingJson());
-            if (vec.length == expectedDim) return vec;
+            if (vec.length == queryVec.length) return embeddingService.cosineSimilarity(queryVec, vec);
+            if (vec.length == localQueryVec.length) return embeddingService.cosineSimilarity(localQueryVec, vec);
         }
-        return embeddingService.embedText(fallbackText);
+        return embeddingService.cosineSimilarity(localQueryVec, embeddingService.taoVectorNguNghia(fallbackText));
     }
 
     public String safe(String s) {
@@ -188,13 +190,12 @@ public class AiHelper {
         return count;
     }
 
-    public List<SemanticSearchItem> scoreTopics(double[] queryVec, Map<String, DeTaiClientDTO> topicMap) {
-        int expectedDim = queryVec.length;
+    public List<SemanticSearchItem> scoreTopics(double[] queryVec, double[] localQueryVec,
+                                                Map<String, DeTaiClientDTO> topicMap) {
         Map<String, VectorIndex> topicVectors = loadVectorMap("DETAI");
         List<SemanticSearchItem> results = new ArrayList<>();
         for (DeTaiClientDTO dt : topicMap.values()) {
-            double[] vec = resolveVector(topicVectors.get(dt.maDeTai()), buildTopicText(dt), expectedDim);
-            double score = embeddingService.cosineSimilarity(queryVec, vec);
+            double score = scoreAgainst(topicVectors.get(dt.maDeTai()), buildTopicText(dt), queryVec, localQueryVec);
             if (score > 0.05) {
                 results.add(new SemanticSearchItem("DETAI", dt.maDeTai(), dt.maDeTai(), dt.tenDeTai(),
                         "GVHD: " + safe(dt.tenGvhd()) + " • Lĩnh vực: " + safe(dt.linhVuc()),
@@ -204,9 +205,9 @@ public class AiHelper {
         return results;
     }
 
-    public List<SemanticSearchItem> scoreDocuments(double[] queryVec, Map<String, DeTaiClientDTO> topicMap,
+    public List<SemanticSearchItem> scoreDocuments(double[] queryVec, double[] localQueryVec,
+                                                   Map<String, DeTaiClientDTO> topicMap,
                                                    String authRole, String authMaDinhDanh) {
-        int expectedDim = queryVec.length;
         Map<String, VectorIndex> docVectors = loadVectorMap("TAILIEU");
         Map<String, List<VectorIndex>> chunksByDocId = loadChunksByDocId();
         List<SemanticSearchItem> results = new ArrayList<>();
@@ -217,14 +218,15 @@ public class AiHelper {
                 if ("CHI_MINH_TOI".equalsIgnoreCase(tl.cheDoXem())) continue;
                 String docId = String.valueOf(tl.id());
                 DeTaiClientDTO topic = topicMap.get(tl.maDeTai());
-                double[] docVec = resolveVector(docVectors.get(docId), buildDocumentText(tl, topic), expectedDim);
-                double bestScore = embeddingService.cosineSimilarity(queryVec, docVec);
+                double bestScore = scoreAgainst(docVectors.get(docId), buildDocumentText(tl, topic), queryVec, localQueryVec);
                 String matchedSnippet = null;
 
                 for (VectorIndex chunkIdx : chunksByDocId.getOrDefault(docId, List.of())) {
                     double[] chunkVec = embeddingService.fromJson(chunkIdx.getEmbeddingJson());
-                    if (chunkVec.length != expectedDim) continue;
-                    double chunkScore = embeddingService.cosineSimilarity(queryVec, chunkVec);
+                    double[] qv = chunkVec.length == queryVec.length ? queryVec
+                            : (chunkVec.length == localQueryVec.length ? localQueryVec : null);
+                    if (qv == null) continue;
+                    double chunkScore = embeddingService.cosineSimilarity(qv, chunkVec);
                     if (chunkScore > bestScore) {
                         bestScore = chunkScore;
                         String clean = safe(chunkIdx.getVanBanNguon()).replaceAll("\\s+", " ").trim();
@@ -312,10 +314,13 @@ public class AiHelper {
                                                       String role, String maUser) {
         String loai = normalizeSearchType(req.loai());
         int topK = normalizeTopK(req.topK());
+        double[] localQueryVec = embeddingService.taoVectorNguNghia(req.query());
         List<SemanticSearchItem> results = new ArrayList<>();
-        if ("ALL".equals(loai) || "DETAI".equals(loai)) results.addAll(scoreTopics(queryVec, topicMap));
+        if ("ALL".equals(loai) || "DETAI".equals(loai)) {
+            results.addAll(scoreTopics(queryVec, localQueryVec, topicMap));
+        }
         if ("ALL".equals(loai) || "TAILIEU".equals(loai)) {
-            results.addAll(scoreDocuments(queryVec, topicMap, role, maUser));
+            results.addAll(scoreDocuments(queryVec, localQueryVec, topicMap, role, maUser));
         }
         results.sort(Comparator.comparingDouble(SemanticSearchItem::similarityScore).reversed());
         return results.size() > topK ? results.subList(0, topK) : results;

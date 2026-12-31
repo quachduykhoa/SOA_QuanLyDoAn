@@ -21,7 +21,7 @@ public class VectorEmbeddingService {
     private static final int LOCAL_DIM = 256;
     private static final int GEMINI_DIM = 768;
     private static final String GEMINI_EMBED_URL =
-            "https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent";
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent";
 
     private static final Map<String, List<String>> SYNONYM_GROUPS = Map.ofEntries(
             Map.entry("ai", List.of("ai", "tri tue nhan tao", "artificial intelligence", "hoc may", "machine learning", "hoc sau", "deep learning", "cnn", "neural", "no ron")),
@@ -35,6 +35,7 @@ public class VectorEmbeddingService {
     private final String geminiApiKey;
     private final ObjectMapper objectMapper;
     private final RestClient restClient;
+    private volatile long embedCooldownUntilMs = 0L;
 
     @Autowired
     public VectorEmbeddingService(@Value("${app.ai.gemini-api-key:}") String geminiApiKey,
@@ -54,7 +55,7 @@ public class VectorEmbeddingService {
     public double[] embedText(String text) {
         String safe = text != null ? text.trim() : "";
         if (safe.isEmpty()) return new double[LOCAL_DIM];
-        if (!geminiApiKey.isEmpty()) {
+        if (!geminiApiKey.isEmpty() && System.currentTimeMillis() >= embedCooldownUntilMs) {
             double[] remote = tryGeminiEmbedding(safe);
             if (remote != null && remote.length > 0) return remote;
         }
@@ -64,8 +65,9 @@ public class VectorEmbeddingService {
     private double[] tryGeminiEmbedding(String text) {
         try {
             Map<String, Object> body = Map.of(
-                    "model", "models/text-embedding-004",
-                    "content", Map.of("parts", List.of(Map.of("text", text))));
+                    "model", "models/gemini-embedding-001",
+                    "content", Map.of("parts", List.of(Map.of("text", text))),
+                    "outputDimensionality", GEMINI_DIM);
             String responseBody = restClient.post()
                     .uri(GEMINI_EMBED_URL)
                     .contentType(MediaType.APPLICATION_JSON)
@@ -79,7 +81,12 @@ public class VectorEmbeddingService {
             for (int i = 0; i < values.size(); i++) vec[i] = values.get(i).asDouble();
             return l2Normalize(vec);
         } catch (Exception e) {
-            log.warn("Gemini embedding fallback to local semantic vector: {}", e.getMessage());
+            if (e.getMessage() != null && e.getMessage().contains("429")) {
+                embedCooldownUntilMs = System.currentTimeMillis() + 60_000L;
+                log.warn("Gemini embedding chạm giới hạn 429 — tạm chuyển sang vector cục bộ trong 60s");
+            } else {
+                log.warn("Gemini embedding fallback to local semantic vector: {}", e.getMessage());
+            }
             return null;
         }
     }
