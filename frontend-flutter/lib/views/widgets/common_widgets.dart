@@ -3,64 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../models/de_tai.dart';
+import '../../models/hoat_dong.dart';
 import '../layout/qnu_theme.dart';
-
-class QnuTemplate {
-  final String maMau, filename, ext, title, description;
-  final Color color;
-
-  const QnuTemplate({
-    required this.maMau,
-    required this.filename,
-    required this.ext,
-    required this.color,
-    required this.title,
-    required this.description,
-  });
-}
-
-const List<QnuTemplate> qnuTemplates = [
-  QnuTemplate(
-    maMau: 'quy-che-nckh',
-    filename: 'Quy_Che_Quan_Ly_NCKH_QNU_845.pdf',
-    ext: 'PDF',
-    color: Color(0xFFDC2626),
-    title: 'Quy chế Quản lý hoạt động Khoa học và Công nghệ Trường Đại học Quy Nhơn',
-    description: 'Ban hành theo QĐ số 845/QĐ-ĐHQN • Tài liệu gốc từ Phòng KHCN & ĐMST (506 KB)',
-  ),
-  QnuTemplate(
-    maMau: 'mau-01-thuyet-minh',
-    filename: 'Mau_T03a_Thuyet_Minh_De_Tai_NCKH_QNU.docx',
-    ext: 'DOCX',
-    color: Color(0xFF2563EB),
-    title: 'Mẫu T.03a — Bản Thuyết minh đề tài NCKH cấp trường',
-    description: 'Dùng cho Sinh viên / Giảng viên lập hồ sơ đăng ký xét duyệt đề cương (40 KB)',
-  ),
-  QnuTemplate(
-    maMau: 'mau-02-phieu-de-xuat',
-    filename: 'Mau_T01_Phieu_De_Xuat_De_Tai_NCKH_QNU.docx',
-    ext: 'DOCX',
-    color: Color(0xFF0284C7),
-    title: 'Mẫu T.01 — Phiếu đề xuất đề tài NCKH cấp trường',
-    description: 'Dùng để đề xuất danh mục đề tài nghiên cứu khoa học mới theo năm học (33 KB)',
-  ),
-  QnuTemplate(
-    maMau: 'mau-03-bao-cao-tong-ket',
-    filename: 'Mau_T12_Huong_Dan_Bao_Cao_Tong_Ket_NCKH_QNU.docx',
-    ext: 'DOCX',
-    color: Color(0xFF15803D),
-    title: 'Mẫu T.12 — Hướng dẫn viết Báo cáo tổng kết & Nghiệm thu đề tài',
-    description: 'Quy chuẩn trình bày Báo cáo hoàn thành nộp Hội đồng nghiệm thu QNU (38 KB)',
-  ),
-  QnuTemplate(
-    maMau: 'mau-04-phieu-danh-gia',
-    filename: 'Mau_T05_Phieu_Danh_Gia_Thuyet_Minh_NCKH_QNU.docx',
-    ext: 'DOCX',
-    color: Color(0xFF7C3AED),
-    title: 'Mẫu T.05 — Phiếu đánh giá thuyết minh đề tài NCKH',
-    description: 'Dùng cho Hội đồng khoa học thẩm định và chấm điểm đề cương nghiên cứu (33 KB)',
-  ),
-];
 
 class SectionBox extends StatelessWidget {
   final double maxWidth;
@@ -411,19 +355,37 @@ class SearchInput extends StatelessWidget {
 }
 
 class TemplateTile extends StatelessWidget {
-  final QnuTemplate template;
+  final BieuMau template;
   final VoidCallback onDownload;
+  final VoidCallback? onDelete;
   final bool compact;
 
   const TemplateTile({
     super.key,
     required this.template,
     required this.onDownload,
+    this.onDelete,
     this.compact = false,
   });
 
+  Color _badgeColor(String ext) => switch (ext) {
+    'PDF' => const Color(0xFFDC2626),
+    'DOCX' || 'DOC' => const Color(0xFF2563EB),
+    'XLSX' => const Color(0xFF15803D),
+    _ => const Color(0xFF7C3AED),
+  };
+
+  String _sizeText(int bytes) {
+    if (bytes <= 0) return '';
+    if (bytes < 1024) return ' ($bytes B)';
+    if (bytes < 1024 * 1024) return ' (${(bytes / 1024).toStringAsFixed(0)} KB)';
+    return ' (${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB)';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final ext = template.ext;
+    final subtitle = '${template.moTa}${_sizeText(template.kichThuoc)}';
     final row = Row(
       spacing: 14,
       children: [
@@ -432,11 +394,11 @@ class TemplateTile extends StatelessWidget {
           height: compact ? 38 : 44,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: template.color,
+            color: _badgeColor(ext),
             borderRadius: BorderRadius.circular(compact ? 6 : 8),
           ),
           child: Text(
-            template.ext,
+            ext,
             style: TextStyle(
               color: Colors.white,
               fontSize: compact ? 10.5 : 12,
@@ -450,14 +412,14 @@ class TemplateTile extends StatelessWidget {
             spacing: 2,
             children: [
               Text(
-                template.title,
+                template.tieuDe,
                 style: TextStyle(
                   color: compact ? const Color(0xFF1E293B) : QnuColors.navyDark,
                   fontSize: compact ? 13.5 : 14.5,
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              Text(template.description, style: QnuText.muted),
+              Text(subtitle, style: QnuText.muted),
             ],
           ),
         ),
@@ -470,12 +432,24 @@ class TemplateTile extends StatelessWidget {
             ),
             child: const Text('Tải về', style: QnuText.bold),
           )
-        else
+        else ...[
           FilledButton.icon(
             onPressed: onDownload,
             icon: const Icon(Icons.download_rounded, size: 18),
             label: const Text('Tải về'),
           ),
+          if (onDelete != null)
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: QnuColors.crimson,
+                side: const BorderSide(color: Color(0xFFFECACA)),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                minimumSize: Size.zero,
+              ),
+              onPressed: onDelete,
+              child: const Icon(Icons.delete_outline, size: 18),
+            ),
+        ],
       ],
     );
 

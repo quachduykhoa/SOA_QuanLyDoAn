@@ -34,7 +34,7 @@ class _CongViecChatViewState extends State<CongViecChatView> {
   @override
   void initState() {
     super.initState();
-    _initUserTopics();
+    Future.microtask(_initUserTopics);
   }
 
   Future<void> _initUserTopics() async {
@@ -75,6 +75,42 @@ class _CongViecChatViewState extends State<CongViecChatView> {
     if (await widget.viewModel.guiTinNhan(maDeTai, text)) {
       _chatCtrl.clear();
     }
+  }
+
+  Future<void> _summarizeChat() async {
+    final maDeTai = _effectiveCode();
+    if (maDeTai.isEmpty) return;
+    final res = await widget.viewModel.tomTatChatAi(maDeTai);
+    if (!mounted || res == null) return;
+    final source = '${res['nguonXuLy'] ?? 'AI'}';
+    final count = res['soTinChuaDoc'] ?? 0;
+    final content = '${res['noiDungTomTat'] ?? ''}';
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Tóm tắt AI — $maDeTai ($count tin)'),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Nguồn xử lý: $source', style: QnuText.muted),
+                const SizedBox(height: 10),
+                SelectableText(content, style: const TextStyle(height: 1.5)),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Đóng'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -232,22 +268,49 @@ class _CongViecChatViewState extends State<CongViecChatView> {
       children: [
         Padding(
           padding: const EdgeInsets.only(bottom: 6),
-          child: Row(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
             children: [
-              Icon(
-                Icons.circle,
-                size: 10,
-                color: online ? Colors.green : Colors.grey,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.circle,
+                    size: 10,
+                    color: online ? Colors.green : Colors.grey,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    online
+                        ? 'Đang kết nối chat realtime (WebSocket)'
+                        : 'Đang dùng chế độ tải thủ công',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: online ? Colors.green : Colors.grey,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 6),
-              Text(
-                online
-                    ? 'Đang kết nối chat realtime (WebSocket)'
-                    : 'Đang dùng chế độ tải thủ công',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: online ? Colors.green : Colors.grey,
-                ),
+              Wrap(
+                spacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _summarizeChat,
+                    icon: const Icon(Icons.auto_awesome, size: 16),
+                    label: const Text('AI Tóm tắt'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      final ma = _effectiveCode();
+                      if (ma.isNotEmpty) vm.danhDauDaDocChat(ma);
+                    },
+                    icon: const Icon(Icons.done_all, size: 16),
+                    label: const Text('Đã đọc'),
+                  ),
+                ],
               ),
             ],
           ),
@@ -261,6 +324,9 @@ class _CongViecChatViewState extends State<CongViecChatView> {
                   itemCount: vm.chatMessages.length,
                   itemBuilder: (_, i) {
                     final m = vm.chatMessages[i];
+                    final meta = m.thoiGian.length >= 16
+                        ? m.thoiGian.substring(0, 16).replaceFirst('T', ' ')
+                        : m.thoiGian;
                     return ListTile(
                       dense: true,
                       leading: CircleAvatar(
@@ -270,7 +336,10 @@ class _CongViecChatViewState extends State<CongViecChatView> {
                           style: const TextStyle(color: Colors.white),
                         ),
                       ),
-                      title: Text(m.tenNguoiGui, style: QnuText.bold),
+                      title: Text(
+                        '${m.tenNguoiGui} (${m.vaiTro})${meta.isNotEmpty ? " • $meta" : ""}',
+                        style: QnuText.bold,
+                      ),
                       subtitle: Text(m.noiDung),
                     );
                   },

@@ -13,6 +13,7 @@ class NghiepVuViewModel extends ChangeNotifier {
   List<Map<String, dynamic>> thongKeTheoKhoa = [];
   List<HoiDong> hoiDongList = [];
   List<DiemPhieu> diemList = [];
+  List<BieuMau> bieuMauList = [];
   List<TaiLieu> taiLieuList = [];
   List<CongViec> congViecList = [];
   List<TinNhan> chatMessages = [];
@@ -21,6 +22,7 @@ class NghiepVuViewModel extends ChangeNotifier {
 
   bool isLoading = false;
   bool chatWsConnected = false;
+  int _thongKeReqId = 0;
   String? error;
   String? successMsg;
   final _chatWs = ChatWsClient();
@@ -60,28 +62,98 @@ class NghiepVuViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> loadThongKe({String khoa = ''}) => _run(() async {
-    thongKe = await model.getThongKeTrangThai(khoa: khoa);
-    tiLeKetQua = await model.getTiLeKetQua(khoa: khoa);
-    thongKeTheoKhoa = await model.getThongKeTheoKhoa(khoa: khoa);
+  Future<void> loadThongKe({String khoa = '', String maDot = ''}) async {
+    final reqId = ++_thongKeReqId;
+    isLoading = true;
+    error = null;
+    successMsg = null;
+    notifyListeners();
+    try {
+      final results = await Future.wait([
+        model.getThongKeTrangThai(khoa: khoa, maDot: maDot),
+        model.getTiLeKetQua(khoa: khoa, maDot: maDot),
+        model.getThongKeTheoKhoa(khoa: khoa, maDot: maDot),
+      ]);
+      if (reqId != _thongKeReqId) return;
+      thongKe = results[0] as ThongKeTrangThai;
+      tiLeKetQua = results[1] as Map<String, dynamic>;
+      thongKeTheoKhoa = results[2] as List<Map<String, dynamic>>;
+    } catch (e) {
+      if (reqId != _thongKeReqId) return;
+      error = e.toString();
+    } finally {
+      if (reqId == _thongKeReqId) {
+        isLoading = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> xuatBaoCaoExcel({String khoa = '', String maDot = ''}) =>
+      _runAction(() async {
+        final bytes = await model.xuatBaoCaoCsv(khoa: khoa, maDot: maDot);
+        final suffix =
+            '${maDot.isNotEmpty ? "_$maDot" : ""}${khoa.isNotEmpty ? "_$khoa" : ""}';
+        final name =
+            'Bao_Cao_Thong_Ke_NCKH${suffix.isNotEmpty ? suffix : "_QNU"}.csv';
+        triggerBrowserDownload(bytes, name, 'text/csv;charset=utf-8');
+        return 'Đã tải xuống báo cáo $name';
+      });
+
+  Future<void> loadBieuMau() => _run(() async {
+    bieuMauList = await model.getBieuMauList();
   });
 
-  Future<void> xuatBaoCaoExcel({String khoa = ''}) => _runAction(() async {
-    final bytes = await model.xuatBaoCaoCsv(khoa: khoa);
-    final name =
-        'Bao_Cao_Thong_Ke_NCKH${khoa.isNotEmpty ? "_$khoa" : "_QNU"}.csv';
-    triggerBrowserDownload(bytes, name, 'text/csv;charset=utf-8');
-    return 'Đã tải xuống báo cáo $name';
+  Future<bool> uploadBieuMau({
+    required String tieuDe,
+    required String moTa,
+    String maMau = '',
+    required String filename,
+    required Uint8List bytes,
+  }) => _runAction(() async {
+    await model.uploadBieuMau(
+      tieuDe: tieuDe,
+      moTa: moTa,
+      maMau: maMau,
+      filename: filename,
+      bytes: bytes,
+    );
+    bieuMauList = await model.getBieuMauList();
+    return 'Đã đăng biểu mẫu chuẩn "$tieuDe"';
+  });
+
+  Future<void> deleteBieuMau(BieuMau bm) => _runAction(() async {
+    await model.deleteBieuMau(bm.id);
+    bieuMauList = await model.getBieuMauList();
+    return 'Đã xóa biểu mẫu "${bm.tieuDe}"';
+  });
+
+  Future<void> capNhatCheDoXemTaiLieu(
+    TaiLieu tl,
+    String cheDoXem, {
+    String filterMaDeTai = '',
+    String filterQ = '',
+    String filterLoai = '',
+  }) => _runAction(() async {
+    await model.capNhatCheDoXemTaiLieu(tl.id, cheDoXem);
+    taiLieuList = await model.getTaiLieuList(
+      maDeTai: filterMaDeTai,
+      q: filterQ,
+      loaiTaiLieu: filterLoai,
+    );
+    final label = cheDoXem == 'CONG_KHAI' ? 'Công khai' : 'Nội bộ nhóm & HĐ';
+    return 'Đã chuyển "${tl.tenFile}" sang chế độ $label';
   });
 
   Future<void> downloadBieuMauQnu(String maMau, String filename) =>
       _runAction(() async {
         final bytes = await model.downloadBieuMau(maMau);
-        final mime = filename.endsWith('.pdf')
+        final lower = filename.toLowerCase();
+        final mime = lower.endsWith('.pdf')
             ? 'application/pdf'
-            : filename.endsWith('.docx')
+            : lower.endsWith('.docx')
             ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-            : filename.endsWith('.csv')
+            : lower.endsWith('.csv')
             ? 'text/csv;charset=utf-8'
             : 'application/octet-stream';
         triggerBrowserDownload(bytes, filename, mime);
@@ -290,8 +362,29 @@ class NghiepVuViewModel extends ChangeNotifier {
     }, notifyBefore: false);
   }
 
+  Future<void> danhDauDaDocChat(String maDeTai) => _runAction(() async {
+    await model.danhDauDaDocChat(maDeTai);
+    return 'Đã đánh dấu đã đọc tất cả tin nhắn';
+  }, notifyBefore: false);
+
+  Future<Map<String, dynamic>?> tomTatChatAi(String maDeTai) async {
+    error = null;
+    successMsg = null;
+    notifyListeners();
+    try {
+      return await model.tomTatChatAi(maDeTai);
+    } catch (e) {
+      error = e.toString();
+      notifyListeners();
+      return null;
+    }
+  }
+
   void resetSession() {
     disconnectChatWs();
+    thongKe = null;
+    tiLeKetQua = null;
+    thongKeTheoKhoa = [];
     hoiDongList = [];
     diemList = [];
     taiLieuList = [];

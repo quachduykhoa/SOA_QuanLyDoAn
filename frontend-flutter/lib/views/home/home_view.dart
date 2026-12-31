@@ -112,10 +112,16 @@ class _HomeViewState extends State<HomeView> {
   @override
   void initState() {
     super.initState();
-    widget.viewModel.loadThongKe();
-    if (widget.deTaiViewModel?.deTaiList.isEmpty == true) {
-      widget.deTaiViewModel!.searchDeTai(page: 0);
-    }
+    Future.microtask(() {
+      if (!mounted) return;
+      widget.viewModel.loadThongKe();
+      if (widget.viewModel.bieuMauList.isEmpty) {
+        widget.viewModel.loadBieuMau();
+      }
+      if (widget.deTaiViewModel?.deTaiList.isEmpty == true) {
+        widget.deTaiViewModel!.searchDeTai(page: 0);
+      }
+    });
   }
 
   @override
@@ -567,13 +573,19 @@ class _HomeViewState extends State<HomeView> {
               error: widget.viewModel.error,
               success: widget.viewModel.successMsg,
             ),
-            for (final t in qnuTemplates.take(4))
-              TemplateTile(
-                template: t,
-                compact: true,
-                onDownload: () =>
-                    widget.viewModel.downloadBieuMauQnu(t.maMau, t.filename),
-              ),
+            if (widget.viewModel.bieuMauList.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Text('Đang tải danh sách biểu mẫu chuẩn QNU...', style: QnuText.muted),
+              )
+            else
+              for (final t in widget.viewModel.bieuMauList.take(4))
+                TemplateTile(
+                  template: t,
+                  compact: true,
+                  onDownload: () =>
+                      widget.viewModel.downloadBieuMauQnu(t.maMau, t.tenFile),
+                ),
           ],
         ),
       ),

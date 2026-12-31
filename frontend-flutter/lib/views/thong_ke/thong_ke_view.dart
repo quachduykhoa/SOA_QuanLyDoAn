@@ -24,19 +24,36 @@ class ThongKeView extends StatefulWidget {
 
 class _ThongKeViewState extends State<ThongKeView> {
   String _selectedKhoa = '';
+  String _selectedDot = '';
 
   @override
   void initState() {
     super.initState();
-    if (widget.deTaiViewModel.khoaList.isEmpty) {
-      widget.deTaiViewModel.loadKhoaList();
-    }
-    widget.viewModel.loadThongKe(khoa: _selectedKhoa);
+    Future.microtask(() {
+      if (!mounted) return;
+      if (widget.deTaiViewModel.dotList.isEmpty) {
+        widget.deTaiViewModel.loadDots();
+      } else if (widget.deTaiViewModel.khoaList.isEmpty) {
+        widget.deTaiViewModel.loadKhoaList();
+      }
+      _reload();
+    });
   }
 
+  void _reload() => widget.viewModel.loadThongKe(
+    khoa: _selectedKhoa,
+    maDot: _selectedDot,
+  );
+
   String _tenKhoaDisplay(String maKhoa) {
+    final normalized = maKhoa.trim().toUpperCase();
+    if (normalized == 'KHAC' || normalized.isEmpty) {
+      return 'Khác / Chưa phân khoa';
+    }
     for (final k in widget.deTaiViewModel.khoaList) {
-      if (k.maKhoa == maKhoa) return '${k.maKhoa} — ${k.tenKhoa}';
+      if (k.maKhoa.trim().toUpperCase() == normalized) {
+        return '${k.maKhoa} — ${k.tenKhoa}';
+      }
     }
     return maKhoa;
   }
@@ -66,20 +83,42 @@ class _ThongKeViewState extends State<ThongKeView> {
         runSpacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          SizedBox(
-            width: 260,
-            child: ListenableBuilder(
-              listenable: widget.deTaiViewModel,
-              builder: (context, _) => KhoaDropdown(
-                khoaList: widget.deTaiViewModel.khoaList,
-                value: _selectedKhoa,
-                allLabel: 'Toàn trường',
-                labelText: 'Phạm vi Khoa',
-                onChanged: (v) {
-                  setState(() => _selectedKhoa = v);
-                  vm.loadThongKe(khoa: _selectedKhoa);
-                },
-              ),
+          ListenableBuilder(
+            listenable: widget.deTaiViewModel,
+            builder: (context, _) => Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                SizedBox(
+                  width: 230,
+                  child: QnuDropdown<String>(
+                    value: _selectedDot,
+                    labelText: 'Đợt NCKH',
+                    items: {
+                      '': 'Tất cả đợt NCKH',
+                      for (final d in widget.deTaiViewModel.dotList)
+                        d.maDot: '${d.maDot} — ${d.tenDot}',
+                    },
+                    onChanged: (v) {
+                      setState(() => _selectedDot = v);
+                      _reload();
+                    },
+                  ),
+                ),
+                SizedBox(
+                  width: 240,
+                  child: KhoaDropdown(
+                    khoaList: widget.deTaiViewModel.khoaList,
+                    value: _selectedKhoa,
+                    allLabel: 'Toàn trường',
+                    labelText: 'Phạm vi Khoa',
+                    onChanged: (v) {
+                      setState(() => _selectedKhoa = v);
+                      _reload();
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
           if (canExport)
@@ -87,14 +126,17 @@ class _ThongKeViewState extends State<ThongKeView> {
               style: FilledButton.styleFrom(
                 backgroundColor: const Color(0xFF15803D),
               ),
-              onPressed: () => vm.xuatBaoCaoExcel(khoa: _selectedKhoa),
+              onPressed: () => vm.xuatBaoCaoExcel(
+                khoa: _selectedKhoa,
+                maDot: _selectedDot,
+              ),
               icon: const Icon(Icons.download_rounded, size: 18),
               label: const Text('Xuất CSV'),
             ),
         ],
       ),
       child: ListenableBuilder(
-        listenable: vm,
+        listenable: Listenable.merge([vm, widget.deTaiViewModel]),
         builder: (context, _) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -168,99 +210,103 @@ class _ThongKeViewState extends State<ThongKeView> {
               ),
           ],
         ),
-        if (tiLe != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Tỷ lệ hoàn thành nghiệm thu — ${tiLe['kyBaoCao'] ?? 'Toàn trường QNU'}',
-                      style: QnuText.h2,
-                    ),
-                    const SizedBox(height: 10),
-                    LinearProgressIndicator(
-                      value:
-                          (((tiLe['tyLeDatPhanTram'] as num?)?.toDouble() ??
-                                      0) /
-                                  100)
-                              .clamp(0.0, 1.0),
-                      minHeight: 10,
-                      borderRadius: BorderRadius.circular(6),
-                      color: const Color(0xFF16A34A),
-                      backgroundColor: const Color(0xFFE2E8F0),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Đạt nghiệm thu: ${tiLe['soLuongDat'] ?? 0} / ${tiLe['tongSo'] ?? 0} đề tài (${tiLe['tyLeDatPhanTram'] ?? 0}%)  •  Không đạt / Hủy: ${tiLe['soLuongKhongDat'] ?? 0}',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: QnuColors.text,
-                      ),
-                    ),
-                  ],
-                ),
+        if (tiLe != null) _buildPassRateCard(tiLe),
+        if (vm.thongKeTheoKhoa.isNotEmpty) _buildFacultyTable(vm),
+      ],
+    );
+  }
+
+  Widget _buildPassRateCard(Map<String, dynamic> tiLe) {
+    final pct = ((tiLe['tyLeDatPhanTram'] as num?)?.toDouble() ?? 0);
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Tỷ lệ đã nghiệm thu — ${tiLe['kyBaoCao'] ?? 'Toàn trường QNU'}',
+                style: QnuText.h2,
               ),
-            ),
-          ),
-        if (vm.thongKeTheoKhoa.isNotEmpty) ...[
-          const SizedBox(height: 20),
-          const Text(
-            'PHÂN BỐ ĐỀ TÀI NCKH THEO TỪNG KHOA — TRƯỜNG ĐẠI HỌC QUY NHƠN',
-            style: QnuText.h2,
-          ),
-          const SizedBox(height: 10),
-          DataTableBox(
-            minWidth: 860,
-            columnWidths: const {
-              0: FlexColumnWidth(2.2),
-              1: FixedColumnWidth(90),
-              2: FixedColumnWidth(95),
-              3: FixedColumnWidth(110),
-              4: FixedColumnWidth(95),
-              5: FixedColumnWidth(95),
-              6: FixedColumnWidth(100),
-              7: FixedColumnWidth(115),
-            },
-            headers: const [
-              'Khoa / Đơn vị',
-              'Tổng ĐT',
-              'Chờ duyệt',
-              'Đang làm',
-              'Chờ NT',
-              'Đã NT',
-              'Hủy/TC',
-              'Tỷ lệ đạt',
-            ],
-            rightAlignHeaders: const {1, 2, 3, 4, 5, 6, 7},
-            cellRows: [
-              for (final r in vm.thongKeTheoKhoa)
-                [
-                  Text(
-                    _tenKhoaDisplay('${r['maKhoa'] ?? ''}'),
-                    style: QnuText.bold,
-                  ),
-                  _numCell('${r['tongSo'] ?? 0}', bold: true),
-                  _numCell('${r['choDuyet'] ?? 0}'),
-                  _numCell('${r['dangThucHien'] ?? 0}'),
-                  _numCell('${r['choNghiemThu'] ?? 0}'),
-                  _numCell(
-                    '${r['daNghiemThu'] ?? 0}',
-                    color: const Color(0xFF15803D),
-                  ),
-                  _numCell('${r['huyTuChoi'] ?? 0}', color: QnuColors.crimson),
-                  _numCell(
-                    '${r['tyLeDat'] ?? 0}%',
-                    bold: true,
-                    color: QnuColors.navy,
-                  ),
-                ],
+              const SizedBox(height: 10),
+              LinearProgressIndicator(
+                value: (pct / 100).clamp(0.0, 1.0),
+                minHeight: 10,
+                borderRadius: BorderRadius.circular(6),
+                color: const Color(0xFF16A34A),
+                backgroundColor: const Color(0xFFE2E8F0),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Đã nghiệm thu: ${tiLe['soLuongDat'] ?? 0} / ${tiLe['tongSo'] ?? 0} đề tài ($pct%)  •  Hủy / Từ chối: ${tiLe['soLuongKhongDat'] ?? 0}',
+                style: const TextStyle(fontSize: 13, color: QnuColors.text),
+              ),
             ],
           ),
-        ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFacultyTable(NghiepVuViewModel vm) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 20),
+        const Text(
+          'PHÂN BỐ ĐỀ TÀI NCKH THEO TỪNG KHOA — TRƯỜNG ĐẠI HỌC QUY NHƠN',
+          style: QnuText.h2,
+        ),
+        const SizedBox(height: 10),
+        DataTableBox(
+          minWidth: 880,
+          columnWidths: const {
+            0: FlexColumnWidth(2.2),
+            1: FixedColumnWidth(85),
+            2: FixedColumnWidth(90),
+            3: FixedColumnWidth(125),
+            4: FixedColumnWidth(85),
+            5: FixedColumnWidth(85),
+            6: FixedColumnWidth(95),
+            7: FixedColumnWidth(125),
+          },
+          headers: const [
+            'Khoa / Đơn vị',
+            'Tổng ĐT',
+            'Chờ duyệt',
+            'Đang triển khai',
+            'Chờ NT',
+            'Đã NT',
+            'Hủy/TC',
+            'Tỷ lệ NT',
+          ],
+          rightAlignHeaders: const {1, 2, 3, 4, 5, 6, 7},
+          cellRows: [
+            for (final r in vm.thongKeTheoKhoa)
+              [
+                Text(
+                  _tenKhoaDisplay('${r['maKhoa'] ?? ''}'),
+                  style: QnuText.bold,
+                ),
+                _numCell('${r['tongSo'] ?? 0}', bold: true),
+                _numCell('${r['choDuyet'] ?? 0}'),
+                _numCell('${r['dangThucHien'] ?? 0}'),
+                _numCell('${r['choNghiemThu'] ?? 0}'),
+                _numCell(
+                  '${r['daNghiemThu'] ?? 0}',
+                  color: const Color(0xFF15803D),
+                ),
+                _numCell('${r['huyTuChoi'] ?? 0}', color: QnuColors.crimson),
+                _numCell(
+                  '${r['tyLeDat'] ?? 0}%',
+                  bold: true,
+                  color: QnuColors.navy,
+                ),
+              ],
+          ],
+        ),
       ],
     );
   }

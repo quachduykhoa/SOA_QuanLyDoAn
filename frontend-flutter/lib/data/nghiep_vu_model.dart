@@ -8,17 +8,30 @@ class NghiepVuModel {
 
   NghiepVuModel(this.client);
 
-  Map<String, String>? _khoaQuery(String khoa) =>
-      khoa.isNotEmpty ? {'khoa': khoa} : null;
+  Map<String, String>? _analyticsQuery(String khoa, String maDot) {
+    final q = <String, String>{
+      if (khoa.isNotEmpty) 'khoa': khoa,
+      if (maDot.isNotEmpty) 'maDot': maDot,
+    };
+    return q.isNotEmpty ? q : null;
+  }
 
-  Future<ThongKeTrangThai> getThongKeTrangThai({String khoa = ''}) async =>
-      ThongKeTrangThai.fromJson(
-        await client.get('/thong-ke/detai', query: _khoaQuery(khoa))
-            as Map<String, dynamic>,
-      );
+  Future<ThongKeTrangThai> getThongKeTrangThai({
+    String khoa = '',
+    String maDot = '',
+  }) async => ThongKeTrangThai.fromJson(
+    await client.get('/thong-ke/detai', query: _analyticsQuery(khoa, maDot))
+        as Map<String, dynamic>,
+  );
 
-  Future<Map<String, dynamic>> getTiLeKetQua({String khoa = ''}) async {
-    final data = await client.get('/thong-ke/ket-qua', query: _khoaQuery(khoa));
+  Future<Map<String, dynamic>> getTiLeKetQua({
+    String khoa = '',
+    String maDot = '',
+  }) async {
+    final data = await client.get(
+      '/thong-ke/ket-qua',
+      query: _analyticsQuery(khoa, maDot),
+    );
     return data is Map<String, dynamic> ? data : {};
   }
 
@@ -74,16 +87,46 @@ class NghiepVuModel {
     'nhanXet': nhanXet,
   });
 
-  Future<List<Map<String, dynamic>>> getThongKeTheoKhoa({String khoa = ''}) =>
-      client.getList('/thong-ke/theo-khoa', (m) => m, query: _khoaQuery(khoa));
-
-  Future<Uint8List> xuatBaoCaoCsv({String khoa = ''}) => client.getBytes(
-    '/thong-ke/xuat',
-    query: {'dinhDang': 'excel', if (khoa.isNotEmpty) 'khoa': khoa},
+  Future<List<Map<String, dynamic>>> getThongKeTheoKhoa({
+    String khoa = '',
+    String maDot = '',
+  }) => client.getList(
+    '/thong-ke/theo-khoa',
+    (m) => m,
+    query: _analyticsQuery(khoa, maDot),
   );
+
+  Future<Uint8List> xuatBaoCaoCsv({String khoa = '', String maDot = ''}) =>
+      client.getBytes('/thong-ke/xuat', query: _analyticsQuery(khoa, maDot));
+
+  Future<List<BieuMau>> getBieuMauList() =>
+      client.getList('/tai-lieu/bieu-mau', BieuMau.fromJson);
+
+  Future<void> uploadBieuMau({
+    required String tieuDe,
+    required String moTa,
+    String maMau = '',
+    required String filename,
+    required Uint8List bytes,
+  }) async => client.uploadMultipart(
+    '/tai-lieu/bieu-mau',
+    fields: {
+      'tieuDe': tieuDe,
+      'moTa': moTa,
+      if (maMau.isNotEmpty) 'maMau': maMau,
+    },
+    filename: filename,
+    bytes: bytes,
+  );
+
+  Future<void> deleteBieuMau(int id) async =>
+      client.delete('/tai-lieu/bieu-mau/$id');
 
   Future<Uint8List> downloadBieuMau(String maMau) =>
       client.getBytes('/tai-lieu/bieu-mau/$maMau');
+
+  Future<void> capNhatCheDoXemTaiLieu(int id, String cheDoXem) async =>
+      client.put('/tai-lieu/$id/che-do-xem', {'cheDoXem': cheDoXem});
 
   Future<Uint8List> downloadTaiLieu(int id) =>
       client.getBytes('/tai-lieu/$id/tai-ve');
@@ -156,5 +199,13 @@ class NghiepVuModel {
   Future<String> getWsTicket() async {
     final data = await client.post('/chat/ws-ticket') as Map<String, dynamic>;
     return (data['ticket'] ?? '').toString();
+  }
+
+  Future<void> danhDauDaDocChat(String maDeTai) async =>
+      client.put('/chat/$maDeTai/da-doc', {});
+
+  Future<Map<String, dynamic>> tomTatChatAi(String maDeTai) async {
+    final data = await client.post('/ai/tom-tat/$maDeTai');
+    return data is Map<String, dynamic> ? data : {};
   }
 }

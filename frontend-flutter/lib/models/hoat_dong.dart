@@ -128,6 +128,41 @@ class DiemPhieu {
   );
 }
 
+class BieuMau {
+  final int id;
+  final String maMau;
+  final String tieuDe;
+  final String moTa;
+  final String tenFile;
+  final int kichThuoc;
+  final String nguoiDang;
+
+  const BieuMau({
+    required this.id,
+    required this.maMau,
+    required this.tieuDe,
+    required this.moTa,
+    required this.tenFile,
+    required this.kichThuoc,
+    required this.nguoiDang,
+  });
+
+  String get ext {
+    final idx = tenFile.lastIndexOf('.');
+    return idx >= 0 ? tenFile.substring(idx + 1).toUpperCase() : 'FILE';
+  }
+
+  factory BieuMau.fromJson(Map<String, dynamic> json) => BieuMau(
+    id: (json['id'] as num?)?.toInt() ?? 0,
+    maMau: (json['maMau'] ?? '').toString(),
+    tieuDe: (json['tieuDe'] ?? '').toString(),
+    moTa: (json['moTa'] ?? '').toString(),
+    tenFile: (json['tenFile'] ?? '').toString(),
+    kichThuoc: (json['kichThuoc'] as num?)?.toInt() ?? 0,
+    nguoiDang: (json['nguoiDang'] ?? '').toString(),
+  );
+}
+
 class TaiLieu {
   final int id;
   final String maDeTai;
@@ -255,9 +290,15 @@ class ThongKeTrangThai {
       dangThucHien: (json['dangThucHien'] as num?)?.toInt() ?? 0,
       choNghiemThu: (json['choNghiemThu'] as num?)?.toInt() ?? 0,
       daNghiemThu: (json['daNghiemThu'] as num?)?.toInt() ?? 0,
-      tuChoi: (map['TU_CHOI'] as num?)?.toInt() ?? 0,
+      tuChoi:
+          (json['tuChoi'] as num?)?.toInt() ??
+          (map['TU_CHOI'] as num?)?.toInt() ??
+          0,
       daHuy: (json['daHuy'] as num?)?.toInt() ?? 0,
-      choHuy: (map['CHO_HUY'] as num?)?.toInt() ?? 0,
+      choHuy:
+          (json['choHuy'] as num?)?.toInt() ??
+          (map['CHO_HUY'] as num?)?.toInt() ??
+          0,
     );
   }
 }
