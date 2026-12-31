@@ -75,9 +75,11 @@ public class GatewaySecurityConfig {
                 .oauth2ResourceServer(o -> o
                         .bearerTokenConverter(ex -> {
                             String p = ex.getRequest().getURI().getPath();
+                            boolean isPublicTemplateGet = HttpMethod.GET.equals(ex.getRequest().getMethod())
+                                    && ("/api/v1/tai-lieu/bieu-mau".equals(p) || p.startsWith("/api/v1/tai-lieu/bieu-mau/"));
                             boolean skip = (PUBLIC_POST.contains(p) && !"/api/v1/auth/logout".equals(p))
                                     || "/api/v1/auth/.well-known/jwks.json".equals(p)
-                                    || p.startsWith("/api/v1/tai-lieu/bieu-mau/");
+                                    || isPublicTemplateGet;
                             return skip ? Mono.empty() : defaultBearer.convert(ex);
                         })
                         .jwt(j -> j.jwtAuthenticationConverter(new ReactiveJwtAuthenticationConverterAdapter(jwtConverter)))
@@ -94,7 +96,10 @@ public class GatewaySecurityConfig {
                         "/api/v1/auth/.well-known/jwks.json", "/api/v1/detai", "/api/v1/detai/tim-kiem",
                         "/api/v1/dot-nckh", "/api/v1/dot-nckh/hien-tai", "/api/v1/khoa",
                         "/api/v1/thong-ke/detai", "/api/v1/thong-ke/ti-le", "/api/v1/thong-ke/ket-qua",
-                        "/api/v1/thong-ke/theo-khoa", "/api/v1/tai-lieu/bieu-mau/**", "/ws/chat/**").permitAll()
+                        "/api/v1/thong-ke/theo-khoa", "/api/v1/thong-ke/tien-do", "/api/v1/thong-ke/ti-do",
+                        "/api/v1/tai-lieu/bieu-mau", "/api/v1/tai-lieu/bieu-mau/**", "/ws/chat/**").permitAll()
+                .pathMatchers(HttpMethod.POST, "/api/v1/tai-lieu/bieu-mau", "/api/v1/tai-lieu/bieu-mau/**").hasRole("QUAN_LY")
+                .pathMatchers(HttpMethod.DELETE, "/api/v1/tai-lieu/bieu-mau/**").hasRole("QUAN_LY")
                 .pathMatchers(HttpMethod.POST, PUBLIC_POST.toArray(String[]::new)).permitAll()
                 .pathMatchers("/api/v1/auth/accounts/**", "/api/v1/ai/reindex").hasRole("ADMIN")
                 .pathMatchers("/api/v1/thong-ke/xuat/**").hasAnyRole("ADMIN", "QUAN_LY")

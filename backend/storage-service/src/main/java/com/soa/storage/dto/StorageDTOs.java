@@ -10,6 +10,10 @@ public class StorageDTOs {
 
     public record FileDownload(String fileName, Resource resource) {}
 
+    public record BieuMauDTO(
+            Long id, String maMau, String tieuDe, String moTa,
+            String tenFile, Long kichThuoc, String nguoiDang, LocalDateTime ngayCapNhat) {}
+
     public record TaiLieuDTO(
             Long id, String maDeTai, String tenFile, String duongDan, String loaiTaiLieu,
             Long kichThuoc, String nguoiUpload, String cheDoXem, List<String> danhSachNguoiXem,

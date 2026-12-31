@@ -292,8 +292,9 @@ public class StorageHelper {
 
     public Path storeFileToDisk(Path rootPath, String savedFilename, MultipartFile file) {
         Path targetPath = resolveFilePath(rootPath, savedFilename);
-        try {
-            Files.copy(file.getInputStream(), targetPath, StandardCopyOption.REPLACE_EXISTING);
+        try (var in = file.getInputStream()) {
+            if (targetPath.getParent() != null) Files.createDirectories(targetPath.getParent());
+            Files.copy(in, targetPath, StandardCopyOption.REPLACE_EXISTING);
             return targetPath;
         } catch (IOException e) {
             throw new IllegalStateException("Không thể lưu trữ tệp lên máy chủ. Vui lòng thử lại sau.", e);

@@ -25,7 +25,7 @@ public class StorageService {
             "DT01_Thuyet_Minh.docx", "templates/mau-01-thuyet-minh.docx",
             "DT02_Thuyet_Minh.docx", "templates/mau-01-thuyet-minh.docx",
             "DT03_Thuyet_Minh.docx", "templates/mau-01-thuyet-minh.docx",
-            "DT03_Bao_Cao_Tien_Do.docx", "templates/mau-02-phieu-de-xuat.docx",
+            "DT03_Bao_Cao_Tien_Do.docx", "templates/mau-03-bao-cao-tong-ket.docx",
             "DT04_Thuyet_Minh.docx", "templates/mau-01-thuyet-minh.docx",
             "DT04_Bao_Cao_Nghiem_Thu.docx", "templates/mau-03-bao-cao-tong-ket.docx",
             "DT05_Thuyet_Minh.docx", "templates/mau-01-thuyet-minh.docx",

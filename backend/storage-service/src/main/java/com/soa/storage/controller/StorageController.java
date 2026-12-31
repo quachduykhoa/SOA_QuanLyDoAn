@@ -2,8 +2,8 @@ package com.soa.storage.controller;
 
 import com.soa.common.dto.ApiResponse;
 import com.soa.storage.dto.StorageDTOs.*;
+import com.soa.storage.service.BieuMauService;
 import com.soa.storage.service.StorageService;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
@@ -12,29 +12,17 @@ import org.springframework.web.multipart.MultipartFile;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/tai-lieu")
 public class StorageController {
 
-    private static final MediaType DOCX_TYPE =
-            MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-
-    private record TemplateSpec(String path, String filename, MediaType mediaType) {}
-
-    private static final Map<String, TemplateSpec> OFFICIAL_TEMPLATES = Map.of(
-            "quy-che-nckh", new TemplateSpec("templates/quy-che-nckh.pdf", "Quy_Che_Quan_Ly_NCKH_QNU_845.pdf", MediaType.APPLICATION_PDF),
-            "mau-01-thuyet-minh", new TemplateSpec("templates/mau-01-thuyet-minh.docx", "Mau_T03a_Thuyet_Minh_De_Tai_NCKH_QNU.docx", DOCX_TYPE),
-            "mau-02-phieu-de-xuat", new TemplateSpec("templates/mau-02-phieu-de-xuat.docx", "Mau_T01_Phieu_De_Xuat_De_Tai_NCKH_QNU.docx", DOCX_TYPE),
-            "mau-03-bao-cao-tong-ket", new TemplateSpec("templates/mau-03-bao-cao-tong-ket.docx", "Mau_T12_Huong_Dan_Bao_Cao_Tong_Ket_NCKH_QNU.docx", DOCX_TYPE),
-            "mau-04-phieu-danh-gia", new TemplateSpec("templates/mau-04-phieu-danh-gia.docx", "Mau_T05_Phieu_Danh_Gia_Thuyet_Minh_NCKH_QNU.docx", DOCX_TYPE)
-    );
-
     private final StorageService storageService;
+    private final BieuMauService bieuMauService;
 
-    public StorageController(StorageService storageService) {
+    public StorageController(StorageService storageService, BieuMauService bieuMauService) {
         this.storageService = storageService;
+        this.bieuMauService = bieuMauService;
     }
 
     @PostMapping("/upload")
@@ -87,13 +75,35 @@ public class StorageController {
                 storageService.updateVisibility(id, req, authRole, authMaDinhDanh)));
     }
 
+    @GetMapping("/bieu-mau")
+    public ResponseEntity<ApiResponse<List<BieuMauDTO>>> getAllTemplates() {
+        return ResponseEntity.ok(ApiResponse.ok(bieuMauService.getAllBieuMau()));
+    }
+
+    @PostMapping("/bieu-mau")
+    public ResponseEntity<ApiResponse<BieuMauDTO>> uploadTemplate(
+            @RequestParam(value = "maMau", required = false) String maMau,
+            @RequestParam("tieuDe") String tieuDe,
+            @RequestParam(value = "moTa", required = false) String moTa,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
+            @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh,
+            @RequestParam("file") MultipartFile file) {
+        BieuMauDTO dto = bieuMauService.uploadBieuMau(maMau, tieuDe, moTa, authRole, authMaDinhDanh, file);
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok("Đăng biểu mẫu chuẩn thành công", dto));
+    }
+
     @GetMapping("/bieu-mau/{maMau}")
     public ResponseEntity<Resource> downloadTemplate(@PathVariable String maMau) {
-        TemplateSpec spec = OFFICIAL_TEMPLATES.get(maMau != null ? maMau.trim().toLowerCase() : "");
-        if (spec == null) throw new IllegalArgumentException("Không tìm thấy biểu mẫu chuẩn: " + maMau);
-        ClassPathResource resource = new ClassPathResource(spec.path());
-        if (!resource.exists()) throw new IllegalStateException("Tệp biểu mẫu chuẩn chưa sẵn sàng trên máy chủ: " + spec.filename());
-        return buildDownloadResponse(spec.filename(), spec.mediaType(), resource);
+        FileDownload download = bieuMauService.downloadBieuMau(maMau);
+        return buildDownloadResponse(download.fileName(), bieuMauService.resolveMediaType(download.fileName()), download.resource());
+    }
+
+    @DeleteMapping("/bieu-mau/{id}")
+    public ResponseEntity<ApiResponse<Void>> deleteTemplate(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole) {
+        bieuMauService.deleteBieuMau(id, authRole);
+        return ResponseEntity.ok(ApiResponse.ok("Đã xóa biểu mẫu chuẩn", null));
     }
 
     @GetMapping("/{id}/tai-ve")
