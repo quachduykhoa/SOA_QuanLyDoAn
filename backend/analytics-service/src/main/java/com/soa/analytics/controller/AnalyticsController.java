@@ -24,35 +24,42 @@ public class AnalyticsController {
 
     @GetMapping("/detai")
     public ResponseEntity<ApiResponse<ThongKeTrangThaiDTO>> getThongKeTheoTrangThai(
-            @RequestParam(required = false) String khoa) {
-        return ResponseEntity.ok(ApiResponse.ok(analyticsService.getThongKeTheoTrangThai(khoa)));
+            @RequestParam(required = false) String khoa,
+            @RequestParam(required = false) String maDot) {
+        return ResponseEntity.ok(ApiResponse.ok(analyticsService.getThongKeTheoTrangThai(khoa, maDot)));
     }
 
     @GetMapping("/theo-khoa")
     public ResponseEntity<ApiResponse<List<ThongKeKhoaDTO>>> getThongKeTheoKhoa(
-            @RequestParam(required = false) String khoa) {
-        return ResponseEntity.ok(ApiResponse.ok(analyticsService.getThongKeTheoKhoa(khoa)));
+            @RequestParam(required = false) String khoa,
+            @RequestParam(required = false) String maDot) {
+        return ResponseEntity.ok(ApiResponse.ok(analyticsService.getThongKeTheoKhoa(khoa, maDot)));
     }
 
     @GetMapping({"/ket-qua", "/ti-le"})
     public ResponseEntity<ApiResponse<TiLeKetQuaDTO>> getTiLeKetQua(
-            @RequestParam(required = false) String khoa) {
-        return ResponseEntity.ok(ApiResponse.ok(analyticsService.getTiLeKetQua(khoa)));
+            @RequestParam(required = false) String khoa,
+            @RequestParam(required = false) String maDot) {
+        return ResponseEntity.ok(ApiResponse.ok(analyticsService.getTiLeKetQua(khoa, maDot)));
     }
 
     @GetMapping({"/tien-do", "/ti-do"})
     public ResponseEntity<ApiResponse<TienDoDeTaiDTO>> getTienDoThucHien(
-            @RequestParam(required = false) String khoa) {
-        return ResponseEntity.ok(ApiResponse.ok(analyticsService.getTienDoThucHien(khoa)));
+            @RequestParam(required = false) String khoa,
+            @RequestParam(required = false) String maDot) {
+        return ResponseEntity.ok(ApiResponse.ok(analyticsService.getTienDoThucHien(khoa, maDot)));
     }
 
     @GetMapping("/xuat")
     public ResponseEntity<byte[]> xuatBaoCao(
-            @RequestParam(defaultValue = "excel") String dinhDang,
-            @RequestParam(required = false) String khoa) {
-        byte[] data = analyticsService.xuatBaoCao(khoa);
+            @RequestParam(required = false) String khoa,
+            @RequestParam(required = false) String maDot) {
+        byte[] data = analyticsService.xuatBaoCao(khoa, maDot);
         String safeKhoa = khoa != null ? khoa.replaceAll("[^A-Za-z0-9_\\-]", "") : "";
-        String filename = "Bao_Cao_Thong_Ke_NCKH" + (!safeKhoa.isEmpty() ? "_" + safeKhoa : "") + ".csv";
+        String safeDot = maDot != null ? maDot.replaceAll("[^A-Za-z0-9_\\-]", "") : "";
+        String filename = "Bao_Cao_Thong_Ke_NCKH"
+                + (!safeDot.isEmpty() ? "_" + safeDot : "")
+                + (!safeKhoa.isEmpty() ? "_" + safeKhoa : "") + ".csv";
         String disposition = ContentDisposition.attachment().filename(filename, StandardCharsets.UTF_8).build().toString();
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition)

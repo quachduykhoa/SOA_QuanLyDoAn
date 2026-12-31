@@ -23,6 +23,10 @@ import java.util.stream.Collectors;
 public class AnalyticsHelper {
 
     private static final Logger log = LoggerFactory.getLogger(AnalyticsHelper.class);
+    private static final List<String> ALL_STATUSES = List.of(
+            "CHO_DUYET", "DA_DUYET", "DANG_THUC_HIEN", "CHO_NGHIEM_THU",
+            "DA_NGHIEM_THU", "TU_CHOI", "DA_HUY", "CHO_HUY");
+    private static final Set<String> CLOSED_FAILED_STATUSES = Set.of("TU_CHOI", "DA_HUY", "CHO_HUY");
 
     private final DeTaiClient deTaiClient;
     private final CircuitBreakerFactory<?, ?> circuitBreakerFactory;
@@ -34,28 +38,32 @@ public class AnalyticsHelper {
         this.circuitBreakerFactory = circuitBreakerFactory;
     }
 
-    public List<DeTaiClientDTO> fetchTopicsByFaculty(String khoa) {
-        List<DeTaiClientDTO> all;
+    public List<DeTaiClientDTO> fetchTopicsByFilter(String khoa, String maDot) {
+        List<DeTaiClientDTO> all = loadAllTopicsSafe();
+        String targetKhoa = !TopicAuthUtils.isBlank(khoa) ? khoa.trim() : null;
+        String targetDot = !TopicAuthUtils.isBlank(maDot) ? maDot.trim() : null;
+        if (targetKhoa == null && targetDot == null) return all;
+        return all.stream()
+                .filter(dt -> targetKhoa == null || (dt.maKhoa() != null && targetKhoa.equalsIgnoreCase(dt.maKhoa().trim())))
+                .filter(dt -> targetDot == null || (dt.maDot() != null && targetDot.equalsIgnoreCase(dt.maDot().trim())))
+                .toList();
+    }
+
+    private List<DeTaiClientDTO> loadAllTopicsSafe() {
         if (circuitBreakerFactory != null) {
-            all = circuitBreakerFactory.create("detaiService").run(
+            return circuitBreakerFactory.create("detaiService").run(
                     this::callDeTaiService,
                     e -> {
                         log.warn("Circuit Breaker fallback — không thể kết nối detai-service: {}", e.getMessage());
                         return List.of();
                     });
-        } else {
-            try {
-                all = callDeTaiService();
-            } catch (Exception e) {
-                log.warn("Không thể kết nối detai-service: {}", e.getMessage());
-                all = List.of();
-            }
         }
-        if (khoa == null || khoa.isBlank()) return all;
-        String target = khoa.trim();
-        return all.stream()
-                .filter(dt -> dt.maKhoa() != null && target.equalsIgnoreCase(dt.maKhoa().trim()))
-                .toList();
+        try {
+            return callDeTaiService();
+        } catch (Exception e) {
+            log.warn("Không thể kết nối detai-service: {}", e.getMessage());
+            return List.of();
+        }
     }
 
     public String escapeCsv(String value) {
@@ -76,9 +84,7 @@ public class AnalyticsHelper {
 
     public ThongKeTrangThaiDTO countByStatus(List<DeTaiClientDTO> list) {
         Map<String, Integer> phanBo = new LinkedHashMap<>();
-        for (String st : List.of("CHO_DUYET", "DA_DUYET", "DANG_THUC_HIEN", "CHO_NGHIEM_THU", "DA_NGHIEM_THU", "TU_CHOI", "DA_HUY")) {
-            phanBo.put(st, 0);
-        }
+        for (String st : ALL_STATUSES) phanBo.put(st, 0);
         for (DeTaiClientDTO dt : list) {
             String status = dt.trangThai() != null ? dt.trangThai() : "CHO_DUYET";
             phanBo.merge(status, 1, Integer::sum);
@@ -86,41 +92,37 @@ public class AnalyticsHelper {
         return new ThongKeTrangThaiDTO(
                 list.size(), phanBo.get("CHO_DUYET"), phanBo.get("DA_DUYET"),
                 phanBo.get("DANG_THUC_HIEN"), phanBo.get("CHO_NGHIEM_THU"),
-                phanBo.get("DA_NGHIEM_THU"), phanBo.get("DA_HUY"), phanBo);
+                phanBo.get("DA_NGHIEM_THU"), phanBo.get("TU_CHOI"),
+                phanBo.get("DA_HUY"), phanBo.get("CHO_HUY"), phanBo);
     }
 
     public List<ThongKeKhoaDTO> aggregateByFaculty(List<DeTaiClientDTO> list) {
         Map<String, ThongKeKhoaDTO> byKhoa = new LinkedHashMap<>();
         for (DeTaiClientDTO dt : list) {
-            String maKhoa = (dt.maKhoa() != null && !dt.maKhoa().isBlank()) ? dt.maKhoa().trim().toUpperCase(Locale.ROOT) : "KHAC";
+            String maKhoa = !TopicAuthUtils.isBlank(dt.maKhoa()) ? dt.maKhoa().trim().toUpperCase(Locale.ROOT) : "KHAC";
             String status = dt.trangThai() != null ? dt.trangThai() : "CHO_DUYET";
-            byKhoa.compute(maKhoa, (k, cur) -> {
-                int tong = (cur != null ? cur.tongSo() : 0) + 1;
-                int choDuyet = cur != null ? cur.choDuyet() : 0;
-                int dangThucHien = cur != null ? cur.dangThucHien() : 0;
-                int choNghiemThu = cur != null ? cur.choNghiemThu() : 0;
-                int daNghiemThu = cur != null ? cur.daNghiemThu() : 0;
-                int huyTuChoi = cur != null ? cur.huyTuChoi() : 0;
-                switch (status) {
-                    case "CHO_DUYET" -> choDuyet++;
-                    case "CHO_NGHIEM_THU" -> choNghiemThu++;
-                    case "DA_NGHIEM_THU" -> daNghiemThu++;
-                    case "TU_CHOI", "DA_HUY", "CHO_HUY" -> huyTuChoi++;
-                    default -> dangThucHien++;
-                }
-                double tyLe = Math.round(((double) daNghiemThu / tong) * 1000.0) / 10.0;
-                return new ThongKeKhoaDTO(k, tong, choDuyet, dangThucHien, choNghiemThu, daNghiemThu, huyTuChoi, tyLe);
-            });
+            byKhoa.compute(maKhoa, (k, cur) -> accumulateFacultyRow(k, cur, status));
         }
         return byKhoa.values().stream()
                 .sorted(Comparator.comparingInt(ThongKeKhoaDTO::tongSo).reversed())
                 .collect(Collectors.toCollection(ArrayList::new));
     }
 
-    public String resolveFacultyLabel(String khoa) {
-        return TopicAuthUtils.isBlank(khoa)
-                ? "Toàn trường QNU"
-                : "Khoa " + khoa.trim().toUpperCase(Locale.ROOT);
+    private ThongKeKhoaDTO accumulateFacultyRow(String maKhoa, ThongKeKhoaDTO cur, String status) {
+        int tong = (cur != null ? cur.tongSo() : 0) + 1;
+        int choDuyet = (cur != null ? cur.choDuyet() : 0) + ("CHO_DUYET".equals(status) ? 1 : 0);
+        int choNghiemThu = (cur != null ? cur.choNghiemThu() : 0) + ("CHO_NGHIEM_THU".equals(status) ? 1 : 0);
+        int daNghiemThu = (cur != null ? cur.daNghiemThu() : 0) + ("DA_NGHIEM_THU".equals(status) ? 1 : 0);
+        int huyTuChoi = (cur != null ? cur.huyTuChoi() : 0) + (CLOSED_FAILED_STATUSES.contains(status) ? 1 : 0);
+        boolean isActive = "DA_DUYET".equals(status) || "DANG_THUC_HIEN".equals(status);
+        int dangThucHien = (cur != null ? cur.dangThucHien() : 0) + (isActive ? 1 : 0);
+        double tyLe = Math.round(((double) daNghiemThu / tong) * 1000.0) / 10.0;
+        return new ThongKeKhoaDTO(maKhoa, tong, choDuyet, dangThucHien, choNghiemThu, daNghiemThu, huyTuChoi, tyLe);
+    }
+
+    public String resolveScopeLabel(String khoa, String maDot) {
+        String base = TopicAuthUtils.isBlank(khoa) ? "Toàn trường QNU" : "Khoa " + khoa.trim().toUpperCase(Locale.ROOT);
+        return TopicAuthUtils.isBlank(maDot) ? base : base + " — Đợt " + maDot.trim().toUpperCase(Locale.ROOT);
     }
 
     public TiLeKetQuaDTO chuyenTyLeTuBanLuu(SoLieuTongHop sl) {
@@ -132,9 +134,11 @@ public class AnalyticsHelper {
     }
 
     public TiLeKetQuaDTO computePassRate(String label, List<DeTaiClientDTO> list) {
+        if (list.isEmpty()) return new TiLeKetQuaDTO(label, 0, 0, 0, 0.0);
         int dat = (int) list.stream().filter(d -> "DA_NGHIEM_THU".equals(d.trangThai())).count();
-        int khongDat = (int) list.stream().filter(d -> "DA_HUY".equals(d.trangThai()) || "TU_CHOI".equals(d.trangThai())).count();
-        return new TiLeKetQuaDTO(label, list.size(), dat, khongDat, Math.round(((double) dat / list.size()) * 1000.0) / 10.0);
+        int khongDat = (int) list.stream().filter(d -> CLOSED_FAILED_STATUSES.contains(d.trangThai())).count();
+        double tyLe = Math.round(((double) dat / list.size()) * 1000.0) / 10.0;
+        return new TiLeKetQuaDTO(label, list.size(), dat, khongDat, tyLe);
     }
 
     public TienDoDeTaiDTO computeProgressSummary(List<DeTaiClientDTO> list) {
@@ -142,7 +146,7 @@ public class AnalyticsHelper {
         for (DeTaiClientDTO dt : list) {
             String status = dt.trangThai();
             if ("DA_NGHIEM_THU".equals(status)) daHoanThanh++;
-            else if ("DA_HUY".equals(status) || "TU_CHOI".equals(status)) chamTienDo++;
+            else if ("CHO_HUY".equals(status)) chamTienDo++;
             else if ("DA_DUYET".equals(status) || "DANG_THUC_HIEN".equals(status) || "CHO_NGHIEM_THU".equals(status)) dungTienDo++;
         }
         return new TienDoDeTaiDTO(dungTienDo, chamTienDo, daHoanThanh);
@@ -152,15 +156,17 @@ public class AnalyticsHelper {
         StringWriter writer = new StringWriter();
         writer.write('\uFEFF');
         CSVFormat format = CSVFormat.EXCEL.builder()
-                .setHeader("STT", "Mã Đề Tài", "Khoa", "Tên Đề Tài", "Lĩnh Vực", "Mã SV Chủ Nhiệm", "GVHD", "Kinh Phí Dự Kiến", "Trạng Thái")
+                .setHeader("STT", "Mã Đề Tài", "Đợt NCKH", "Khoa", "Tên Đề Tài", "Lĩnh Vực",
+                        "Mã SV Chủ Nhiệm", "GVHD", "Kinh Phí Dự Kiến", "Trạng Thái")
                 .build();
         try (CSVPrinter printer = new CSVPrinter(writer, format)) {
             int stt = 1;
             for (DeTaiClientDTO dt : list) {
                 printer.printRecord(
-                        stt++, escapeCsv(dt.maDeTai()), escapeCsv(dt.maKhoa()), escapeCsv(dt.tenDeTai()),
-                        escapeCsv(dt.linhVuc()), escapeCsv(dt.maSvChuNhiem()), escapeCsv(dt.tenGvhd()),
-                        dt.kinhPhiDuKien() != null ? dt.kinhPhiDuKien().longValue() : 0, escapeCsv(dt.trangThai()));
+                        stt++, escapeCsv(dt.maDeTai()), escapeCsv(dt.maDot()), escapeCsv(dt.maKhoa()),
+                        escapeCsv(dt.tenDeTai()), escapeCsv(dt.linhVuc()), escapeCsv(dt.maSvChuNhiem()),
+                        escapeCsv(dt.tenGvhd()), dt.kinhPhiDuKien() != null ? dt.kinhPhiDuKien().longValue() : 0,
+                        escapeCsv(dt.trangThai()));
             }
         } catch (IOException e) {
             throw new IllegalStateException("Không thể xuất báo cáo CSV", e);

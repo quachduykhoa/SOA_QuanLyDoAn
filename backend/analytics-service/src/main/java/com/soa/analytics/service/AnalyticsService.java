@@ -4,7 +4,6 @@ import com.soa.analytics.client.DeTaiClient;
 import com.soa.analytics.dto.AnalyticsDTOs.*;
 import com.soa.analytics.helper.AnalyticsHelper;
 import com.soa.analytics.repository.SoLieuTongHopRepository;
-import com.soa.common.util.TopicAuthUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cloud.client.circuitbreaker.CircuitBreakerFactory;
@@ -14,6 +13,10 @@ import java.util.List;
 
 @Service
 public class AnalyticsService {
+
+    private static final String SCOPE_CACHE_KEY =
+            "(#khoa != null && !#khoa.isBlank() ? #khoa.trim().toUpperCase() : 'ALL') + '_' + "
+                    + "(#maDot != null && !#maDot.isBlank() ? #maDot.trim().toUpperCase() : 'ALL')";
 
     private final SoLieuTongHopRepository repository;
     private final AnalyticsHelper analyticsHelper;
@@ -34,31 +37,36 @@ public class AnalyticsService {
         return analyticsHelper.escapeCsv(value);
     }
 
-    @Cacheable(value = "thongKeTrangThai", key = "#khoa != null && !#khoa.isBlank() ? #khoa.trim().toUpperCase() : 'ALL'", unless = "#result == null || #result.tongSoDeTai == 0")
     public ThongKeTrangThaiDTO getThongKeTheoTrangThai(String khoa) {
-        return analyticsHelper.countByStatus(analyticsHelper.fetchTopicsByFaculty(khoa));
+        return getThongKeTheoTrangThai(khoa, null);
     }
 
-    @Cacheable(value = "thongKeTheoKhoa", key = "#khoa != null && !#khoa.isBlank() ? #khoa.trim().toUpperCase() : 'ALL'", unless = "#result == null || #result.isEmpty()")
-    public List<ThongKeKhoaDTO> getThongKeTheoKhoa(String khoa) {
-        return analyticsHelper.aggregateByFaculty(analyticsHelper.fetchTopicsByFaculty(khoa));
+    @Cacheable(value = "thongKeTrangThai", key = SCOPE_CACHE_KEY, unless = "#result == null || #result.tongSoDeTai == 0")
+    public ThongKeTrangThaiDTO getThongKeTheoTrangThai(String khoa, String maDot) {
+        return analyticsHelper.countByStatus(analyticsHelper.fetchTopicsByFilter(khoa, maDot));
     }
 
-    public TiLeKetQuaDTO getTiLeKetQua(String khoa) {
-        List<DeTaiClientDTO> list = analyticsHelper.fetchTopicsByFaculty(khoa);
-        String label = analyticsHelper.resolveFacultyLabel(khoa);
-        if (!list.isEmpty()) return analyticsHelper.computePassRate(label, list);
-        if (!TopicAuthUtils.isBlank(khoa)) return new TiLeKetQuaDTO(label, 0, 0, 0, 0.0);
-        return repository.findTopByOrderByNgayTongHopDesc()
-                .map(analyticsHelper::chuyenTyLeTuBanLuu)
-                .orElseGet(() -> new TiLeKetQuaDTO(label, 0, 0, 0, 0.0));
+    @Cacheable(value = "thongKeTheoKhoa", key = SCOPE_CACHE_KEY, unless = "#result == null || #result.isEmpty()")
+    public List<ThongKeKhoaDTO> getThongKeTheoKhoa(String khoa, String maDot) {
+        return analyticsHelper.aggregateByFaculty(analyticsHelper.fetchTopicsByFilter(khoa, maDot));
     }
 
-    public TienDoDeTaiDTO getTienDoThucHien(String khoa) {
-        return analyticsHelper.computeProgressSummary(analyticsHelper.fetchTopicsByFaculty(khoa));
+    @Cacheable(value = "tiLeKetQua", key = SCOPE_CACHE_KEY, unless = "#result == null || #result.tongSo == 0")
+    public TiLeKetQuaDTO getTiLeKetQua(String khoa, String maDot) {
+        List<DeTaiClientDTO> list = analyticsHelper.fetchTopicsByFilter(khoa, maDot);
+        String label = analyticsHelper.resolveScopeLabel(khoa, maDot);
+        return analyticsHelper.computePassRate(label, list);
+    }
+
+    public TienDoDeTaiDTO getTienDoThucHien(String khoa, String maDot) {
+        return analyticsHelper.computeProgressSummary(analyticsHelper.fetchTopicsByFilter(khoa, maDot));
     }
 
     public byte[] xuatBaoCao(String khoa) {
-        return analyticsHelper.writeTopicsCsv(analyticsHelper.fetchTopicsByFaculty(khoa));
+        return xuatBaoCao(khoa, null);
+    }
+
+    public byte[] xuatBaoCao(String khoa, String maDot) {
+        return analyticsHelper.writeTopicsCsv(analyticsHelper.fetchTopicsByFilter(khoa, maDot));
     }
 }

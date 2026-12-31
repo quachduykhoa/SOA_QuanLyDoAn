@@ -6,20 +6,23 @@ import java.util.Map;
 public class AnalyticsDTOs {
 
     public static class ThongKeTrangThaiDTO implements Serializable {
-        private int tongSoDeTai, choDuyet, daDuyet, dangThucHien, choNghiemThu, daNghiemThu, daHuy;
+        private int tongSoDeTai, choDuyet, daDuyet, dangThucHien, choNghiemThu, daNghiemThu, tuChoi, daHuy, choHuy;
         private Map<String, Integer> phanBoTheoTrangThai;
 
         public ThongKeTrangThaiDTO() {}
 
         public ThongKeTrangThaiDTO(int tongSoDeTai, int choDuyet, int daDuyet, int dangThucHien,
-                                   int choNghiemThu, int daNghiemThu, int daHuy, Map<String, Integer> phanBoTheoTrangThai) {
+                                   int choNghiemThu, int daNghiemThu, int tuChoi, int daHuy, int choHuy,
+                                   Map<String, Integer> phanBoTheoTrangThai) {
             this.tongSoDeTai = tongSoDeTai;
             this.choDuyet = choDuyet;
             this.daDuyet = daDuyet;
             this.dangThucHien = dangThucHien;
             this.choNghiemThu = choNghiemThu;
             this.daNghiemThu = daNghiemThu;
+            this.tuChoi = tuChoi;
             this.daHuy = daHuy;
+            this.choHuy = choHuy;
             this.phanBoTheoTrangThai = phanBoTheoTrangThai;
         }
 
@@ -35,8 +38,12 @@ public class AnalyticsDTOs {
         public void setChoNghiemThu(int v) { this.choNghiemThu = v; }
         public int getDaNghiemThu() { return daNghiemThu; }
         public void setDaNghiemThu(int v) { this.daNghiemThu = v; }
+        public int getTuChoi() { return tuChoi; }
+        public void setTuChoi(int v) { this.tuChoi = v; }
         public int getDaHuy() { return daHuy; }
         public void setDaHuy(int v) { this.daHuy = v; }
+        public int getChoHuy() { return choHuy; }
+        public void setChoHuy(int v) { this.choHuy = v; }
         public Map<String, Integer> getPhanBoTheoTrangThai() { return phanBoTheoTrangThai; }
         public void setPhanBoTheoTrangThai(Map<String, Integer> v) { this.phanBoTheoTrangThai = v; }
     }
@@ -89,10 +96,35 @@ public class AnalyticsDTOs {
         public double tyLeDat() { return tyLeDat; }
     }
 
-    public record TiLeKetQuaDTO(
-            String kyBaoCao, int tongSo, int soLuongDat, int soLuongKhongDat, double tyLeDatPhanTram) {}
+    public static class TiLeKetQuaDTO implements Serializable {
+        public String kyBaoCao;
+        public int tongSo, soLuongDat, soLuongKhongDat;
+        public double tyLeDatPhanTram;
+
+        public TiLeKetQuaDTO() {}
+
+        public TiLeKetQuaDTO(String kyBaoCao, int tongSo, int soLuongDat,
+                             int soLuongKhongDat, double tyLeDatPhanTram) {
+            this.kyBaoCao = kyBaoCao;
+            this.tongSo = tongSo;
+            this.soLuongDat = soLuongDat;
+            this.soLuongKhongDat = soLuongKhongDat;
+            this.tyLeDatPhanTram = tyLeDatPhanTram;
+        }
+
+        public String kyBaoCao() { return kyBaoCao; }
+        public int tongSo() { return tongSo; }
+        public int soLuongDat() { return soLuongDat; }
+        public int soLuongKhongDat() { return soLuongKhongDat; }
+        public double tyLeDatPhanTram() { return tyLeDatPhanTram; }
+    }
 
     public record DeTaiClientDTO(
             String maDeTai, String tenDeTai, String linhVuc, Double kinhPhiDuKien,
-            String maSvChuNhiem, String maGvhd, String tenGvhd, String maKhoa, String trangThai) {}
+            String maSvChuNhiem, String maGvhd, String tenGvhd, String maKhoa, String trangThai, String maDot) {
+        public DeTaiClientDTO(String maDeTai, String tenDeTai, String linhVuc, Double kinhPhiDuKien,
+                              String maSvChuNhiem, String maGvhd, String tenGvhd, String maKhoa, String trangThai) {
+            this(maDeTai, tenDeTai, linhVuc, kinhPhiDuKien, maSvChuNhiem, maGvhd, tenGvhd, maKhoa, trangThai, null);
+        }
+    }
 }
