@@ -1,18 +1,25 @@
 import 'package:flutter/material.dart';
 
+import '../../models/auth_user.dart';
+import '../../models/de_tai.dart';
 import '../../viewmodels/de_tai_view_model.dart';
 import '../../viewmodels/nghiep_vu_view_model.dart';
 import '../layout/qnu_theme.dart';
 import '../widgets/common_widgets.dart';
+import 'desktop_task_board.dart';
+import 'group_chat.dart';
+import 'lecturer_task_table.dart';
 
 class CongViecChatView extends StatefulWidget {
   final NghiepVuViewModel viewModel;
   final DeTaiViewModel deTaiViewModel;
+  final AuthUser user;
 
   const CongViecChatView({
     super.key,
     required this.viewModel,
     required this.deTaiViewModel,
+    required this.user,
   });
 
   @override
@@ -29,19 +36,61 @@ class _CongViecChatViewState extends State<CongViecChatView> {
 
   final _taskTitleCtrl = TextEditingController();
   final _chatCtrl = TextEditingController();
+  List<DeTai>? _topics;
+  Future<Map<String, String>>? _deadlines;
+  String? _topicError;
+  bool _adding = false;
+  bool _sending = false;
   String _selectedMaDeTai = '';
+  bool? _desktop;
+  int _topicsRequest = 0;
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final desktop = isDesktopLayout(context);
+    if (_desktop == desktop) return;
+    _desktop = desktop;
+    _topics = null;
     Future.microtask(_initUserTopics);
   }
 
   Future<void> _initUserTopics() async {
-    final topics = await widget.deTaiViewModel.loadMyTopics();
-    if (!mounted || topics.isEmpty) return;
-    setState(() => _selectedMaDeTai = topics.first.maDeTai);
-    widget.viewModel.loadCongViecVaChat(_selectedMaDeTai);
+    if (!mounted) return;
+    final request = ++_topicsRequest;
+    setState(() => _topicError = null);
+    try {
+      final all = await widget.deTaiViewModel.fetchMyTopics();
+      if (!mounted || request != _topicsRequest) return;
+      final topics = _desktop == true
+          ? await widget.viewModel.topicsAwaitingDefense(all)
+          : all;
+      if (!mounted || request != _topicsRequest) return;
+      final next = topics.any((topic) => topic.maDeTai == _selectedMaDeTai)
+          ? _selectedMaDeTai
+          : topics.firstOrNull?.maDeTai ?? '';
+      setState(() {
+        _topics = topics;
+        _deadlines = null;
+      });
+      if (next.isEmpty) {
+        _selectedMaDeTai = '';
+        _taskTitleCtrl.clear();
+        _chatCtrl.clear();
+        widget.viewModel.disconnectChatWs();
+      } else if (next == _selectedMaDeTai) {
+        widget.viewModel.loadCongViecVaChat(next);
+      } else {
+        _selectTopic(next);
+      }
+    } catch (e) {
+      if (!mounted || request != _topicsRequest) return;
+      widget.viewModel.disconnectChatWs();
+      setState(() {
+        _topics = null;
+        _topicError = e.toString();
+      });
+    }
   }
 
   @override
@@ -52,33 +101,54 @@ class _CongViecChatViewState extends State<CongViecChatView> {
     super.dispose();
   }
 
-  String _effectiveCode() {
-    final topics = widget.deTaiViewModel.myTopics;
-    return topics.any((t) => t.maDeTai == _selectedMaDeTai)
-        ? _selectedMaDeTai
-        : (topics.isNotEmpty ? topics.first.maDeTai : '');
+  void _selectTopic(String code) {
+    if (code == _selectedMaDeTai) return;
+    _taskTitleCtrl.clear();
+    _chatCtrl.clear();
+    setState(() => _selectedMaDeTai = code);
+    widget.viewModel.loadCongViecVaChat(code);
   }
 
   Future<void> _addTask() async {
     final title = _taskTitleCtrl.text.trim();
-    final maDeTai = _effectiveCode();
-    if (title.isEmpty || maDeTai.isEmpty) return;
-    if (await widget.viewModel.taoCongViec(maDeTai, title, '')) {
+    final maDeTai = _selectedMaDeTai;
+    if (_adding ||
+        title.isEmpty ||
+        maDeTai.isEmpty ||
+        widget.viewModel.loadingRoom) {
+      return;
+    }
+    setState(() => _adding = true);
+    final ok = await widget.viewModel.taoCongViec(maDeTai, title, '');
+    if (!mounted) return;
+    setState(() => _adding = false);
+    if (ok &&
+        maDeTai == _selectedMaDeTai &&
+        title == _taskTitleCtrl.text.trim()) {
       _taskTitleCtrl.clear();
     }
   }
 
   Future<void> _sendChat() async {
     final text = _chatCtrl.text.trim();
-    final maDeTai = _effectiveCode();
-    if (text.isEmpty || maDeTai.isEmpty) return;
-    if (await widget.viewModel.guiTinNhan(maDeTai, text)) {
+    final maDeTai = _selectedMaDeTai;
+    if (_sending ||
+        text.isEmpty ||
+        maDeTai.isEmpty ||
+        widget.viewModel.loadingRoom) {
+      return;
+    }
+    setState(() => _sending = true);
+    final ok = await widget.viewModel.guiTinNhan(maDeTai, text);
+    if (!mounted) return;
+    setState(() => _sending = false);
+    if (ok && maDeTai == _selectedMaDeTai && text == _chatCtrl.text.trim()) {
       _chatCtrl.clear();
     }
   }
 
   Future<void> _summarizeChat() async {
-    final maDeTai = _effectiveCode();
+    final maDeTai = _selectedMaDeTai;
     if (maDeTai.isEmpty) return;
     final res = await widget.viewModel.tomTatChatAi(maDeTai);
     if (!mounted || res == null) return;
@@ -116,43 +186,68 @@ class _CongViecChatViewState extends State<CongViecChatView> {
   @override
   Widget build(BuildContext context) {
     final vm = widget.viewModel;
-    final dtVm = widget.deTaiViewModel;
+    final lecturer = widget.user.isLecturer;
+    final desktop = isDesktopLayout(context);
+    final topics = _topics;
+    if (topics == null) {
+      return PageBox(
+        title: 'TIẾN ĐỘ & CHAT',
+        child: _topicError == null
+            ? const LinearProgressIndicator()
+            : Column(
+                children: [
+                  MessageBanner(error: _topicError),
+                  TextButton(
+                    onPressed: _initUserTopics,
+                    child: const Text('Thử lại'),
+                  ),
+                ],
+              ),
+      );
+    }
 
     return DefaultTabController(
       length: 2,
       child: ListenableBuilder(
-        listenable: Listenable.merge([vm, dtVm]),
+        listenable: vm,
         builder: (context, _) {
-          final topics = dtVm.myTopics;
-          final effectiveCode = _effectiveCode();
-
           return PageBox(
             maxWidth: 1120,
-            title: 'TIẾN ĐỘ KANBAN & CHAT NHÓM ĐỀ TÀI',
+            title: desktop || lecturer
+                ? 'TIẾN ĐỘ & CHAT NHÓM ĐỀ TÀI'
+                : 'TIẾN ĐỘ KANBAN & CHAT NHÓM ĐỀ TÀI',
             titleSize: 18,
-            trailing: topics.isNotEmpty
+            trailing: !desktop && !lecturer && topics.isNotEmpty
                 ? QnuSearchDropdown(
                     width: 420,
-                    value: effectiveCode,
+                    value: _selectedMaDeTai,
                     labelText: 'Chọn hoặc tìm đề tài',
                     items: {
                       for (final t in topics)
                         t.maDeTai: '${t.maDeTai} — ${t.tenDeTai}',
                     },
-                    onSelected: (v) {
-                      setState(() => _selectedMaDeTai = v);
-                      vm.loadCongViecVaChat(v);
-                    },
+                    onSelected: _selectTopic,
                   )
                 : null,
             child: topics.isEmpty
-                ? const Card(
+                ? Card(
                     child: Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Center(
-                        child: Text(
-                          'Bạn chưa có đề tài NCKH nào ở trạng thái đã duyệt để mở bảng Kanban & Chat nhóm.',
-                        ),
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        spacing: 10,
+                        children: [
+                          Text(
+                            desktop
+                                ? 'Không có đề tài cần theo dõi. Đề tài đã có điểm bảo vệ được ẩn khỏi Tiến độ & Chat.'
+                                : 'Bạn chưa có đề tài NCKH nào ở trạng thái đã duyệt để mở bảng Kanban & Chat nhóm.',
+                          ),
+                          if (desktop)
+                            TextButton.icon(
+                              onPressed: _initUserTopics,
+                              icon: const Icon(Icons.refresh),
+                              label: const Text('Tải lại đề tài'),
+                            ),
+                        ],
                       ),
                     ),
                   )
@@ -168,11 +263,47 @@ class _CongViecChatViewState extends State<CongViecChatView> {
                       const SizedBox(height: 10),
                       MessageBanner(error: vm.error, success: vm.successMsg),
                       SizedBox(
-                        height: 500,
-                        child: vm.isLoading
+                        height: desktop || lecturer
+                            ? (MediaQuery.sizeOf(context).height - 320).clamp(
+                                460.0,
+                                720.0,
+                              )
+                            : 500,
+                        child: !desktop && !lecturer && vm.loadingRoom
                             ? const Center(child: CircularProgressIndicator())
                             : TabBarView(
-                                children: [_buildKanban(vm), _buildChat(vm)],
+                                children: [
+                                  if (desktop)
+                                    DesktopTaskBoard(
+                                      viewModel: vm,
+                                      topics: topics,
+                                      selectedCode: _selectedMaDeTai,
+                                      user: widget.user,
+                                      onSelected: _selectTopic,
+                                      onRefresh: _initUserTopics,
+                                      deadlines: _deadlines ??= widget
+                                          .deTaiViewModel
+                                          .fetchReportDeadlines(),
+                                    )
+                                  else
+                                    _buildKanban(vm),
+                                  if (desktop || lecturer)
+                                    GroupChat(
+                                      viewModel: vm,
+                                      topics: topics,
+                                      selectedCode: _selectedMaDeTai,
+                                      userId: widget.user.maDinhDanh,
+                                      onSelected: _selectTopic,
+                                      onRefresh: desktop
+                                          ? _initUserTopics
+                                          : null,
+                                      onSummarize: _summarizeChat,
+                                      controller: _chatCtrl,
+                                      onSend: _sending ? null : _sendChat,
+                                    )
+                                  else
+                                    _buildChat(vm),
+                                ],
                               ),
                       ),
                     ],
@@ -184,13 +315,28 @@ class _CongViecChatViewState extends State<CongViecChatView> {
   }
 
   Widget _buildKanban(NghiepVuViewModel vm) {
+    final lecturer = widget.user.isLecturer;
     return Column(
       children: [
+        if (lecturer)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: QnuDropdown<String>(
+              value: _selectedMaDeTai,
+              labelText: 'Đề tài hướng dẫn',
+              items: {
+                for (final t in _topics!)
+                  t.maDeTai: '${t.maDeTai} — ${t.tenDeTai}',
+              },
+              onChanged: _selectTopic,
+            ),
+          ),
         Row(
           children: [
             Expanded(
               child: TextField(
                 controller: _taskTitleCtrl,
+                enabled: !vm.loadingRoom,
                 decoration: const InputDecoration(
                   hintText: 'Thêm đầu việc mới cho nhóm...',
                 ),
@@ -199,7 +345,7 @@ class _CongViecChatViewState extends State<CongViecChatView> {
             ),
             const SizedBox(width: 8),
             FilledButton.icon(
-              onPressed: _addTask,
+              onPressed: _adding || vm.loadingRoom ? null : _addTask,
               icon: const Icon(Icons.add),
               label: const Text('Thêm việc'),
               style: FilledButton.styleFrom(backgroundColor: QnuColors.crimson),
@@ -207,57 +353,68 @@ class _CongViecChatViewState extends State<CongViecChatView> {
           ],
         ),
         const SizedBox(height: 10),
-        Expanded(
-          child: vm.congViecList.isEmpty
-              ? const Center(
-                  child: Text('Chưa có công việc nào trong bảng Kanban.'),
-                )
-              : ListView.builder(
-                  itemCount: vm.congViecList.length,
-                  itemBuilder: (_, i) {
-                    final cv = vm.congViecList[i];
-                    return Card(
-                      child: ListTile(
-                        title: Text(
-                          cv.tieuDe,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+        if (lecturer)
+          Expanded(
+            child: vm.loadingRoom
+                ? const Center(child: CircularProgressIndicator())
+                : LecturerTaskTable(tasks: vm.congViecList),
+          )
+        else
+          Expanded(
+            child: vm.congViecList.isEmpty
+                ? const Center(
+                    child: Text('Chưa có công việc nào trong bảng Kanban.'),
+                  )
+                : ListView.builder(
+                    itemCount: vm.congViecList.length,
+                    itemBuilder: (_, i) {
+                      final cv = vm.congViecList[i];
+                      return Card(
+                        child: ListTile(
+                          title: Text(
+                            cv.tieuDe,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: Text(
+                            'Phụ trách: ${cv.tenSvPhuTrach} • Tiến độ: ${cv.tienDoPhanTram}%',
+                          ),
+                          trailing: DropdownButton<String>(
+                            value: _kanbanColumns.contains(cv.cotTrangThai)
+                                ? cv.cotTrangThai
+                                : 'CAN_LAM',
+                            items: const [
+                              DropdownMenuItem(
+                                value: 'CAN_LAM',
+                                child: Text('Cần làm'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'DANG_LAM',
+                                child: Text('Đang làm'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'CHO_DUYET',
+                                child: Text('Chờ duyệt'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'HOAN_THANH',
+                                child: Text('Hoàn thành'),
+                              ),
+                            ],
+                            onChanged: (next) {
+                              if (next != null) {
+                                vm.diChuyenCongViec(
+                                  _selectedMaDeTai,
+                                  cv.id,
+                                  next,
+                                );
+                              }
+                            },
+                          ),
                         ),
-                        subtitle: Text(
-                          'Phụ trách: ${cv.tenSvPhuTrach} • Tiến độ: ${cv.tienDoPhanTram}%',
-                        ),
-                        trailing: DropdownButton<String>(
-                          value: _kanbanColumns.contains(cv.cotTrangThai)
-                              ? cv.cotTrangThai
-                              : 'CAN_LAM',
-                          items: const [
-                            DropdownMenuItem(
-                              value: 'CAN_LAM',
-                              child: Text('Cần làm'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'DANG_LAM',
-                              child: Text('Đang làm'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'CHO_DUYET',
-                              child: Text('Chờ duyệt'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'HOAN_THANH',
-                              child: Text('Hoàn thành'),
-                            ),
-                          ],
-                          onChanged: (next) {
-                            if (next != null) {
-                              vm.diChuyenCongViec(_effectiveCode(), cv.id, next);
-                            }
-                          },
-                        ),
-                      ),
-                    );
-                  },
-                ),
-        ),
+                      );
+                    },
+                  ),
+          ),
       ],
     );
   }
@@ -304,7 +461,7 @@ class _CongViecChatViewState extends State<CongViecChatView> {
                   ),
                   OutlinedButton.icon(
                     onPressed: () {
-                      final ma = _effectiveCode();
+                      final ma = _selectedMaDeTai;
                       if (ma.isNotEmpty) vm.danhDauDaDocChat(ma);
                     },
                     icon: const Icon(Icons.done_all, size: 16),
@@ -360,7 +517,7 @@ class _CongViecChatViewState extends State<CongViecChatView> {
             IconButton(
               tooltip: 'Tải lại tin nhắn',
               onPressed: () {
-                final ma = _effectiveCode();
+                final ma = _selectedMaDeTai;
                 if (ma.isNotEmpty) vm.loadCongViecVaChat(ma);
               },
               icon: const Icon(Icons.refresh),

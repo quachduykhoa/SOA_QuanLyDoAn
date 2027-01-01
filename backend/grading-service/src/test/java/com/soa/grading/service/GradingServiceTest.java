@@ -33,6 +33,25 @@ class GradingServiceTest {
     private GradingService gradingService;
 
     @Test
+    void gradingHistoryUsesAuthenticatedLecturerEvenAfterCouncilMembershipEnds() {
+        Diem grade = new Diem("DT01", "GV001", "GV 1", "DE_CUONG", 0.0, "Chưa đạt");
+        when(diemRepository.findByMaGvOrderByNgayChamDescIdDesc("GV001")).thenReturn(List.of(grade));
+
+        var history = gradingService.getDiemCuaToi("GIANG_VIEN", "GV001");
+        assertEquals(1, history.size());
+        assertEquals("DT01", history.getFirst().maDeTai());
+        assertEquals(0.0, history.getFirst().diemSo());
+        verifyNoInteractions(councilClient);
+    }
+
+    @Test
+    void gradingHistoryRequiresLecturerIdentity() {
+        assertThrows(SecurityException.class, () -> gradingService.getDiemCuaToi("SINH_VIEN", "GV001"));
+        assertThrows(SecurityException.class, () -> gradingService.getDiemCuaToi("GIANG_VIEN", " "));
+        verifyNoInteractions(diemRepository);
+    }
+
+    @Test
     void nhapDiemRejectsOutOfRangeScore() {
         NhapDiemRequest req = new NhapDiemRequest("DT01", "GV001", null, null, 10.5, null);
         assertThrows(IllegalArgumentException.class,

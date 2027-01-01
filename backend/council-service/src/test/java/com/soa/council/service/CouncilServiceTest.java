@@ -23,6 +23,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -37,6 +38,93 @@ class CouncilServiceTest {
 
     @InjectMocks
     private CouncilService councilService;
+
+    private static HoiDong council(String code, String cycle, String type) {
+        var hd = new HoiDong();
+        hd.setMaHoiDong(code);
+        hd.setMaDot(cycle);
+        hd.setLoaiHoiDong(type);
+        return hd;
+    }
+
+    private static ThanhVienHoiDong member(String council, String lecturer) {
+        var member = new ThanhVienHoiDong();
+        member.setMaHoiDong(council);
+        member.setMaGv(lecturer);
+        return member;
+    }
+
+    private static PhanCongDeTai assignment(String council, String code) {
+        var assignment = new PhanCongDeTai();
+        assignment.setMaHoiDong(council);
+        assignment.setMaDeTai(code);
+        return assignment;
+    }
+
+    @Test
+    void addingMemberCountsAllTopicsOfTheNewCouncilButOnlyWithinItsCycle() {
+        var first = council("HD01", "DOT01", "DE_CUONG");
+        var second = council("HD02", "DOT01", "BAO_VE_CHINH_THUC");
+        var other = council("HD03", "DOT02", "DE_CUONG");
+        var cycle = List.of("HD01", "HD02");
+        when(hoiDongRepo.findByMaHoiDong("HD02")).thenReturn(Optional.of(second));
+        when(hoiDongRepo.findByMaDotOrderByIdAsc("DOT01")).thenReturn(List.of(first, second));
+        when(thanhVienRepo.findByMaHoiDongIn(cycle)).thenReturn(List.of(member("HD01", "GV01")));
+        var incoming = List.of(assignment("HD02", "DT04"), assignment("HD02", "DT05"));
+        when(phanCongRepo.findByMaHoiDong("HD02")).thenReturn(incoming);
+        when(phanCongRepo.findByMaHoiDongIn(cycle)).thenReturn(List.of(
+                assignment("HD01", "DT01"), assignment("HD01", "DT02"), assignment("HD01", "DT03"),
+                incoming.get(0), incoming.get(1)));
+        var request = new PhanCongGVRequest("GV01", "Giảng viên 1", "UY_VIEN");
+        var error = assertThrows(IllegalStateException.class,
+                () -> councilService.phanCongGiangVien("HD02", request, "QUAN_LY"));
+        assertTrue(error.getMessage().contains("4 mã đề tài"));
+        verify(thanhVienRepo, never()).save(any());
+
+        when(hoiDongRepo.findByMaHoiDong("HD03")).thenReturn(Optional.of(other));
+        when(hoiDongRepo.findByMaDotOrderByIdAsc("DOT02")).thenReturn(List.of(other));
+        when(phanCongRepo.findByMaHoiDong("HD03")).thenReturn(List.of(
+                assignment("HD03", "DT06"), assignment("HD03", "DT07")));
+        when(thanhVienRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        assertEquals("GV01", councilService.phanCongGiangVien("HD03", request, "QUAN_LY").maGv());
+        verify(phanCongRepo).findByMaHoiDongIn(List.of("HD03"));
+    }
+
+    @Test
+    void assigningTopicChecksEveryMemberAndCountsRepeatedStagesOnce() {
+        var first = council("HD01", "DOT01", "DE_CUONG");
+        var second = council("HD02", "DOT01", "BAO_VE_CHINH_THUC");
+        var cycle = List.of("HD01", "HD02");
+        when(hoiDongRepo.findByMaHoiDong("HD02")).thenReturn(Optional.of(second));
+        when(hoiDongRepo.findByMaDotOrderByIdAsc("DOT01")).thenReturn(List.of(first, second));
+        var gv1 = member("HD02", "GV01");
+        var gv2 = member("HD02", "GV02");
+        when(thanhVienRepo.findByMaHoiDong("HD02")).thenReturn(List.of(gv1, gv2));
+        when(thanhVienRepo.findByMaHoiDongIn(cycle)).thenReturn(List.of(member("HD01", "GV02"), gv1, gv2));
+        var assigned = new java.util.ArrayList<>(List.of(assignment("HD01", "DT01"), assignment("HD01", "DT02"),
+                assignment("HD02", "DT01"), assignment("HD02", "DT03")));
+        when(phanCongRepo.findByMaHoiDongIn(cycle)).thenReturn(assigned);
+        when(phanCongRepo.save(any())).thenAnswer(inv -> {
+            PhanCongDeTai saved = inv.getArgument(0);
+            assigned.add(saved);
+            return saved;
+        });
+        for (String code : List.of("DT04", "DT05", "DT02")) {
+            when(deTaiClient.getDeTai(code)).thenReturn(ApiResponse.ok(
+                    new DeTaiClient.TopicSummary(code, code, "CHO_NGHIEM_THU", "GV03", "DOT01", "")));
+            when(storageClient.getDocumentStatus(code)).thenReturn(ApiResponse.ok(
+                    new StorageClient.DocumentStatus(true, true, true)));
+        }
+        when(phanCongRepo.findByMaDeTai(any())).thenAnswer(inv -> assigned.stream()
+                .filter(item -> item.getMaDeTai().equals(inv.getArgument(0))).toList());
+        when(hoiDongRepo.findByMaHoiDongIn(List.of("HD01"))).thenReturn(List.of(first));
+        assertEquals("DT04", councilService.ganDeTai("HD02", new GanDeTaiRequest("DT04", ""), "QUAN_LY").maDeTai());
+        var error = assertThrows(IllegalStateException.class,
+                () -> councilService.ganDeTai("HD02", new GanDeTaiRequest("DT05", ""), "QUAN_LY"));
+        assertTrue(error.getMessage().contains("GV02"));
+        assertEquals(5, assigned.size());
+        assertEquals("DT02", councilService.ganDeTai("HD02", new GanDeTaiRequest("DT02", ""), "QUAN_LY").maDeTai());
+    }
 
     @Test
     void taoHoiDongAutoGeneratesCodeAndSerializesAliasFields() throws Exception {

@@ -50,6 +50,14 @@ public class GradingService {
         return diemRepository.findByMaDeTai(maDeTai).stream().map(gradingHelper::toDto).toList();
     }
 
+    public List<DiemDTO> getDiemCuaToi(String role, String maUser) {
+        if (!"GIANG_VIEN".equals(role) || maUser == null || maUser.isBlank()) {
+            throw new SecurityException("Chỉ giảng viên được xem lịch sử chấm điểm của mình.");
+        }
+        return diemRepository.findByMaGvOrderByNgayChamDescIdDesc(maUser.trim())
+                .stream().map(gradingHelper::toDto).toList();
+    }
+
     public DiemTrungBinhDTO tinhDiemTrungBinh(String maDeTai, String loaiDiem) {
         return gradingHelper.computeAverage(maDeTai, diemRepository.findByMaDeTai(maDeTai), loaiDiem);
     }

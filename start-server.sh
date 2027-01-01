@@ -33,10 +33,10 @@ for arg in "$@"; do
     --stop) MODE="stop" ;;
     -h|--help)
       echo "Cách dùng: ./start-server.sh [--local | --deploy-fe | --stop]"
-      echo "  (mặc định)   Chạy toàn bộ Backend + Cloudflare Tunnel API"
+      echo "  (mặc định)   Chạy Docker Compose và Cloudflare Tunnel API"
       echo "  --local      Chạy Backend + Frontend cục bộ (http://localhost:${LOCAL_FE_PORT})"
       echo "  --deploy-fe  Build Flutter Web với ${API_URL} và đẩy lên Cloudflare Pages (${PAGES_PROJECT})"
-      echo "  --stop       Dừng toàn bộ container Backend"
+      echo "  --stop       Dừng toàn bộ container của dự án"
       exit 0
       ;;
     *)
@@ -47,7 +47,7 @@ for arg in "$@"; do
 done
 
 if [ "$MODE" = "stop" ]; then
-  echo "Đang dừng toàn bộ container Backend..."
+  echo "Đang dừng toàn bộ container của dự án..."
   (cd "$ROOT_DIR" && "${COMPOSE[@]}" stop)
   exit 0
 fi
@@ -61,19 +61,7 @@ if [ "$MODE" = "deploy-fe" ]; then
   exit 0
 fi
 
-PIDS=()
-cleanup() {
-  echo ""
-  echo "Đang tắt tiến trình nền (Tunnel / FE tĩnh)..."
-  for pid in "${PIDS[@]:-}"; do
-    kill "$pid" 2>/dev/null || true
-  done
-  wait 2>/dev/null || true
-  echo "Đã tắt xong. (Container Backend vẫn chạy nền; dùng './start-server.sh --stop' để dừng hẳn.)"
-}
-trap cleanup INT TERM EXIT
-
-echo "[1/2] Khởi động toàn bộ Backend (12 microservices + MySQL + Redis + RabbitMQ)..."
+echo "Khởi động Flutter Web và các dịch vụ bằng Docker Compose..."
 (cd "$ROOT_DIR" && "${COMPOSE[@]}" up -d)
 
 echo "Đang chờ API Gateway (http://localhost:5001)..."
@@ -92,22 +80,9 @@ else
 fi
 
 if [ "$MODE" = "local" ]; then
-  FE_DIR="$ROOT_DIR/frontend-flutter/build/web"
-  if [ ! -f "$FE_DIR/index.html" ] || ! grep -q "localhost:5001/api/v1" "$FE_DIR/main.dart.js" 2>/dev/null; then
-    echo "Đang build Flutter Web trỏ về http://localhost:5001/api/v1..."
-    (cd "$ROOT_DIR/frontend-flutter" && flutter build web --release --dart-define="API_BASE_URL=http://localhost:5001/api/v1")
-  fi
-  echo "[2/2] Khởi động Frontend cục bộ tại http://localhost:${LOCAL_FE_PORT}..."
-  python3 -m http.server "$LOCAL_FE_PORT" --directory "$FE_DIR" >/dev/null 2>&1 &
-  PIDS+=($!)
-  echo ""
-  echo "=================================================="
-  echo " QNU NCKH đang chạy (Local):"
-  echo "  - Frontend : http://localhost:${LOCAL_FE_PORT}"
-  echo "  - API GW   : http://localhost:5001/api/v1"
-  echo " Nhấn Ctrl+C để tắt FE tĩnh."
-  echo "=================================================="
-  wait
+  echo "Flutter Web chạy trong Docker tại http://localhost:${LOCAL_FE_PORT}"
+  echo "Dùng './start-server.sh --stop' để dừng các container."
+  exit 0
 fi
 
 if [ ! -x "$CLOUDFLARED_BIN" ] || [ ! -f "$TUNNEL_CONFIG" ]; then
@@ -116,10 +91,7 @@ if [ ! -x "$CLOUDFLARED_BIN" ] || [ ! -f "$TUNNEL_CONFIG" ]; then
   exit 1
 fi
 
-echo "[2/2] Khởi động Cloudflare Tunnel (${TUNNEL_NAME})..."
-"$CLOUDFLARED_BIN" tunnel --config "$TUNNEL_CONFIG" run "$TUNNEL_NAME" &
-PIDS+=($!)
-
+echo "Khởi động Cloudflare Tunnel (${TUNNEL_NAME})..."
 echo ""
 echo "=================================================="
 echo " QNU NCKH đang chạy:"
@@ -128,4 +100,4 @@ echo "  - API GW   : ${API_URL}"
 echo "  - Local GW : http://localhost:5001/api/v1"
 echo " Nhấn Ctrl+C để tắt Tunnel (container vẫn chạy)."
 echo "=================================================="
-wait
+exec "$CLOUDFLARED_BIN" tunnel --config "$TUNNEL_CONFIG" run "$TUNNEL_NAME"

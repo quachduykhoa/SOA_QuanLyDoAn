@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import '../data/chat_ws_client.dart';
 import '../data/nghiep_vu_model.dart';
 import '../data/web_file_helper.dart';
+import '../models/auth_user.dart';
+import '../models/de_tai.dart';
 import '../models/hoat_dong.dart';
 
 class NghiepVuViewModel extends ChangeNotifier {
@@ -22,6 +24,11 @@ class NghiepVuViewModel extends ChangeNotifier {
 
   bool isLoading = false;
   bool chatWsConnected = false;
+  bool loadingRoom = false;
+  final _savingTasks = <int>{};
+  bool get savingTasks => _savingTasks.isNotEmpty;
+  bool savingTask(int id) => _savingTasks.contains(id);
+  int _roomRequest = 0;
   int _thongKeReqId = 0;
   String? error;
   String? successMsg;
@@ -47,15 +54,19 @@ class NghiepVuViewModel extends ChangeNotifier {
   Future<bool> _runAction(
     Future<String?> Function() action, {
     bool notifyBefore = true,
+    int? roomRequest,
   }) async {
     error = null;
     successMsg = null;
     if (notifyBefore) notifyListeners();
     try {
-      successMsg = await action();
+      final result = await action();
+      if (roomRequest != null && roomRequest != _roomRequest) return false;
+      successMsg = result;
       notifyListeners();
       return true;
     } catch (e) {
+      if (roomRequest != null && roomRequest != _roomRequest) return false;
       error = e.toString();
       notifyListeners();
       return false;
@@ -89,16 +100,18 @@ class NghiepVuViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> xuatBaoCaoExcel({String khoa = '', String maDot = ''}) =>
-      _runAction(() async {
-        final bytes = await model.xuatBaoCaoCsv(khoa: khoa, maDot: maDot);
-        final suffix =
-            '${maDot.isNotEmpty ? "_$maDot" : ""}${khoa.isNotEmpty ? "_$khoa" : ""}';
-        final name =
-            'Bao_Cao_Thong_Ke_NCKH${suffix.isNotEmpty ? suffix : "_QNU"}.csv';
-        triggerBrowserDownload(bytes, name, 'text/csv;charset=utf-8');
-        return 'Đã tải xuống báo cáo $name';
-      });
+  Future<void> xuatBaoCaoExcel({
+    String khoa = '',
+    String maDot = '',
+  }) => _runAction(() async {
+    final bytes = await model.xuatBaoCaoCsv(khoa: khoa, maDot: maDot);
+    final suffix =
+        '${maDot.isNotEmpty ? "_$maDot" : ""}${khoa.isNotEmpty ? "_$khoa" : ""}';
+    final name =
+        'Bao_Cao_Thong_Ke_NCKH${suffix.isNotEmpty ? suffix : "_QNU"}.csv';
+    triggerBrowserDownload(bytes, name, 'text/csv;charset=utf-8');
+    return 'Đã tải xuống báo cáo $name';
+  });
 
   Future<void> loadBieuMau() => _run(() async {
     bieuMauList = await model.getBieuMauList();
@@ -272,22 +285,6 @@ class NghiepVuViewModel extends ChangeNotifier {
     diemList = await model.getDiemByDeTai(maDeTai);
   });
 
-  Future<bool> nhapDiem({
-    required String maDeTai,
-    required String loaiDiem,
-    required double diemSo,
-    required String nhanXet,
-  }) => _runAction(() async {
-    await model.nhapDiem(
-      maDeTai: maDeTai,
-      loaiDiem: loaiDiem,
-      diemSo: diemSo,
-      nhanXet: nhanXet,
-    );
-    diemList = await model.getDiemByDeTai(maDeTai);
-    return 'Nhập phiếu điểm cho $maDeTai thành công!';
-  });
-
   Future<void> loadTaiLieu({
     String maDeTai = '',
     String q = '',
@@ -300,80 +297,212 @@ class NghiepVuViewModel extends ChangeNotifier {
     );
   });
 
-  Future<void> loadCongViecVaChat(String maDeTai) async {
-    await _run(() async {
-      congViecList = await model.getCongViec(maDeTai);
-      chatMessages = await model.getLichSuChat(maDeTai);
-    });
-    if (error == null) _connectChatWs(maDeTai);
+  Future<List<DeTai>> topicsAwaitingDefense(List<DeTai> topics) async {
+    final graded = await Future.wait(
+      topics.map((topic) => model.hasDefenseGrade(topic.maDeTai)),
+    );
+    return [
+      for (final (i, topic) in topics.indexed)
+        if (!graded[i]) topic,
+    ];
   }
 
-  Future<void> _connectChatWs(String maDeTai) async {
+  Future<void> loadCongViecVaChat(String maDeTai) async {
     disconnectChatWs();
+    final request = _roomRequest;
+    loadingRoom = true;
+    error = null;
+    successMsg = null;
+    notifyListeners();
+    try {
+      await Future.wait([
+        model.getCongViec(maDeTai).then((tasks) {
+          if (request == _roomRequest) congViecList = tasks;
+        }),
+        model.getLichSuChat(maDeTai).then((messages) {
+          if (request != _roomRequest) return;
+          chatMessages = messages;
+          _connectChatWs(maDeTai, request);
+        }),
+      ]);
+    } catch (e) {
+      if (request == _roomRequest) error = e.toString();
+    } finally {
+      if (request == _roomRequest) {
+        loadingRoom = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> _connectChatWs(String maDeTai, int request) async {
     try {
       final ticket = await model.getWsTicket();
-      if (ticket.isEmpty) return;
+      if (ticket.isEmpty || request != _roomRequest) return;
       _chatWs.connect(
         ticket: ticket,
         maDeTai: maDeTai,
         onMessage: (msg) {
+          if (request != _roomRequest) return;
           if (chatMessages.any((m) => m.id == msg.id)) return;
           chatMessages = [...chatMessages, msg];
           notifyListeners();
         },
         onStatus: (connected) {
-          if (chatWsConnected == connected) return;
+          if (request != _roomRequest || chatWsConnected == connected) return;
           chatWsConnected = connected;
           notifyListeners();
         },
       );
     } catch (_) {
-      chatWsConnected = false;
+      if (request == _roomRequest) chatWsConnected = false;
     }
   }
 
   void disconnectChatWs() {
+    _roomRequest++;
+    _savingTasks.clear();
+    congViecList = [];
+    chatMessages = [];
+    loadingRoom = false;
     _chatWs.disconnect();
     chatWsConnected = false;
   }
 
-  Future<bool> taoCongViec(String maDeTai, String tieuDe, String moTa) =>
-      _runAction(() async {
+  Future<bool> taoCongViec(String maDeTai, String tieuDe, String moTa) async {
+    final request = _roomRequest;
+    return _runAction(
+      () async {
         await model.taoCongViec(maDeTai, tieuDe, moTa);
-        congViecList = await model.getCongViec(maDeTai);
+        final tasks = await model.getCongViec(maDeTai);
+        if (request == _roomRequest) congViecList = tasks;
         return 'Đã thêm công việc mới';
-      }, notifyBefore: false);
+      },
+      notifyBefore: false,
+      roomRequest: request,
+    );
+  }
 
-  Future<void> diChuyenCongViec(String maDeTai, int id, String cotMoi) =>
-      _runAction(() async {
+  Future<void> nhanNhiemVu(String maDeTai, int id, AuthUser user) =>
+      _updateStudentTask(maDeTai, id, user);
+
+  Future<void> capNhatTienDo(
+    String maDeTai,
+    int id,
+    AuthUser user,
+    int percent,
+  ) => _updateStudentTask(maDeTai, id, user, percent: percent);
+
+  Future<void> _updateStudentTask(
+    String maDeTai,
+    int id,
+    AuthUser user, {
+    int? percent,
+  }) async {
+    if (!user.isStudent || user.maDinhDanh.isEmpty || loadingRoom) return;
+    final claiming = percent == null;
+    bool canUpdate(CongViec t) =>
+        !t.completed &&
+        (claiming ? t.unassigned : t.assignedTo(user.maDinhDanh));
+    final task = congViecList
+        .where((t) => t.id == id && t.maDeTai == maDeTai)
+        .firstOrNull;
+    if (task == null ||
+        !canUpdate(task) ||
+        (percent != null &&
+            (percent < 0 || percent > 100 || percent == task.tienDoPhanTram)) ||
+        !_savingTasks.add(id)) {
+      return;
+    }
+    final request = _roomRequest;
+    await _runAction(() async {
+      try {
+        // Kiểm tra lại người phụ trách và tiến độ trước khi ghi từ một bảng đã mở lâu.
+        final latest = await model.getCongViec(maDeTai);
+        if (request != _roomRequest) return null;
+        final current = latest
+            .where((t) => t.id == id && t.maDeTai == maDeTai)
+            .firstOrNull;
+        if (current == null) {
+          congViecList = congViecList.where((t) => t.id != id).toList();
+          return 'Nhiệm vụ này đã được gỡ.';
+        }
+        var updated = current;
+        String? message;
+        if (!canUpdate(current)) {
+          message = current.completed
+              ? 'Nhiệm vụ đã hoàn thành và được khóa.'
+              : 'Người phụ trách đã thay đổi. Bảng nhiệm vụ đã được cập nhật.';
+        } else if (percent == null) {
+          updated = await model.nhanNhiemVu(id, user.maDinhDanh, user.hoTen);
+        } else {
+          updated = await model.capNhatTienDo(
+            id,
+            percent,
+            CongViec.statusForProgress(percent),
+          );
+        }
+        if (request != _roomRequest) return null;
+        congViecList = [
+          for (final item in congViecList) item.id == id ? updated : item,
+        ];
+        return message;
+      } finally {
+        if (request == _roomRequest) _savingTasks.remove(id);
+      }
+    }, roomRequest: request);
+  }
+
+  Future<void> diChuyenCongViec(String maDeTai, int id, String cotMoi) async {
+    final request = _roomRequest;
+    await _runAction(
+      () async {
         await model.diChuyenCongViec(id, cotMoi);
-        congViecList = await model.getCongViec(maDeTai);
+        final tasks = await model.getCongViec(maDeTai);
+        if (request == _roomRequest) congViecList = tasks;
         return null;
-      }, notifyBefore: false);
+      },
+      notifyBefore: false,
+      roomRequest: request,
+    );
+  }
 
   Future<bool> guiTinNhan(String maDeTai, String noiDung) async {
     if (noiDung.trim().isEmpty) return false;
-    return _runAction(() async {
-      final msg = await model.guiTinNhan(maDeTai, noiDung.trim());
-      if (!chatMessages.any((m) => m.id == msg.id)) {
-        chatMessages = [...chatMessages, msg];
-      }
-      return null;
-    }, notifyBefore: false);
+    final request = _roomRequest;
+    return _runAction(
+      () async {
+        final msg = await model.guiTinNhan(maDeTai, noiDung.trim());
+        if (request == _roomRequest &&
+            !chatMessages.any((m) => m.id == msg.id)) {
+          chatMessages = [...chatMessages, msg];
+        }
+        return null;
+      },
+      notifyBefore: false,
+      roomRequest: request,
+    );
   }
 
-  Future<void> danhDauDaDocChat(String maDeTai) => _runAction(() async {
-    await model.danhDauDaDocChat(maDeTai);
-    return 'Đã đánh dấu đã đọc tất cả tin nhắn';
-  }, notifyBefore: false);
+  Future<void> danhDauDaDocChat(String maDeTai) => _runAction(
+    () async {
+      await model.danhDauDaDocChat(maDeTai);
+      return 'Đã đánh dấu đã đọc tất cả tin nhắn';
+    },
+    notifyBefore: false,
+    roomRequest: _roomRequest,
+  );
 
   Future<Map<String, dynamic>?> tomTatChatAi(String maDeTai) async {
+    final request = _roomRequest;
     error = null;
     successMsg = null;
     notifyListeners();
     try {
-      return await model.tomTatChatAi(maDeTai);
+      final result = await model.tomTatChatAi(maDeTai);
+      return request == _roomRequest ? result : null;
     } catch (e) {
+      if (request != _roomRequest) return null;
       error = e.toString();
       notifyListeners();
       return null;
@@ -388,8 +517,6 @@ class NghiepVuViewModel extends ChangeNotifier {
     hoiDongList = [];
     diemList = [];
     taiLieuList = [];
-    congViecList = [];
-    chatMessages = [];
     giangVienList = [];
     sinhVienList = [];
     error = null;

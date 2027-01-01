@@ -208,20 +208,25 @@ class DeTaiViewModel extends ChangeNotifier {
     'Đã xóa thành viên khỏi nhóm $maDeTai',
   );
 
+  Future<Map<String, String>> fetchReportDeadlines() async {
+    final cycles = await model.getDotList();
+    return {for (final cycle in cycles) cycle.maDot: cycle.hanNopBaoCao};
+  }
+
+  Future<List<DeTai>> fetchMyTopics({bool includePending = false}) async {
+    final all = await model.getDeTaiCuaToi();
+    final statuses = {
+      if (includePending) 'CHO_DUYET',
+      'DA_DUYET',
+      'DANG_THUC_HIEN',
+      'CHO_NGHIEM_THU',
+    };
+    return all.reversed.where((dt) => statuses.contains(dt.trangThai)).toList();
+  }
+
   Future<List<DeTai>> loadMyTopics({bool includePending = false}) async {
     try {
-      final all = await model.getDeTaiCuaToi();
-      final statuses = {
-        if (includePending) 'CHO_DUYET',
-        'DA_DUYET',
-        'DANG_THUC_HIEN',
-        'CHO_NGHIEM_THU',
-      };
-      myTopics = all
-          .where((dt) => statuses.contains(dt.trangThai))
-          .toList()
-          .reversed
-          .toList();
+      myTopics = await fetchMyTopics(includePending: includePending);
       notifyListeners();
       return myTopics;
     } catch (_) {

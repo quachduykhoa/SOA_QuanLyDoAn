@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+bool isDesktopLayout(BuildContext context) =>
+    MediaQuery.sizeOf(context).width >= 960;
+
 class QnuColors {
   static const navy = Color(0xFF2A579A);
   static const navyDark = Color(0xFF0C326F);

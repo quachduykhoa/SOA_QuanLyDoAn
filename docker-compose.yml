@@ -1,13 +1,28 @@
-version: '3.8'
-
 x-common-security: &common-security
   INTERNAL_GATEWAY_SECRET: ${INTERNAL_GATEWAY_SECRET:-QNU_NCKH_Internal_ZeroTrust_HMAC_2026}
 
 services:
+  frontend-flutter:
+    build:
+      context: ./frontend-flutter
+    container_name: soa-frontend-flutter
+    restart: always
+    ports:
+      - "127.0.0.1:${LOCAL_FE_PORT:-4202}:80"
+    depends_on:
+      - api-gateway
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/index.html"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - soa-network
+
   mysql:
     image: "docker.io/library/mysql:8.0"
     container_name: soa-mysql
-    restart: unless-stopped
+    restart: always
     ports:
       - "127.0.0.1:${MYSQL_HOST_PORT:-3307}:3306"
     environment:
@@ -27,7 +42,7 @@ services:
   redis:
     image: "docker.io/library/redis:7-alpine"
     container_name: soa-redis
-    restart: unless-stopped
+    restart: always
     command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
     ports:
       - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
@@ -42,7 +57,7 @@ services:
   rabbitmq:
     image: "docker.io/library/rabbitmq:3.13-management-alpine"
     container_name: soa-rabbitmq
-    restart: unless-stopped
+    restart: always
     ports:
       - "127.0.0.1:${RABBITMQ_HOST_PORT:-5672}:5672"
       - "127.0.0.1:${RABBITMQ_UI_HOST_PORT:-15672}:15672"
@@ -60,9 +75,12 @@ services:
 
   api-gateway:
     build:
-      context: ./backend/api-gateway
+      context: ./backend
+      args:
+        SERVICE: api-gateway
+        APP_PORT: 8080
     container_name: soa-api-gateway
-    restart: unless-stopped
+    restart: always
     ports:
       - "5001:8080"
     environment:
@@ -92,9 +110,12 @@ services:
 
   auth-service:
     build:
-      context: ./backend/auth-service
+      context: ./backend
+      args:
+        SERVICE: auth-service
+        APP_PORT: 8084
     container_name: soa-auth-service
-    restart: unless-stopped
+    restart: always
     environment:
       <<: *common-security
       SERVER_PORT: 8084
@@ -121,9 +142,12 @@ services:
 
   user-service:
     build:
-      context: ./backend/user-service
+      context: ./backend
+      args:
+        SERVICE: user-service
+        APP_PORT: 8081
     container_name: soa-user-service
-    restart: unless-stopped
+    restart: always
     environment:
       <<: *common-security
       SERVER_PORT: 8081
@@ -138,9 +162,12 @@ services:
 
   detai-service:
     build:
-      context: ./backend/detai-service
+      context: ./backend
+      args:
+        SERVICE: detai-service
+        APP_PORT: 8082
     container_name: soa-detai-service
-    restart: unless-stopped
+    restart: always
     environment:
       <<: *common-security
       SERVER_PORT: 8082
@@ -166,9 +193,12 @@ services:
 
   council-service:
     build:
-      context: ./backend/council-service
+      context: ./backend
+      args:
+        SERVICE: council-service
+        APP_PORT: 8083
     container_name: soa-council-service
-    restart: unless-stopped
+    restart: always
     environment:
       <<: *common-security
       SERVER_PORT: 8083
@@ -185,9 +215,12 @@ services:
 
   grading-service:
     build:
-      context: ./backend/grading-service
+      context: ./backend
+      args:
+        SERVICE: grading-service
+        APP_PORT: 8085
     container_name: soa-grading-service
-    restart: unless-stopped
+    restart: always
     environment:
       <<: *common-security
       SERVER_PORT: 8085
@@ -205,9 +238,12 @@ services:
 
   analytics-service:
     build:
-      context: ./backend/analytics-service
+      context: ./backend
+      args:
+        SERVICE: analytics-service
+        APP_PORT: 8086
     container_name: soa-analytics-service
-    restart: unless-stopped
+    restart: always
     environment:
       <<: *common-security
       SERVER_PORT: 8086
@@ -225,9 +261,12 @@ services:
 
   notification-service:
     build:
-      context: ./backend/notification-service
+      context: ./backend
+      args:
+        SERVICE: notification-service
+        APP_PORT: 8087
     container_name: soa-notification-service
-    restart: unless-stopped
+    restart: always
     environment:
       <<: *common-security
       SERVER_PORT: 8087
@@ -246,9 +285,12 @@ services:
 
   storage-service:
     build:
-      context: ./backend/storage-service
+      context: ./backend
+      args:
+        SERVICE: storage-service
+        APP_PORT: 8088
     container_name: soa-storage-service
-    restart: unless-stopped
+    restart: always
     environment:
       <<: *common-security
       SERVER_PORT: 8088
@@ -268,9 +310,12 @@ services:
 
   task-service:
     build:
-      context: ./backend/task-service
+      context: ./backend
+      args:
+        SERVICE: task-service
+        APP_PORT: 8089
     container_name: soa-task-service
-    restart: unless-stopped
+    restart: always
     environment:
       <<: *common-security
       SERVER_PORT: 8089
@@ -286,9 +331,12 @@ services:
 
   chat-service:
     build:
-      context: ./backend/chat-service
+      context: ./backend
+      args:
+        SERVICE: chat-service
+        APP_PORT: 8090
     container_name: soa-chat-service
-    restart: unless-stopped
+    restart: always
     environment:
       <<: *common-security
       SERVER_PORT: 8090
@@ -309,9 +357,12 @@ services:
 
   ai-service:
     build:
-      context: ./backend/ai-service
+      context: ./backend
+      args:
+        SERVICE: ai-service
+        APP_PORT: 8091
     container_name: soa-ai-service
-    restart: unless-stopped
+    restart: always
     environment:
       <<: *common-security
       SERVER_PORT: 8091

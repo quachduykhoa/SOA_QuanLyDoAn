@@ -16,10 +16,12 @@ class ApiException implements Exception {
 }
 
 class ApiClient {
-  static const baseUrl = String.fromEnvironment(
+  static const _configuredUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: 'http://localhost:5001/api/v1',
   );
+  // Docker serves both the API and WebSocket on the Flutter site's origin.
+  static final baseUrl = Uri.base.resolve(_configuredUrl).toString();
   static const _timeout = Duration(seconds: 15);
   static const _noRefreshPaths = {
     '/auth/login',
