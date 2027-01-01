@@ -34,7 +34,8 @@ public class GatewayTrustFilter extends OncePerRequestFilter {
         if ("OPTIONS".equalsIgnoreCase(req.getMethod())
                 || "/api/v1/auth/.well-known/jwks.json".equals(path)
                 || "/actuator/health".equals(path)
-                || path.startsWith("/actuator/health/")) {
+                || path.startsWith("/actuator/health/")
+                || "/actuator/prometheus".equals(path)) {
             chain.doFilter(req, res);
             return;
         }

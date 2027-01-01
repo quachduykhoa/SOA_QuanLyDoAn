@@ -93,6 +93,7 @@ public class GatewaySecurityConfig {
     private void configRoutes(ServerHttpSecurity.AuthorizeExchangeSpec ex) {
         ex.pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .pathMatchers(HttpMethod.GET,
+                        "/actuator/health", "/actuator/prometheus",
                         "/api/v1/auth/.well-known/jwks.json", "/api/v1/detai", "/api/v1/detai/tim-kiem",
                         "/api/v1/dot-nckh", "/api/v1/dot-nckh/hien-tai", "/api/v1/khoa",
                         "/api/v1/thong-ke/detai", "/api/v1/thong-ke/ti-le", "/api/v1/thong-ke/ket-qua",

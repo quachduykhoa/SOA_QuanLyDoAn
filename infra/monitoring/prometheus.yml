@@ -1,0 +1,32 @@
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+scrape_configs:
+  - job_name: 'qnu-soa-microservices'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['api-gateway:8080']
+        labels: { service: 'api-gateway' }
+      - targets: ['user-service:8081']
+        labels: { service: 'user-service' }
+      - targets: ['detai-service:8082']
+        labels: { service: 'detai-service' }
+      - targets: ['council-service:8083']
+        labels: { service: 'council-service' }
+      - targets: ['auth-service:8084']
+        labels: { service: 'auth-service' }
+      - targets: ['grading-service:8085']
+        labels: { service: 'grading-service' }
+      - targets: ['analytics-service:8086']
+        labels: { service: 'analytics-service' }
+      - targets: ['notification-service:8087']
+        labels: { service: 'notification-service' }
+      - targets: ['storage-service:8088']
+        labels: { service: 'storage-service' }
+      - targets: ['task-service:8089']
+        labels: { service: 'task-service' }
+      - targets: ['chat-service:8090']
+        labels: { service: 'chat-service' }
+      - targets: ['ai-service:8091']
+        labels: { service: 'ai-service' }
