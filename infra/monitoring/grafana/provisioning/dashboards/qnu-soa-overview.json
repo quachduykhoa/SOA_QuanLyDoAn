@@ -1,10 +1,10 @@
 {
   "uid": "qnu-nckh-soa-overview",
   "title": "QNU NCKH — 12 SOA Microservices Overview",
-  "tags": ["qnu", "soa", "spring-boot"],
+  "tags": ["qnu", "soa", "spring-boot", "rabbitmq"],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "10s",
   "time": { "from": "now-15m", "to": "now" },
   "panels": [
@@ -91,12 +91,55 @@
       "fieldConfig": { "defaults": { "unit": "percent" } }
     },
     {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Kết nối MySQL (HikariCP Active & Idle)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 20 },
+      "datasource": { "type": "prometheus", "uid": "qnu-prometheus" },
+      "targets": [
+        { "expr": "hikaricp_connections_active", "legendFormat": "{{service}} (active)", "refId": "A" },
+        { "expr": "hikaricp_connections_idle", "legendFormat": "{{service}} (idle)", "refId": "B" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "none" } }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "JVM Live Threads theo Service",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 20 },
+      "datasource": { "type": "prometheus", "uid": "qnu-prometheus" },
+      "targets": [{ "expr": "jvm_threads_live_threads{job=\"qnu-soa-microservices\"}", "legendFormat": "{{service}}", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "none" } }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "RabbitMQ — Tin nhắn & Kết nối (Message Broker)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 28 },
+      "datasource": { "type": "prometheus", "uid": "qnu-prometheus" },
+      "targets": [
+        { "expr": "rabbitmq_queue_messages_ready", "legendFormat": "Messages Ready", "refId": "A" },
+        { "expr": "rabbitmq_connections", "legendFormat": "Active Connections", "refId": "B" },
+        { "expr": "rabbitmq_queues", "legendFormat": "Total Queues", "refId": "C" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "none" } }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Lỗi Client HTTP 4xx theo Service (5m)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 28 },
+      "datasource": { "type": "prometheus", "uid": "qnu-prometheus" },
+      "targets": [{ "expr": "sum by (service, status) (increase(http_server_requests_seconds_count{status=~\"4..\"}[5m]))", "legendFormat": "{{service}} ({{status}})", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "none" } }
+    },
+    {
       "id": 9,
       "type": "table",
-      "title": "Trạng thái 12 Microservices (1 = UP, 0 = DOWN)",
-      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 20 },
+      "title": "Trạng thái 12 Microservices + RabbitMQ (1 = UP, 0 = DOWN)",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 36 },
       "datasource": { "type": "prometheus", "uid": "qnu-prometheus" },
-      "targets": [{ "expr": "up{job=\"qnu-soa-microservices\"}", "format": "table", "instant": true, "refId": "A" }]
+      "targets": [{ "expr": "up{job=~\"qnu-soa-microservices|qnu-rabbitmq\"}", "format": "table", "instant": true, "refId": "A" }]
     }
   ]
 }

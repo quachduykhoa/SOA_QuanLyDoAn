@@ -18,7 +18,7 @@ class _TaiKhoanViewState extends State<TaiKhoanView> {
   static const _grafanaUrl = String.fromEnvironment(
     'GRAFANA_URL',
     defaultValue:
-        'http://localhost:3002/d/qnu-nckh-soa-overview/qnu-nckh-12-soa-microservices-overview',
+        'https://grafana-nckh.socialdemo.dev/d/qnu-nckh-soa-overview/qnu-nckh-12-soa-microservices-overview',
   );
 
   @override

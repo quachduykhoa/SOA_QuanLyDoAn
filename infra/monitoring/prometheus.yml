@@ -30,3 +30,8 @@ scrape_configs:
         labels: { service: 'chat-service' }
       - targets: ['ai-service:8091']
         labels: { service: 'ai-service' }
+
+  - job_name: 'qnu-rabbitmq'
+    static_configs:
+      - targets: ['rabbitmq:15692']
+        labels: { service: 'rabbitmq' }
