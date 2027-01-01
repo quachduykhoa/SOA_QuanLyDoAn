@@ -92,7 +92,10 @@ class _CreateDeTaiDialogState extends State<_CreateDeTaiDialog> {
         .where((d) => d.trangThai == 'DANG_MO')
         .toList();
     _maDot =
-        openDots.where((d) => d.choPhepDangKy).map((d) => d.maDot).firstOrNull ??
+        openDots
+            .where((d) => d.choPhepDangKy)
+            .map((d) => d.maDot)
+            .firstOrNull ??
         widget.viewModel.activeDot?.maDot ??
         openDots.firstOrNull?.maDot;
     if (u.isLecturer) _selectedMaGv = u.maDinhDanh;
@@ -391,9 +394,8 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
     if (!widget.user.isLecturer || widget.user.maDinhDanh == widget.dt.maGvhd) {
       return false;
     }
-    return _councilsFor(loaiHoiDong).any(
-      (h) => h.thanhVien.any((tv) => tv['maGv'] == widget.user.maDinhDanh),
-    );
+    return _councilsFor(loaiHoiDong)
+        .any((h) => h.hasLecturer(widget.user.maDinhDanh));
   }
 
   bool get _isFinished => const {
@@ -600,8 +602,15 @@ class _TopicDetailDialogState extends State<_TopicDetailDialog> {
             Wrap(
               spacing: 8,
               children: [
-                for (final (tab, icon, label) in const [
-                  ('HOIDONG', Icons.groups, 'Đi tới Hội đồng & Điểm'),
+                for (final (tab, icon, label) in [
+                  if (widget.user.isLecturer) ...[
+                    if (_councils.any(
+                      (h) => h.hasLecturer(widget.user.maDinhDanh),
+                    ))
+                      ('HOIDONG', Icons.groups, 'Đi tới Hội đồng'),
+                    ('DIEM', Icons.grading, 'Đi tới Điểm'),
+                  ] else
+                    ('HOIDONG', Icons.groups, 'Đi tới Hội đồng & Điểm'),
                   ('TAILIEU', Icons.folder_open, 'Đi tới Kho Tài liệu'),
                 ])
                   TextButton.icon(

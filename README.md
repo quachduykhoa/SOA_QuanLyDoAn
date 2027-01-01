@@ -117,6 +117,8 @@ Các cơ chế bảo mật trong dự án sử dụng trực tiếp thư viện/
 | `GIANG_VIEN` | Đề xuất và hướng dẫn đề tài (tối đa 2 đề tài SV/đợt), duyệt sinh viên vào nhóm, chấm điểm hội đồng được phân công, theo dõi Kanban/Chat/Tài liệu. | Không được chấm đề tài do chính mình hướng dẫn (COI). |
 | `SINH_VIEN` | Đề xuất đề tài hoặc đăng ký tham gia nhóm, nộp hồ sơ thuyết minh/báo cáo, cập nhật Kanban và trao đổi nhóm. | Không xem danh sách toàn bộ sinh viên, không duyệt đề tài, không chấm điểm. |
 
+**Phân công hội đồng.** Mỗi giảng viên nhận tối đa **4 mã đề tài khác nhau trong một đợt**, tính chung tất cả hội đồng. Một mã ở cả vòng đề cương và nghiệm thu chỉ tính một lần. Hệ thống kiểm tra hạn mức khi thêm giảng viên và khi gán đề tài. Nếu dữ liệu cũ vượt hạn mức, mục **Hội đồng tham gia** ưu tiên hiển thị 4 mã từ các hội đồng có ngày họp mới nhất. Mục **Điểm** vẫn giữ đủ danh sách cần chấm và lịch sử.
+
 Vòng đời một đề tài NCKH trong hệ thống:
 1. `QUAN_LY` mở **Đợt NCKH** với ngày bắt đầu và ngày kết thúc.
 2. `SINH_VIEN` / `GIANG_VIEN` đề xuất đề tài (có kiểm tra trùng lặp) và lập nhóm sinh viên.
@@ -154,7 +156,7 @@ SOA_QuanLyDoAn/
 │   ├── assets/images/            # Logo và ảnh khuôn viên QNU
 │   ├── web/                      # Cấu hình Flutter Web
 │   └── test/                     # Unit test ViewModel
-├── docker-compose.yml            # Cấu hình 15 container (12 Java + MySQL + Redis + RabbitMQ)
+├── docker-compose.yml            # 16 container (Flutter Web, 12 Java, MySQL, Redis, RabbitMQ)
 ├── init.sql                      # Schema 11 DB và dữ liệu khởi tạo
 ├── .env.example                  # Mẫu biến môi trường
 ├── pom.xml                       # Root Maven descriptor
@@ -165,15 +167,25 @@ SOA_QuanLyDoAn/
 
 ## 7. Cài đặt, khởi chạy và kiểm thử
 
-### Yêu cầu môi trường
-- Java 21 (JDK 21) và Maven 3.9+
-- Docker Compose hoặc Podman Compose
-- Flutter SDK (hỗ trợ Web) và Python 3 (phục vụ tĩnh `build/web`)
+### Chạy bằng Docker Desktop
+
+Mở Docker Desktop ở chế độ Linux containers. Tại thư mục chứa `docker-compose.yml`, chạy lệnh sau lần đầu hoặc sau khi thay đổi mã nguồn.
+
+```bash
+docker compose up -d --build
+```
+
+Mở [http://localhost:4202](http://localhost:4202). Lần đầu cần Internet để Docker tải Flutter SDK, Maven và các thư viện. Compose tự biên dịch Flutter Web và 12 dịch vụ Java. Máy chạy ứng dụng chỉ cần Docker Compose có BuildKit.
+
+Các container dùng `restart: always`. Sau lần thiết lập đầu tiên, chỉ cần mở Docker Desktop là toàn bộ ứng dụng tự chạy. Dùng `docker compose ps` để xem trạng thái. Lệnh `docker compose stop` dừng ứng dụng đến lần khởi động Docker tiếp theo. Để tắt tự khởi động và vẫn giữ các volume dữ liệu, chạy `docker compose down`. Khi cần dùng lại, chạy `docker compose up -d`.
+
+Nginx trong container `frontend-flutter` phục vụ giao diện và chuyển tiếp `/api/` cùng `/ws/chat` đến `api-gateway:8080`. Gateway vẫn truy cập trực tiếp được qua cổng `5001`.
 
 ### Biến môi trường (`.env.example`)
 
 | Biến | Mặc định | Ghi chú |
 | :--- | :--- | :--- |
+| `LOCAL_FE_PORT` | `4202` | Cổng Flutter Web trên máy. |
 | `MYSQL_HOST_PORT` | `3307` | Cổng MySQL ánh xạ ra máy host. |
 | `INTERNAL_GATEWAY_SECRET` | `QNU_NCKH_Internal_ZeroTrust_HMAC_2026` | Khóa chung ký HMAC giữa Gateway và 11 service. |
 | `COOKIE_SECURE` | `false` | Đổi thành `true` khi chạy HTTPS. |
@@ -181,27 +193,6 @@ SOA_QuanLyDoAn/
 | `GEMINI_API_KEY` | *(trống)* | Tùy chọn cho `ai-service`; để trống sẽ dùng thuật toán vector cục bộ. |
 | `SPRING_MAIL_*` | *(trống)* | Tùy chọn cấu hình SMTP gửi email OTP quên mật khẩu. |
 
-### Các bước chạy hệ thống
-
-```bash
-# 1. Build và chạy toàn bộ 69 unit test Backend (14 module)
-mvn -f backend/pom.xml -B package
-
-# 2. Khởi chạy 15 container (MySQL, Redis, RabbitMQ, API Gateway và 11 Microservices)
-# (Nếu máy đã chạy phiên bản DB cũ trước đó, chạy `docker compose down -v` trước)
-docker compose up -d --build
-
-# 3. Cài package, kiểm tra và build Flutter Web
-cd frontend-flutter
-flutter pub get
-flutter analyze
-flutter test
-flutter build web
-
-# 4. Phục vụ giao diện Web tại cổng 4202
-python3 -m http.server 4202 --directory build/web
-```
-
 ### Chạy riêng bộ kiểm thử
-- Backend (69 unit tests): `mvn -f backend/pom.xml -B test`
+- Backend với JDK 21 và Maven 3.9+ chạy `mvn -f backend/pom.xml -B test`.
 - Frontend Flutter: `cd frontend-flutter && flutter analyze && flutter test`

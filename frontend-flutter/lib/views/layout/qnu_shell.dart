@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/auth_user.dart';
 import '../../viewmodels/auth_view_model.dart';
 import '../../viewmodels/de_tai_view_model.dart';
+import '../../viewmodels/lecturer_evaluation_view_model.dart';
 import '../../viewmodels/nghiep_vu_view_model.dart';
 import '../auth/login_view.dart';
 import '../auth/tai_khoan_view.dart';
@@ -10,6 +11,7 @@ import '../auth/totp_dialog.dart';
 import '../cong_viec/cong_viec_view.dart';
 import '../de_tai/de_tai_view.dart';
 import '../dot_nckh/dot_nckh_view.dart';
+import '../hoi_dong/diem_view.dart';
 import '../hoi_dong/hoi_dong_view.dart';
 import '../home/home_view.dart';
 import '../nhan_su/nhan_su_view.dart';
@@ -35,16 +37,53 @@ class QnuShell extends StatefulWidget {
 }
 
 class _QnuShellState extends State<QnuShell> {
-  static const _protectedTabs = {'TAIKHOAN', 'NHANSU', 'HOIDONG', 'CONGVIEC'};
+  static const _protectedTabs = {
+    'TAIKHOAN',
+    'NHANSU',
+    'HOIDONG',
+    'DIEM',
+    'CONGVIEC',
+  };
+
+  late final _evaluation = LecturerEvaluationViewModel(
+    widget.nghiepVuViewModel.model,
+    widget.deTaiViewModel.model,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    widget.authViewModel.addListener(_syncLecturer);
+    _syncLecturer();
+  }
+
+  void _syncLecturer() {
+    final user = widget.authViewModel.currentUser;
+    _evaluation.setLecturer(
+      user != null && user.isLecturer ? user.maDinhDanh : '',
+    );
+  }
+
+  @override
+  void dispose() {
+    widget.authViewModel.removeListener(_syncLecturer);
+    _evaluation.dispose();
+    super.dispose();
+  }
 
   String _currentTab = 'HOME';
   String _pendingQuery = '';
   bool _pwdDialogOpen = false;
 
-  void _navigate(String tab, {String query = ''}) => setState(() {
-    _currentTab = tab;
-    _pendingQuery = query;
-  });
+  void _navigate(String tab, {String query = ''}) {
+    if (tab == 'HOIDONG' || tab == 'DIEM') {
+      _evaluation.refresh(includeScores: tab == 'DIEM');
+    }
+    setState(() {
+      _currentTab = tab;
+      _pendingQuery = query;
+    });
+  }
 
   Future<void> _logout() async {
     await widget.authViewModel.logout();
@@ -53,25 +92,43 @@ class _QnuShellState extends State<QnuShell> {
     if (mounted) _navigate('LOGIN');
   }
 
-  String _resolveTab(AuthUser? user) {
+  bool _canOpenTasks(AuthUser user, bool desktop) =>
+      !desktop || user.isStudent || user.isLecturer;
+
+  String _resolveTab(AuthUser? user, bool desktop) {
     if (user == null && _protectedTabs.contains(_currentTab)) return 'LOGIN';
     if (user != null) {
       if (_currentTab == 'TAIKHOAN' && !user.isAdmin) return 'HOME';
       if (_currentTab == 'NHANSU' && !user.isAdminOrManager) return 'HOME';
+      if (_currentTab == 'DIEM' && !user.isLecturer) return 'HOME';
+      if (_currentTab == 'CONGVIEC' && !_canOpenTasks(user, desktop)) {
+        return 'HOME';
+      }
+      if (user.isLecturer &&
+          (_currentTab == 'THONGKE' ||
+              (_currentTab == 'HOIDONG' && _evaluation.councils.isEmpty))) {
+        return 'HOME';
+      }
     }
     return _currentTab;
   }
 
-  List<(String, String)> _navItems(AuthUser? user) => [
+  List<(String, String)> _navItems(AuthUser? user, bool desktop) => [
     ('HOME', 'TRANG CHỦ'),
     ('DOT', 'ĐỢT NCKH'),
     ('DETAI', 'ĐỀ TÀI NCKH'),
     if (user?.isAdmin == true) ('TAIKHOAN', 'TÀI KHOẢN'),
     if (user?.isAdminOrManager == true) ('NHANSU', 'NHÀ KHOA HỌC & SV'),
-    if (user != null) ('HOIDONG', 'HỘI ĐỒNG & ĐIỂM'),
-    ('THONGKE', 'THỐNG KÊ'),
+    if (user?.isLecturer == true) ...[
+      if (_evaluation.councils.isNotEmpty) ('HOIDONG', 'HỘI ĐỒNG'),
+      ('DIEM', 'ĐIỂM'),
+    ] else ...[
+      if (user != null) ('HOIDONG', 'HỘI ĐỒNG & ĐIỂM'),
+      ('THONGKE', 'THỐNG KÊ'),
+    ],
     ('TAILIEU', 'BIỂU MẪU & TÀI LIỆU'),
-    if (user != null) ('CONGVIEC', 'TIẾN ĐỘ & CHAT'),
+    if (user != null && _canOpenTasks(user, desktop))
+      ('CONGVIEC', 'TIẾN ĐỘ & CHAT'),
   ];
 
   Future<void> _openPasswordDialog({required bool mustChange}) async {
@@ -97,12 +154,12 @@ class _QnuShellState extends State<QnuShell> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.authViewModel,
+      listenable: Listenable.merge([widget.authViewModel, _evaluation]),
       builder: (context, _) {
         final user = widget.authViewModel.currentUser;
-        final activeTab = _resolveTab(user);
-        final items = _navItems(user);
-        final isWide = MediaQuery.of(context).size.width >= 960;
+        final isWide = isDesktopLayout(context);
+        final activeTab = _resolveTab(user, isWide);
+        final items = _navItems(user, isWide);
 
         if (user != null && user.mustChangePassword && !_pwdDialogOpen) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -115,12 +172,18 @@ class _QnuShellState extends State<QnuShell> {
           drawer: isWide ? null : _buildDrawer(items, activeTab),
           body: Column(
             children: [
-              _buildTopBrand(isWide, user),
+              if (!isWide && user != null && user.isLecturer)
+                _compactLecturerHeader(user)
+              else
+                _buildTopBrand(isWide, user),
               _buildNavyBar(items, isWide, activeTab),
               Expanded(
                 child: SingleChildScrollView(
                   child: Column(
-                    children: [_buildBody(activeTab), _buildFooter(isWide)],
+                    children: [
+                      _buildBody(activeTab, user),
+                      _buildFooter(isWide),
+                    ],
                   ),
                 ),
               ),
@@ -200,6 +263,59 @@ class _QnuShellState extends State<QnuShell> {
       ),
     );
   }
+
+  Widget _compactLecturerHeader(AuthUser user) => ColoredBox(
+    color: Colors.white,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: InkWell(
+                onTap: () => _navigate('HOME'),
+                child: Image.asset(
+                  'assets/images/logo_qnu.png',
+                  height: 46,
+                  fit: BoxFit.contain,
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Thông báo',
+            onPressed: _showNotificationsDialog,
+            icon: Badge.count(
+              count: widget.authViewModel.unreadCount,
+              isLabelVisible: widget.authViewModel.unreadCount > 0,
+              child: const Icon(Icons.notifications_none),
+            ),
+          ),
+          PopupMenuButton<VoidCallback>(
+            tooltip: 'Tài khoản',
+            icon: const Icon(Icons.account_circle_outlined),
+            onSelected: (action) => action(),
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                enabled: false,
+                child: Text(user.hoTen, style: QnuText.bold),
+              ),
+              PopupMenuItem(
+                value: () => showTotpDialog(context, widget.authViewModel),
+                child: Text(user.totpEnabled ? '2FA đã bật' : 'Thiết lập 2FA'),
+              ),
+              PopupMenuItem(
+                value: () => _openPasswordDialog(mustChange: false),
+                child: const Text('Đổi mật khẩu'),
+              ),
+              PopupMenuItem(value: _logout, child: const Text('Đăng xuất')),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
 
   Widget _buildTopBrand(bool isWide, AuthUser? user) => Container(
     width: double.infinity,
@@ -376,12 +492,14 @@ class _QnuShellState extends State<QnuShell> {
               ),
             )
           else
-            const Text(
-              'CỔNG NGHIÊN CỨU KHOA HỌC QNU',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
+            const Flexible(
+              child: Text(
+                'CỔNG NGHIÊN CỨU KHOA HỌC QNU',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
         ],
@@ -389,7 +507,7 @@ class _QnuShellState extends State<QnuShell> {
     ),
   );
 
-  Widget _buildBody(String activeTab) => switch (activeTab) {
+  Widget _buildBody(String activeTab, AuthUser? user) => switch (activeTab) {
     'LOGIN' => LoginView(
       authViewModel: widget.authViewModel,
       onSuccess: () => _navigate('DETAI'),
@@ -409,7 +527,9 @@ class _QnuShellState extends State<QnuShell> {
       viewModel: widget.nghiepVuViewModel,
       authViewModel: widget.authViewModel,
       deTaiViewModel: widget.deTaiViewModel,
+      evaluation: user?.isLecturer == true ? _evaluation : null,
     ),
+    'DIEM' => DiemView(viewModel: _evaluation),
     'TAILIEU' => TaiLieuView(
       viewModel: widget.nghiepVuViewModel,
       authViewModel: widget.authViewModel,
@@ -418,6 +538,7 @@ class _QnuShellState extends State<QnuShell> {
     'CONGVIEC' => CongViecChatView(
       viewModel: widget.nghiepVuViewModel,
       deTaiViewModel: widget.deTaiViewModel,
+      user: user!,
     ),
     'THONGKE' => ThongKeView(
       viewModel: widget.nghiepVuViewModel,
@@ -427,6 +548,7 @@ class _QnuShellState extends State<QnuShell> {
     'NHANSU' => NhanSuView(viewModel: widget.nghiepVuViewModel),
     'TAIKHOAN' => TaiKhoanView(authViewModel: widget.authViewModel),
     _ => HomeView(
+      showStatistics: user?.isLecturer != true,
       viewModel: widget.nghiepVuViewModel,
       deTaiViewModel: widget.deTaiViewModel,
       onSearchTopics: (q) => _navigate('DETAI', query: q),
@@ -440,7 +562,8 @@ class _QnuShellState extends State<QnuShell> {
       if (widget.authViewModel.currentUser?.isAdminOrManager ?? false)
         ('NHANSU', 'Đội ngũ Nhà khoa học - Giảng viên'),
       ('TAILIEU', 'Kho biểu mẫu & Tài liệu thuyết minh'),
-      ('THONGKE', 'Báo cáo thống kê KHCN'),
+      if (widget.authViewModel.currentUser?.isLecturer != true)
+        ('THONGKE', 'Báo cáo thống kê KHCN'),
     ];
     const heading = TextStyle(
       color: Colors.white,

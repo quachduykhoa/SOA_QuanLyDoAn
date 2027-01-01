@@ -12,6 +12,7 @@ import com.soa.council.repository.PhanCongDeTaiRepository;
 import com.soa.council.repository.ThanhVienHoiDongRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -62,18 +63,26 @@ public class CouncilService {
         return councilHelper.toDto(hd, members, topics);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ThanhVienHoiDongDTO phanCongGiangVien(String maHd, PhanCongGVRequest req, String role) {
-        councilHelper.findCouncilOrThrow(maHd);
-        ThanhVienHoiDong saved = thanhVienRepo.save(councilHelper.buildCouncilMember(maHd, req));
+        HoiDong hd = councilHelper.findCouncilOrThrow(maHd);
+        var cycle = lockCycle(hd);
+        ThanhVienHoiDong saved = thanhVienRepo.save(councilHelper.buildCouncilMember(hd, req, cycle));
         return councilHelper.toMemberDto(saved);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public PhanCongDeTaiDTO ganDeTai(String maHd, GanDeTaiRequest req, String role) {
         HoiDong hd = councilHelper.findCouncilOrThrow(maHd);
-        PhanCongDeTai saved = phanCongRepo.save(councilHelper.buildTopicAssignment(hd, req));
+        var cycle = lockCycle(hd);
+        PhanCongDeTai saved = phanCongRepo.save(councilHelper.buildTopicAssignment(hd, req, cycle));
         return councilHelper.toAssignmentDto(saved);
+    }
+
+    // Hai hội đồng cùng đợt có thể cùng phân công cho một giảng viên.
+    private List<String> lockCycle(HoiDong hd) {
+        return hoiDongRepo.findByMaDotOrderByIdAsc(hd.getMaDot()).stream()
+                .map(HoiDong::getMaHoiDong).toList();
     }
 
     @Transactional

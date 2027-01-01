@@ -40,6 +40,26 @@ class TaskServiceTest {
     }
 
     @Test
+    void lecturerCanViewAndAddNewTasksOnly() {
+        when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(sampleTopic("DANG_THUC_HIEN")));
+        when(congViecRepository.save(any(CongViec.class))).thenAnswer(inv -> inv.getArgument(0));
+        var request = new TaoCongViecRequest("DT01", "Soạn đề cương", "", "CAN_LAM", null, null, null, null, null);
+        var created = taskService.createTask(request, "GIANG_VIEN", "GV001");
+        assertEquals("CAN_LAM", created.cotTrangThai());
+        assertEquals(0, created.tienDoPhanTram());
+        assertDoesNotThrow(() -> taskService.getTasksByDeTai("DT01", "GIANG_VIEN", "GV001"));
+
+        var done = new TaoCongViecRequest("DT01", "Báo cáo", "", "HOAN_THANH", null, null, null, null, 100);
+        assertThrows(SecurityException.class, () -> taskService.createTask(done, "GIANG_VIEN", "GV001"));
+        assertThrows(SecurityException.class, () -> taskService.updateTask(1L, request, "GIANG_VIEN", "GV001"));
+        assertThrows(SecurityException.class, () -> taskService.moveTask(1L,
+                new DiChuyenCongViecRequest("DANG_LAM", 0), "GIANG_VIEN", "GV001"));
+        assertThrows(SecurityException.class, () -> taskService.deleteTask(1L, "GIANG_VIEN", "GV001"));
+        assertThrows(SecurityException.class, () -> taskService.addComment(1L,
+                new ThemBinhLuanRequest("Ok"), "GIANG_VIEN", "GV001", "GV"));
+    }
+
+    @Test
     void moveTaskToDoneSetsProgressTo100AndComputesMemberStats() {
         when(deTaiClient.getDeTaiByMa("DT01")).thenReturn(ApiResponse.ok(sampleTopic("DA_DUYET")));
 

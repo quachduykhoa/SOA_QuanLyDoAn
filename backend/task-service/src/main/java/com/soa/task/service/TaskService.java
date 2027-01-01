@@ -51,11 +51,22 @@ public class TaskService {
     public CongViecDTO createTask(TaoCongViecRequest req, String role, String maUser) {
         DeTaiClientDTO dt = taskHelper.layDeTaiHopLe(req.maDeTai(), role, maUser);
         CongViec task = taskHelper.buildNewTask(req, dt, maUser);
+        if ("GIANG_VIEN".equals(role)
+                && (!"CAN_LAM".equals(task.getCotTrangThai()) || task.getTienDoPhanTram() != 0)) {
+            throw new SecurityException("Giảng viên chỉ được thêm việc ở trạng thái Cần làm với tiến độ 0%.");
+        }
         return taskHelper.toDto(congViecRepo.save(task));
+    }
+
+    private void requireTaskEditor(String role) {
+        if ("GIANG_VIEN".equals(role)) {
+            throw new SecurityException("Giảng viên chỉ được xem và thêm công việc.");
+        }
     }
 
     @Transactional
     public CongViecDTO updateTask(Long id, TaoCongViecRequest req, String role, String maUser) {
+        requireTaskEditor(role);
         CongViec cv = taskHelper.findTaskOrThrow(id);
         DeTaiClientDTO dt = taskHelper.layDeTaiHopLe(cv.getMaDeTai(), role, maUser);
         taskHelper.applyTaskUpdates(cv, req, dt);
@@ -64,6 +75,7 @@ public class TaskService {
 
     @Transactional
     public CongViecDTO moveTask(Long id, DiChuyenCongViecRequest req, String role, String maUser) {
+        requireTaskEditor(role);
         CongViec cv = taskHelper.findTaskOrThrow(id);
         taskHelper.layDeTaiHopLe(cv.getMaDeTai(), role, maUser);
         taskHelper.applyTaskMove(cv, req);
@@ -72,6 +84,7 @@ public class TaskService {
 
     @Transactional
     public void deleteTask(Long id, String role, String maUser) {
+        requireTaskEditor(role);
         CongViec cv = taskHelper.findTaskOrThrow(id);
         taskHelper.layDeTaiHopLe(cv.getMaDeTai(), role, maUser);
         binhLuanRepo.deleteByCongViecId(id);
@@ -88,6 +101,7 @@ public class TaskService {
     @Transactional
     public BinhLuanDTO addComment(Long taskId, ThemBinhLuanRequest req,
                                   String role, String maUser, String tenUser) {
+        requireTaskEditor(role);
         BinhLuanCongViec bl = taskHelper.buildComment(taskId, req, role, maUser, tenUser);
         CongViec cv = taskHelper.findTaskOrThrow(taskId);
         taskHelper.layDeTaiHopLe(cv.getMaDeTai(), role, maUser);

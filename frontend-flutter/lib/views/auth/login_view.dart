@@ -107,7 +107,11 @@ class _LoginViewState extends State<LoginView>
                     const SizedBox(height: 12),
                     if (vm.isWaiting2fa)
                       _build2faStep(vm)
-                    else ...[
+                    else if (isDesktopLayout(context)) ...[
+                      const SizedBox(height: 12),
+                      MessageBanner(error: vm.error),
+                      _buildLoginForm(vm),
+                    ] else ...[
                       TabBar(
                         controller: _tabController,
                         tabs: const [
@@ -242,8 +246,9 @@ class _LoginViewState extends State<LoginView>
               child: TextButton(
                 onPressed: () => showDialog(
                   context: context,
-                  builder: (_) =>
-                      _ForgotPasswordDialog(authViewModel: widget.authViewModel),
+                  builder: (_) => _ForgotPasswordDialog(
+                    authViewModel: widget.authViewModel,
+                  ),
                 ),
                 child: const Text('Quên mật khẩu?'),
               ),

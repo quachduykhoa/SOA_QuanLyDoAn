@@ -80,6 +80,11 @@ class HoiDong {
     this.deTai = const [],
   });
 
+  bool hasLecturer(String code) =>
+      code.isNotEmpty && thanhVien.any((member) => member['maGv'] == code);
+
+  String get cycleCode => (maDot ?? '').trim().toUpperCase();
+
   factory HoiDong.fromJson(Map<String, dynamic> json) {
     List<Map<String, dynamic>> asList(dynamic v) =>
         v is List ? v.whereType<Map<String, dynamic>>().toList() : const [];
@@ -95,6 +100,35 @@ class HoiDong {
       thanhVien: asList(json['thanhVienList'] ?? json['thanhVien']),
       deTai: asList(json['deTaiList'] ?? json['deTaiPhanCong']),
     );
+  }
+}
+
+class CouncilWorkload {
+  static const maxTopics = 4;
+  final _byLecturer = <String, Set<String>>{};
+
+  CouncilWorkload(Iterable<HoiDong> councils, String cycleCode) {
+    for (final council in councils) {
+      if (council.cycleCode != cycleCode) continue;
+      final codes = {for (final topic in council.deTai) topicCode(topic)}
+        ..remove('');
+      for (final member in council.thanhVien) {
+        final lecturer = '${member['maGv'] ?? ''}'.trim().toUpperCase();
+        (_byLecturer[lecturer] ??= {}).addAll(codes);
+      }
+    }
+  }
+
+  static String topicCode(Map<String, dynamic> topic) =>
+      '${topic['maDeTai'] ?? ''}'.trim().toUpperCase();
+
+  bool canAssign(String lecturer, Iterable<String> codes) {
+    final current =
+        _byLecturer[lecturer.trim().toUpperCase()] ?? const <String>{};
+    final added = codes.map((c) => c.trim().toUpperCase()).toSet()
+      ..remove('')
+      ..removeAll(current);
+    return added.isEmpty || current.length + added.length <= maxTopics;
   }
 }
 
@@ -202,9 +236,22 @@ class CongViec {
   final String tieuDe;
   final String moTa;
   final String cotTrangThai;
+  final String maSvPhuTrach;
   final String tenSvPhuTrach;
   final String doUuTien;
   final int tienDoPhanTram;
+  final String hanHoanThanh;
+
+  bool get completed => tienDoPhanTram >= 100 || cotTrangThai == 'HOAN_THANH';
+  bool get unassigned => maSvPhuTrach.isEmpty && tenSvPhuTrach.isEmpty;
+  bool assignedTo(String code) => code.isNotEmpty && maSvPhuTrach == code;
+
+  static String statusForProgress(int percent) => switch (percent) {
+    0 => 'CAN_LAM',
+    100 => 'HOAN_THANH',
+    >= 85 => 'CHO_DUYET',
+    _ => 'DANG_LAM',
+  };
 
   const CongViec({
     required this.id,
@@ -212,9 +259,11 @@ class CongViec {
     required this.tieuDe,
     required this.moTa,
     required this.cotTrangThai,
+    this.maSvPhuTrach = '',
     required this.tenSvPhuTrach,
     required this.doUuTien,
     required this.tienDoPhanTram,
+    this.hanHoanThanh = '',
   });
 
   factory CongViec.fromJson(Map<String, dynamic> json) => CongViec(
@@ -223,9 +272,11 @@ class CongViec {
     tieuDe: (json['tieuDe'] ?? '').toString(),
     moTa: (json['moTa'] ?? '').toString(),
     cotTrangThai: (json['cotTrangThai'] ?? 'CAN_LAM').toString(),
-    tenSvPhuTrach: (json['tenSvPhuTrach'] ?? '').toString(),
+    maSvPhuTrach: (json['maSvPhuTrach'] ?? '').toString().trim(),
+    tenSvPhuTrach: (json['tenSvPhuTrach'] ?? '').toString().trim(),
     doUuTien: (json['doUuTien'] ?? 'TRUNG_BINH').toString(),
     tienDoPhanTram: (json['tienDoPhanTram'] as num?)?.toInt() ?? 0,
+    hanHoanThanh: (json['hanHoanThanh'] ?? '').toString(),
   );
 }
 

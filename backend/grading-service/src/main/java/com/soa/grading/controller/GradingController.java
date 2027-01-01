@@ -57,6 +57,13 @@ public class GradingController {
         return ResponseEntity.ok(ApiResponse.ok(gradingService.getDiemByDeTai(maDeTai)));
     }
 
+    @GetMapping("/cua-toi")
+    public ResponseEntity<ApiResponse<List<DiemDTO>>> getDiemCuaToi(
+            @RequestHeader(value = "X-Auth-Role", required = false) String authRole,
+            @RequestHeader(value = "X-Auth-MaDinhDanh", required = false) String authMaDinhDanh) {
+        return ResponseEntity.ok(ApiResponse.ok(gradingService.getDiemCuaToi(authRole, authMaDinhDanh)));
+    }
+
     @GetMapping("/trung-binh/{maDeTai}")
     public ResponseEntity<ApiResponse<DiemTrungBinhDTO>> getDiemTrungBinh(
             @PathVariable String maDeTai,

@@ -45,6 +45,15 @@ class DeTaiModel {
   Future<List<DeTai>> getDeTaiCuaToi() =>
       client.getList('/detai/cua-toi', DeTai.fromJson);
 
+  Future<List<DeTai>> getDeTaiDanhGia(Set<String> codes) async {
+    if (codes.isEmpty) return [];
+    final data = await client.get('/detai') as List;
+    return [
+      for (final topic in data.whereType<Map<String, dynamic>>())
+        if (codes.contains(topic['maDeTai'])) DeTai.fromJson(topic),
+    ];
+  }
+
   Future<({List<GiangVien> giangVien, List<SinhVien> sinhVien})>
   getNhanSuKhaDung(String loaiDeTai) async {
     final data = await client.get(

@@ -10,6 +10,7 @@ import '../widgets/common_widgets.dart';
 class HomeView extends StatefulWidget {
   final NghiepVuViewModel viewModel;
   final DeTaiViewModel? deTaiViewModel;
+  final bool showStatistics;
   final void Function(String query) onSearchTopics;
   final void Function(String tab)? onNavigateTab;
 
@@ -17,6 +18,7 @@ class HomeView extends StatefulWidget {
     super.key,
     required this.viewModel,
     this.deTaiViewModel,
+    this.showStatistics = true,
     required this.onSearchTopics,
     this.onNavigateTab,
   });
@@ -114,7 +116,7 @@ class _HomeViewState extends State<HomeView> {
     super.initState();
     Future.microtask(() {
       if (!mounted) return;
-      widget.viewModel.loadThongKe();
+      if (widget.showStatistics) widget.viewModel.loadThongKe();
       if (widget.viewModel.bieuMauList.isEmpty) {
         widget.viewModel.loadBieuMau();
       }
@@ -238,49 +240,51 @@ class _HomeViewState extends State<HomeView> {
                   height: 1.6,
                 ),
               ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 20,
-                runSpacing: 12,
-                alignment: WrapAlignment.center,
-                children: [
-                  for (final (numText, label) in stats)
-                    Container(
-                      constraints: const BoxConstraints(minWidth: 160),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 28,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.18),
+              if (widget.showStatistics) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 20,
+                  runSpacing: 12,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    for (final (numText, label) in stats)
+                      Container(
+                        constraints: const BoxConstraints(minWidth: 160),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 28,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.18),
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              numText,
+                              style: const TextStyle(
+                                color: QnuColors.orange,
+                                fontSize: 26,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              label,
+                              style: const TextStyle(
+                                color: Color(0xFFCBD5E1),
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      child: Column(
-                        children: [
-                          Text(
-                            numText,
-                            style: const TextStyle(
-                              color: QnuColors.orange,
-                              fontSize: 26,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          Text(
-                            label,
-                            style: const TextStyle(
-                              color: Color(0xFFCBD5E1),
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 12),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 680),
@@ -451,14 +455,22 @@ class _HomeViewState extends State<HomeView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 8,
               children: [
                 const Row(
+                  mainAxisSize: MainAxisSize.min,
                   spacing: 8,
                   children: [
                     Icon(Icons.notifications_none, color: QnuColors.navyDark),
-                    Text('THÔNG BÁO & KẾ HOẠCH NCKH', style: QnuText.h2),
+                    Flexible(
+                      child: Text(
+                        'THÔNG BÁO & KẾ HOẠCH NCKH',
+                        style: QnuText.h2,
+                      ),
+                    ),
                   ],
                 ),
                 Container(
@@ -545,14 +557,22 @@ class _HomeViewState extends State<HomeView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 8,
               children: [
                 const Row(
+                  mainAxisSize: MainAxisSize.min,
                   spacing: 8,
                   children: [
                     Icon(Icons.description_outlined, color: QnuColors.navyDark),
-                    Text('VĂN BẢN QUY PHẠM & BIỂU MẪU', style: QnuText.h2),
+                    Flexible(
+                      child: Text(
+                        'VĂN BẢN QUY PHẠM & BIỂU MẪU',
+                        style: QnuText.h2,
+                      ),
+                    ),
                   ],
                 ),
                 InkWell(
@@ -576,7 +596,10 @@ class _HomeViewState extends State<HomeView> {
             if (widget.viewModel.bieuMauList.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text('Đang tải danh sách biểu mẫu chuẩn QNU...', style: QnuText.muted),
+                child: Text(
+                  'Đang tải danh sách biểu mẫu chuẩn QNU...',
+                  style: QnuText.muted,
+                ),
               )
             else
               for (final t in widget.viewModel.bieuMauList.take(4))

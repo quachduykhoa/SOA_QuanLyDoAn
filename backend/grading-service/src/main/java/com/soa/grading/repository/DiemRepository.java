@@ -8,5 +8,6 @@ import java.util.List;
 @Repository
 public interface DiemRepository extends JpaRepository<Diem, Long> {
     List<Diem> findByMaDeTai(String maDeTai);
+    List<Diem> findByMaGvOrderByNgayChamDescIdDesc(String maGv);
     boolean existsByMaDeTaiAndMaGvAndLoaiDiem(String maDeTai, String maGv, String loaiDiem);
 }

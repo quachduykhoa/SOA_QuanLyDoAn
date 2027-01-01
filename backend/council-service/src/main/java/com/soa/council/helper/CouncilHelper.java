@@ -18,6 +18,7 @@ import java.util.*;
 @Component
 public class CouncilHelper {
 
+    private static final int MAX_TOPICS_PER_LECTURER_PER_CYCLE = 4;
     public static final Set<String> UNIQUE_ROLES = Set.of("CHU_TICH", "THU_KY", "PHAN_BIEN_1", "PHAN_BIEN_2");
     public static final Set<String> ALLOWED_ROLES = Set.of("CHU_TICH", "THU_KY", "PHAN_BIEN_1", "PHAN_BIEN_2", "UY_VIEN");
     public static final Set<String> DEFENSE_ELIGIBLE = Set.of("DA_DUYET", "DANG_THUC_HIEN", "CHO_NGHIEM_THU");
@@ -120,10 +121,35 @@ public class CouncilHelper {
         }
     }
 
-    public void kiemTraTrungGvhd(String maHoiDong, String maGv) {
-        Map<String, Optional<DeTaiClient.TopicSummary>> topicCache = new HashMap<>();
-        for (PhanCongDeTai assigned : phanCongRepo.findByMaHoiDong(maHoiDong)) {
-            topicCache.computeIfAbsent(assigned.getMaDeTai(), this::fetchTopic).ifPresent(topic -> {
+    private void kiemTraGioiHanDeTai(List<String> cycle, Collection<String> lecturers,
+                                     Collection<String> newCodes) {
+        if (lecturers.isEmpty() || newCodes.isEmpty()) return;
+        Map<String, Set<String>> byLecturer = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (String lecturer : lecturers) {
+            byLecturer.put(lecturer, new TreeSet<>(String.CASE_INSENSITIVE_ORDER));
+        }
+        Map<String, List<String>> byCouncil = new HashMap<>();
+        for (var assignment : phanCongRepo.findByMaHoiDongIn(cycle)) {
+            byCouncil.computeIfAbsent(assignment.getMaHoiDong(), key -> new ArrayList<>())
+                    .add(assignment.getMaDeTai());
+        }
+        for (var member : thanhVienRepo.findByMaHoiDongIn(cycle)) {
+            var codes = byLecturer.get(member.getMaGv());
+            if (codes != null) codes.addAll(byCouncil.getOrDefault(member.getMaHoiDong(), List.of()));
+        }
+        for (var entry : byLecturer.entrySet()) {
+            var codes = entry.getValue();
+            // Một mã qua hai vòng chỉ tính một lần, kể cả với phân công cũ vượt hạn mức.
+            if (codes.addAll(newCodes) && codes.size() > MAX_TOPICS_PER_LECTURER_PER_CYCLE) {
+                throw new IllegalStateException("Giảng viên " + entry.getKey() + " chỉ được phân công tối đa "
+                        + MAX_TOPICS_PER_LECTURER_PER_CYCLE + " mã đề tài trong mỗi đợt.");
+            }
+        }
+    }
+
+    private void kiemTraTrungGvhd(String maHoiDong, String maGv, List<String> codes) {
+        for (String code : codes) {
+            fetchTopic(code).ifPresent(topic -> {
                 if (maGv.equals(topic.maGvhd())) {
                     throw new IllegalStateException("Vi phạm xung đột lợi ích (COI): Giảng viên " + maGv
                             + " là GVHD của đề tài " + topic.maDeTai() + " đã gán vào hội đồng " + maHoiDong + ".");
@@ -163,7 +189,8 @@ public class CouncilHelper {
         }
     }
 
-    public void kiemTraGanDeTai(String maHoiDong, String loaiHd, DeTaiClient.TopicSummary topic, String maDeTai) {
+    private void kiemTraGanDeTai(String maHoiDong, String loaiHd, DeTaiClient.TopicSummary topic,
+                                String maDeTai, List<String> cycle) {
         List<PhanCongDeTai> existingAssignments = phanCongRepo.findByMaDeTai(maDeTai);
         if (!existingAssignments.isEmpty()) {
             List<String> otherCodes = existingAssignments.stream().map(PhanCongDeTai::getMaHoiDong).distinct().toList();
@@ -174,11 +201,13 @@ public class CouncilHelper {
                 }
             }
         }
-        if (topic.maGvhd() != null && !topic.maGvhd().isBlank()
-                && thanhVienRepo.findByMaHoiDong(maHoiDong).stream().anyMatch(tv -> topic.maGvhd().equals(tv.getMaGv()))) {
+        var lecturers = thanhVienRepo.findByMaHoiDong(maHoiDong).stream()
+                .map(ThanhVienHoiDong::getMaGv).toList();
+        if (topic.maGvhd() != null && !topic.maGvhd().isBlank() && lecturers.contains(topic.maGvhd())) {
             throw new IllegalStateException("Vi phạm xung đột lợi ích (COI): GVHD " + topic.maGvhd()
                     + " của đề tài " + maDeTai + " đang là thành viên hội đồng " + maHoiDong + ".");
         }
+        kiemTraGioiHanDeTai(cycle, lecturers, List.of(maDeTai));
     }
 
     private StorageClient.DocumentStatus fetchDocumentStatus(String maDeTai) {
@@ -228,7 +257,8 @@ public class CouncilHelper {
         return hd;
     }
 
-    public ThanhVienHoiDong buildCouncilMember(String maHoiDong, PhanCongGVRequest req) {
+    public ThanhVienHoiDong buildCouncilMember(HoiDong hd, PhanCongGVRequest req, List<String> cycle) {
+        String maHoiDong = hd.getMaHoiDong();
         if (req == null || com.soa.common.util.TopicAuthUtils.isBlank(req.maGv()) || com.soa.common.util.TopicAuthUtils.isBlank(req.tenGv())) {
             throw new IllegalArgumentException("Vui lòng chọn giảng viên hợp lệ từ danh sách");
         }
@@ -243,7 +273,10 @@ public class CouncilHelper {
         if (UNIQUE_ROLES.contains(vaiTro) && thanhVienRepo.existsByMaHoiDongAndVaiTro(maHoiDong, vaiTro)) {
             throw new IllegalStateException("Hội đồng " + maHoiDong + " đã có giảng viên giữ vai trò " + vaiTro + " rồi");
         }
-        kiemTraTrungGvhd(maHoiDong, maGv);
+        var codes = phanCongRepo.findByMaHoiDong(maHoiDong).stream()
+                .map(PhanCongDeTai::getMaDeTai).distinct().toList();
+        kiemTraGioiHanDeTai(cycle, List.of(maGv), codes);
+        kiemTraTrungGvhd(maHoiDong, maGv, codes);
 
         ThanhVienHoiDong tv = new ThanhVienHoiDong();
         tv.setMaHoiDong(maHoiDong);
@@ -253,7 +286,7 @@ public class CouncilHelper {
         return tv;
     }
 
-    public PhanCongDeTai buildTopicAssignment(HoiDong hd, GanDeTaiRequest req) {
+    public PhanCongDeTai buildTopicAssignment(HoiDong hd, GanDeTaiRequest req, List<String> cycle) {
         if (req == null || com.soa.common.util.TopicAuthUtils.isBlank(req.maDeTai())) {
             throw new IllegalArgumentException("Vui lòng chọn đề tài hợp lệ từ danh sách");
         }
@@ -265,7 +298,7 @@ public class CouncilHelper {
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đề tài " + maDeTai + " trong hệ thống"));
         String loaiHd = hd.getLoaiHoiDong() != null ? hd.getLoaiHoiDong() : "";
         kiemTraDieuKienDeTai(hd, loaiHd, topic, maDeTai);
-        kiemTraGanDeTai(hd.getMaHoiDong(), loaiHd, topic, maDeTai);
+        kiemTraGanDeTai(hd.getMaHoiDong(), loaiHd, topic, maDeTai, cycle);
 
         String tenDeTai = !com.soa.common.util.TopicAuthUtils.isBlank(topic.tenDeTai())
                 ? topic.tenDeTai()

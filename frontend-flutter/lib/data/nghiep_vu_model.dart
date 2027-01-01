@@ -75,17 +75,31 @@ class NghiepVuModel {
   Future<List<DiemPhieu>> getDiemByDeTai(String maDeTai) =>
       client.getList('/diem', DiemPhieu.fromJson, query: {'maDeTai': maDeTai});
 
-  Future<void> nhapDiem({
+  Future<bool> hasDefenseGrade(String maDeTai) async {
+    final summary = await client.get(
+      '/diem/trung-binh/${Uri.encodeComponent(maDeTai)}',
+      query: {'loaiDiem': 'BAO_VE'},
+    ) as Map<String, dynamic>;
+    // Điểm 0 vẫn là một phiếu đã chấm.
+    return (summary['soLuongGiangVienCham'] as num) > 0;
+  }
+
+  Future<List<DiemPhieu>> getDiemCuaToi() =>
+      client.getList('/diem/cua-toi', DiemPhieu.fromJson);
+
+  Future<DiemPhieu> nhapDiem({
     required String maDeTai,
     required String loaiDiem,
     required double diemSo,
     required String nhanXet,
-  }) async => client.post('/diem', {
-    'maDeTai': maDeTai,
-    'loaiDiem': loaiDiem,
-    'diemSo': diemSo,
-    'nhanXet': nhanXet,
-  });
+  }) async => DiemPhieu.fromJson(
+    await client.post('/diem', {
+      'maDeTai': maDeTai,
+      'loaiDiem': loaiDiem,
+      'diemSo': diemSo,
+      'nhanXet': nhanXet,
+    }) as Map<String, dynamic>,
+  );
 
   Future<List<Map<String, dynamic>>> getThongKeTheoKhoa({
     String khoa = '',
@@ -183,6 +197,22 @@ class NghiepVuModel {
     '/cong-viec/$id/di-chuyen',
     {'cotTrangThai': cotMoi, 'thuTu': 0},
   );
+
+  Future<CongViec> capNhatTienDo(int id, int percent, String status) async {
+    final data = await client.put('/cong-viec/$id', {
+      'tienDoPhanTram': percent,
+      'cotTrangThai': status,
+    });
+    return CongViec.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<CongViec> nhanNhiemVu(int id, String maSv, String hoTen) async {
+    final data = await client.put('/cong-viec/$id', {
+      'maSvPhuTrach': maSv,
+      'tenSvPhuTrach': hoTen,
+    });
+    return CongViec.fromJson(data as Map<String, dynamic>);
+  }
 
   Future<List<TinNhan>> getLichSuChat(String maDeTai) async {
     final data =
