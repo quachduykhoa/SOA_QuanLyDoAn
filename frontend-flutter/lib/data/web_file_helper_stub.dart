@@ -7,3 +7,5 @@ void triggerBrowserDownload(
 ) {}
 
 Future<({String name, Uint8List bytes})?> pickLocalFile() async => null;
+
+void openExternalUrl(String url) {}

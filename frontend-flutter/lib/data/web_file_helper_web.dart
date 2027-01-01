@@ -48,3 +48,7 @@ Future<({String name, Uint8List bytes})?> pickLocalFile() {
   input.click();
   return completer.future;
 }
+
+void openExternalUrl(String url) {
+  html.window.open(url, '_blank');
+}

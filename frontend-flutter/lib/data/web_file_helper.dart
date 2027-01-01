@@ -12,3 +12,5 @@ void triggerBrowserDownload(
 
 Future<({String name, Uint8List bytes})?> pickLocalFile() =>
     impl.pickLocalFile();
+
+void openExternalUrl(String url) => impl.openExternalUrl(url);

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../data/web_file_helper.dart';
 import '../../viewmodels/auth_view_model.dart';
 import '../layout/qnu_theme.dart';
 import '../widgets/common_widgets.dart';
@@ -14,6 +15,12 @@ class TaiKhoanView extends StatefulWidget {
 }
 
 class _TaiKhoanViewState extends State<TaiKhoanView> {
+  static const _grafanaUrl = String.fromEnvironment(
+    'GRAFANA_URL',
+    defaultValue:
+        'http://localhost:3002/d/qnu-nckh-soa-overview/qnu-nckh-12-soa-microservices-overview',
+  );
+
   @override
   void initState() {
     super.initState();
@@ -28,14 +35,25 @@ class _TaiKhoanViewState extends State<TaiKhoanView> {
       builder: (context, _) => PageBox(
         maxWidth: 1120,
         title: 'QUẢN TRỊ TÀI KHOẢN',
-        trailing: FilledButton.icon(
-          onPressed: () => showDialog(
-            context: context,
-            builder: (_) => _CreateAccountDialog(authViewModel: vm),
-          ),
-          icon: const Icon(Icons.person_add),
-          label: const Text('Cấp tài khoản'),
-          style: FilledButton.styleFrom(backgroundColor: QnuColors.crimson),
+        trailing: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: () => openExternalUrl(_grafanaUrl),
+              icon: const Icon(Icons.monitor_heart_outlined, size: 18),
+              label: const Text('Giám sát hệ thống'),
+            ),
+            FilledButton.icon(
+              onPressed: () => showDialog(
+                context: context,
+                builder: (_) => _CreateAccountDialog(authViewModel: vm),
+              ),
+              icon: const Icon(Icons.person_add),
+              label: const Text('Cấp tài khoản'),
+              style: FilledButton.styleFrom(backgroundColor: QnuColors.crimson),
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
