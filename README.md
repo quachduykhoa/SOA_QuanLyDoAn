@@ -81,6 +81,8 @@ Nguyên tắc thiết kế SOA áp dụng trong dự án:
 | MySQL 8.0 | `soa-mysql` | `127.0.0.1:3307` | Lưu trữ 11 cơ sở dữ liệu tách biệt. |
 | Redis 7 | `soa-redis` | `127.0.0.1:6379` | Lưu danh sách thu hồi token (blacklist), phiên MFA 2FA, rate limit, cache thống kê và vé WebSocket. |
 | RabbitMQ 3.13 | `soa-rabbitmq` | `127.0.0.1:5672` / `15672` | Hàng đợi sự kiện bất đồng bộ và giao diện quản trị (`guest` / `guest`). |
+| Prometheus 2.54 | `soa-prometheus` | `127.0.0.1:9092` | Thu thập metrics `/actuator/prometheus` từ 12 microservice và plugin Prometheus của RabbitMQ mỗi 10 giây. |
+| Grafana 11.2 | `soa-grafana` | `127.0.0.1:3002` | Dashboard giám sát trạng thái 12 service, lưu lượng & độ trễ từng API, CPU/JVM Heap, RabbitMQ và 3 luật cảnh báo tự động (Service DOWN, lỗi 5xx, Heap > 85%). |
 
 ---
 
@@ -156,7 +158,8 @@ SOA_QuanLyDoAn/
 │   ├── assets/images/            # Logo và ảnh khuôn viên QNU
 │   ├── web/                      # Cấu hình Flutter Web
 │   └── test/                     # Unit test ViewModel
-├── docker-compose.yml            # 16 container (Flutter Web, 12 Java, MySQL, Redis, RabbitMQ)
+├── infra/monitoring/             # Cấu hình Prometheus, Dashboard & Alerting Grafana
+├── docker-compose.yml            # 18 container (Flutter Web, 12 Java, MySQL, Redis, RabbitMQ, Prometheus, Grafana)
 ├── init.sql                      # Schema 11 DB và dữ liệu khởi tạo
 ├── .env.example                  # Mẫu biến môi trường
 ├── pom.xml                       # Root Maven descriptor
@@ -180,6 +183,8 @@ Mở [http://localhost:4202](http://localhost:4202). Lần đầu cần Internet
 Các container dùng `restart: always`. Sau lần thiết lập đầu tiên, chỉ cần mở Docker Desktop là toàn bộ ứng dụng tự chạy. Dùng `docker compose ps` để xem trạng thái. Lệnh `docker compose stop` dừng ứng dụng đến lần khởi động Docker tiếp theo. Để tắt tự khởi động và vẫn giữ các volume dữ liệu, chạy `docker compose down`. Khi cần dùng lại, chạy `docker compose up -d`.
 
 Nginx trong container `frontend-flutter` phục vụ giao diện và chuyển tiếp `/api/` cùng `/ws/chat` đến `api-gateway:8080`. Gateway vẫn truy cập trực tiếp được qua cổng `5001`.
+
+**Giám sát hệ thống (Prometheus & Grafana):** Truy cập trực tiếp Dashboard tại [http://localhost:3002](http://localhost:3002) (hoặc bấm nút **Giám sát hệ thống** trong tab *Tài khoản* của `ADMIN`). Chế độ Viewer cho phép xem biểu đồ trực tiếp không cần đăng nhập; đăng nhập `admin` / `admin` khi cần chỉnh sửa Dashboard hoặc quy tắc cảnh báo.
 
 ### Biến môi trường (`.env.example`)
 
